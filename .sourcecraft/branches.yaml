@@ -1,0 +1,13 @@
+policies:
+  default_branch:
+    prevent_force_push: true
+    prevent_deletion: true
+    require_pr: true
+    require_green_ci: true
+    required_review_ships: 1
+  naming:
+    allowed:
+      - feature/*
+      - fix/*
+      - docs/*
+      - chore/*

@@ -1,0 +1,5 @@
+codereview:
+  need_ships: 1
+  reviewers:
+    - lin-lin2005
+  auto_assign: true
