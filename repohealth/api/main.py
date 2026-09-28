@@ -266,7 +266,7 @@ def compare(session: DB, repos: str = Query(..., description="Список че�
     for name in names:
         org, _, slug = name.partition("/")
         repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug))
-        if repo is None or repo.visibility != "public":
+        if repo is None or repo.visibility != "public" or not repo.is_active:
             raise HTTPException(404, f"репозиторий {name} не найден")
         items.append(_summary(repo))
     return {"repositories": items, "categories": CATEGORY_ORDER}
@@ -369,7 +369,8 @@ def trigger_analysis(org: str, slug: str, session: DB) -> dict:
     from repohealth.queueing import claim, unclaim
     from repohealth.worker.tasks import analyze_repo
 
-    repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug, m.Repository.visibility == "public"))
+    repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug,
+                                              m.Repository.visibility == "public", m.Repository.is_active.is_(True)))
     if repo is None:
         raise HTTPException(404, "публичный репозиторий не найден в индексе сервиса")
     cooldown = timedelta(minutes=get_settings().manual_cooldown_minutes)
@@ -411,7 +412,8 @@ def repo_report(org: str, slug: str, fmt: Literal["md", "html", "pdf"], session:
 
 @app.get("/badge/{org}/{slug}.svg", tags=["Отчёты"])
 def badge(org: str, slug: str, session: DB, label: str = "repo health") -> Response:
-    repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug, m.Repository.visibility == "public"))
+    repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug,
+                                              m.Repository.visibility == "public", m.Repository.is_active.is_(True)))
     svg = score_badge(repo.current_total if repo else None, label=label,
                       link=f"{get_settings().public_base_url}/repo/{org}/{slug}")
     return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "max-age=900, public"})
@@ -421,7 +423,8 @@ def badge(org: str, slug: str, session: DB, label: str = "repo health") -> Respo
 def badge_category(org: str, slug: str, category: str, session: DB) -> Response:
     if category not in CATEGORY_ORDER:
         raise HTTPException(404, f"неизвестная категория: {category}")
-    repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug, m.Repository.visibility == "public"))
+    repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug,
+                                              m.Repository.visibility == "public", m.Repository.is_active.is_(True)))
     cat = ((repo.current_categories or {}).get(category) or {}) if repo else {}
     svg = category_badge(category, cat.get("score"), cat.get("status", "no_data"),
                          link=f"{get_settings().public_base_url}/repo/{org}/{slug}")

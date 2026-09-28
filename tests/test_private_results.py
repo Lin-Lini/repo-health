@@ -7,7 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from repohealth.api.auth import my_analyses
-from repohealth.api.main import compare
+from repohealth.api.main import badge, badge_category, compare
 from repohealth.db import models as m
 from repohealth.views import build_repo_view, personal_history
 
@@ -66,6 +66,19 @@ def test_compare_does_not_expose_private_repository(session):
     with pytest.raises(HTTPException) as exc:
         compare(session, repos="org/private,org/private")
     assert exc.value.status_code == 404
+
+
+def test_inactive_public_repository_is_hidden_from_comparison_and_badges(session):
+    repo = m.Repository(id="stale-id", org_slug="org", slug="stale",
+                        web_url="https://example.invalid/stale", visibility="public", is_active=False,
+                        current_total=88.0, current_categories={"security": {"score": 90.0, "status": "ok"}})
+    session.add(repo)
+    session.commit()
+    with pytest.raises(HTTPException) as exc:
+        compare(session, repos="org/stale,org/stale")
+    assert exc.value.status_code == 404
+    assert b"88" not in badge("org", "stale", session).body
+    assert b"90" not in badge_category("org", "stale", "security", session).body
 
 
 def test_public_view_keeps_personal_analysis_separate(session):

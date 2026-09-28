@@ -338,7 +338,7 @@ def _current_sourcecraft_access(session: Session, user: m.User, repo: m.Reposito
 
 def visibility_guard(request: Request, session: Session, repo: m.Repository) -> None:
     """Private data requires both a personal analysis and current SourceCraft access."""
-    if repo.visibility == "public":
+    if repo.visibility == "public" and repo.is_active:
         return
     user = current_user(request, session)
     if user is None:

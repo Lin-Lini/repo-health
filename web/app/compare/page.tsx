@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { api, CATEGORY_ORDER, CATEGORY_SHORT, relativeDays, scoreColor, type RepoSummary } from "@/lib/api";
-import { Radar, SERIES_COLORS } from "@/components/Radar";
+import { Radar } from "@/components/Radar";
+import { SERIES_COLORS } from "@/lib/chartColors";
 
 export const dynamic = "force-dynamic";
 

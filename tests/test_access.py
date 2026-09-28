@@ -23,16 +23,17 @@ def request_with(user_id=None):
     return SimpleNamespace(session={"user_id": user_id} if user_id else {})
 
 
-PUBLIC = SimpleNamespace(id="r1", visibility="public")
-PRIVATE = SimpleNamespace(id="r2", visibility="private")
-INTERNAL = SimpleNamespace(id="r3", visibility="internal")
+PUBLIC = SimpleNamespace(id="r1", visibility="public", is_active=True)
+STALE_PUBLIC = SimpleNamespace(id="r4", visibility="public", is_active=False)
+PRIVATE = SimpleNamespace(id="r2", visibility="private", is_active=False)
+INTERNAL = SimpleNamespace(id="r3", visibility="internal", is_active=False)
 
 
 def test_public_repo_is_open_to_anyone():
     visibility_guard(request_with(), FakeSession(), PUBLIC)
 
 
-@pytest.mark.parametrize("repo", [PRIVATE, INTERNAL])
+@pytest.mark.parametrize("repo", [STALE_PUBLIC, PRIVATE, INTERNAL])
 def test_private_repo_hidden_from_anonymous(repo):
     with pytest.raises(HTTPException) as exc:
         visibility_guard(request_with(), FakeSession(), repo)
