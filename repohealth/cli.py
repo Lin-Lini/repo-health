@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
             stmt = stmt.order_by(m.Repository.rating_value.desc(), m.Repository.last_updated.desc().nullslast()).limit(args.limit)
             for repo in session.scalars(stmt):
                 heavy = (repo.counters or {}).get("branches", 0) >= 100
-                (analyze_repo_heavy if heavy else analyze_repo).send(repo.org_slug, repo.slug, "manual")
+                (analyze_repo_heavy if heavy else analyze_repo).send(repo.org_slug, repo.slug, "cli")
                 sent += 1
         print(json.dumps({"enqueued": sent, "tiers": tiers}, ensure_ascii=False))
         return 0

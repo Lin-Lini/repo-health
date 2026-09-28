@@ -278,10 +278,25 @@ def analyze_repository(org: str, slug: str, trigger: str = "cli", requested_by: 
 
 def discover_catalog(limit: int | None = None, enqueue: Any | None = None) -> dict[str, int]:
     """Обход каталога и приоритетных организаций; учёт исчезнувших только после полного цикла."""
+    if limit is not None:
+        return _discover_catalog_unlocked(limit, enqueue)
+    # Hold a PostgreSQL transaction-level lock for the entire crawl. A second worker
+    # must not advance the same persisted page token or retire repos mid-cycle.
+    with session_scope() as guard:
+        if guard.bind.dialect.name == "postgresql" and not guard.scalar(
+            select(func.pg_try_advisory_xact_lock(0x5248434154414C))
+        ):
+            log.info("discovery.already_running")
+            return {"seen": 0, "new": 0, "changed": 0, "enqueued": 0, "org_added": 0}
+        return _discover_catalog_unlocked(limit, enqueue)
+
+
+def _discover_catalog_unlocked(limit: int | None, enqueue: Any | None) -> dict[str, int]:
     settings = get_settings()
     seen_ids: set[str] = set()
     counts = {"seen": 0, "new": 0, "changed": 0, "enqueued": 0, "org_added": 0}
     started = datetime.now(UTC)
+    cycle_started = started
     priority_orgs = tuple(dict.fromkeys(org.strip() for org in settings.discovery_priority_orgs.split(",") if org.strip()))
     failed_orgs: set[str] = set()
     failed_pins: set[str] = set()
@@ -295,14 +310,7 @@ def discover_catalog(limit: int | None = None, enqueue: Any | None = None) -> di
         run_id = run.id
     try:
         with SourceCraftClient(sourcecraft_service_token(settings=settings), settings.sc_api_base, settings.sc_rate_limit_rps) as client:
-            batch: list[RepoMeta] = []
-            for raw in client.discover_public_repos(limit=limit):
-                batch.append(parse_repo(raw))
-                if len(batch) >= 200:
-                    _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id)
-                    batch = []
-            if batch:
-                _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id)
+            cycle_started = _crawl_public_catalog(client, limit, started, seen_ids, counts, enqueue, run_id)
             if limit is None:
                 for org in priority_orgs:
                     batch = []
@@ -363,7 +371,7 @@ def discover_catalog(limit: int | None = None, enqueue: Any | None = None) -> di
                     pin = session.get(m.CatalogPin, repo_id)
                     if pin is not None:
                         session.delete(pin)
-                stmt = select(m.Repository).where(m.Repository.seen_at < started,
+                stmt = select(m.Repository).where(m.Repository.seen_at < cycle_started,
                     m.Repository.is_active.is_(True), m.Repository.visibility == "public")
                 if failed_orgs:
                     stmt = stmt.where(m.Repository.org_slug.not_in(failed_orgs))
@@ -375,7 +383,9 @@ def discover_catalog(limit: int | None = None, enqueue: Any | None = None) -> di
                     total_active = session.scalar(select(func.count()).select_from(m.Repository).where(
                         m.Repository.is_active.is_(True), m.Repository.visibility == "public")) or 0
                     if len(stale) > total_active * 0.05:
-                        fingerprint = hashlib.sha256("\n".join(sorted(seen_ids)).encode()).hexdigest()[:16]
+                        seen_cycle = session.scalars(select(m.Repository.id).where(
+                            m.Repository.seen_at >= cycle_started, m.Repository.visibility == "public")).all()
+                        fingerprint = hashlib.sha256("\n".join(sorted(seen_cycle)).encode()).hexdigest()[:16]
                         guard_reason = f"catalog_shrink_guard:{fingerprint}"
                         previous = session.scalar(select(m.DiscoveryRun).where(m.DiscoveryRun.id != run_id)
                             .order_by(m.DiscoveryRun.started_at.desc()).limit(1))
@@ -390,12 +400,87 @@ def discover_catalog(limit: int | None = None, enqueue: Any | None = None) -> di
         reason = "limit" if limit is not None else guard_reason if shrink_guard else "priority_org_error" if failed_orgs else "pin_error" if failed_pins else None
         _save_discovery_run(run_id, counts, status=("partial" if partial else "completed"),
                             failed_orgs=failed_orgs, stop_reason=reason)
+        if limit is None:
+            with session_scope() as session:
+                checkpoint = session.get(m.CatalogCheckpoint, "public")
+                if checkpoint is not None:
+                    checkpoint.page_token = None
+                    checkpoint.processed = 0
+                    checkpoint.cycle_started_at = datetime.now(UTC)
+                    checkpoint.updated_at = checkpoint.cycle_started_at
     except Exception as exc:
         reason = f"HTTP_{exc.status}" if isinstance(exc, ApiError) else type(exc).__name__
         _save_discovery_run(run_id, counts, status="failed", failed_orgs=failed_orgs, stop_reason=reason)
         raise
     log.info("discovery.done", **counts)
     return counts
+
+
+def _crawl_public_catalog(client: SourceCraftClient, limit: int | None, started: datetime, seen_ids: set[str],
+                          counts: dict[str, int], enqueue: Any | None, run_id: str) -> datetime:
+    if limit is not None:
+        batch: list[RepoMeta] = []
+        for raw in client.discover_public_repos(limit=limit):
+            batch.append(parse_repo(raw))
+            if len(batch) >= 200:
+                _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id)
+                batch = []
+        if batch:
+            _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id)
+        return started
+
+    page_size = 100
+    with session_scope() as session:
+        checkpoint = session.get(m.CatalogCheckpoint, "public")
+        if checkpoint is None:
+            checkpoint = m.CatalogCheckpoint(source="public", page_token=None, cycle_started_at=started,
+                                             updated_at=started, processed=0, page_size=page_size)
+            session.add(checkpoint)
+        elif checkpoint.page_token is None or checkpoint.page_size != page_size:
+            checkpoint.page_token = None
+            checkpoint.cycle_started_at = started
+            checkpoint.processed = 0
+            checkpoint.page_size = page_size
+            checkpoint.updated_at = started
+        token = checkpoint.page_token
+        cycle_started = checkpoint.cycle_started_at
+    if cycle_started.tzinfo is None:
+        cycle_started = cycle_started.replace(tzinfo=UTC)
+    restarted = False
+    visited_tokens: set[str] = set()
+    while True:
+        try:
+            raw_page, next_token = client.public_repo_page(page_token=token, page_size=page_size)
+        except ApiError as exc:
+            if token is None or exc.status != 400 or restarted:
+                raise
+            restarted = True
+            token = None
+            visited_tokens.clear()
+            seen_ids.clear()
+            cycle_started = datetime.now(UTC)
+            with session_scope() as session:
+                checkpoint = session.get(m.CatalogCheckpoint, "public")
+                checkpoint.page_token = None
+                checkpoint.cycle_started_at = cycle_started
+                checkpoint.processed = 0
+                checkpoint.updated_at = cycle_started
+            log.warning("discovery.cursor_restarted", status=exc.status)
+            continue
+        if next_token and (next_token == token or next_token in visited_tokens):
+            raise ApiError(200, "pagination_loop", "SourceCraft repeated a catalog page token")
+        batch = [parse_repo(raw) for raw in raw_page]
+        if batch:
+            _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id)
+        with session_scope() as session:
+            checkpoint = session.get(m.CatalogCheckpoint, "public")
+            checkpoint.page_token = next_token
+            checkpoint.processed += len(raw_page)
+            checkpoint.updated_at = datetime.now(UTC)
+        if next_token is None:
+            return cycle_started
+        visited_tokens.add(next_token)
+        token = next_token
 
 
 def _save_discovery_run(run_id: str, counts: dict[str, int], *, status: str | None = None,

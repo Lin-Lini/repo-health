@@ -80,11 +80,13 @@ function JourneyPanel({ stats, repos }: { stats: Awaited<ReturnType<typeof api.s
   const compareHref = compare.length ? `/compare?${new URLSearchParams({ repos: compare.join(", ") }).toString()}` : "/compare";
   const discovery = stats?.sync.latest_discovery;
   const discoveryNote = discovery?.status === "running"
-    ? `обход идёт · просмотрено ${discovery.seen.toLocaleString("ru-RU")}`
+    ? `обход идёт · просмотрено ${Math.max(discovery.seen, stats?.sync.catalog_cycle_processed ?? 0).toLocaleString("ru-RU")}`
     : discovery?.status === "stalled"
       ? "обход не обновляется"
       : discovery?.status === "failed"
-        ? "последний обход прерван"
+        ? stats?.sync.catalog_resume_pending
+          ? `обход прерван · продолжится с ${stats.sync.catalog_cycle_processed.toLocaleString("ru-RU")} просмотренных репозиториев`
+          : "последний обход прерван"
         : discovery?.status === "partial"
           ? "последний обход частичный"
           : null;

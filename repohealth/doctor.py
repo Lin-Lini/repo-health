@@ -86,7 +86,7 @@ def _required_secret(check_id: str, title: str, present: bool, env_name: str) ->
 def _service_token_check(s: Settings) -> Check:
     if sourcecraft_pat_configured(settings=s):
         return Check("sourcecraft_pat", "SourceCraft PAT", "ok", "подключён")
-    return Check("sourcecraft_pat", "SourceCraft PAT", "warn", "не подключён", "подключите служебный токен в первичной настройке сервиса")
+    return Check("sourcecraft_pat", "SourceCraft PAT", "warn", "не подключён", "администратор должен задать SOURCECRAFT_PAT в окружении сервера")
 
 
 def _stable_secret(check_id: str, title: str, present: bool, env_name: str, production: bool) -> Check:

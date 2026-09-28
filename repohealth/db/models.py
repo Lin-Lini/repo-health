@@ -91,6 +91,20 @@ class AnalysisClaim(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class AnalysisDispatch(Base):
+    """Transactional delivery record for a public analysis reserved in PostgreSQL."""
+
+    __tablename__ = "analysis_dispatches"
+
+    repo_id: Mapped[str] = mapped_column(ForeignKey("analysis_claims.repo_id"), primary_key=True)
+    trigger: Mapped[str] = mapped_column(String(20))
+    force_full: Mapped[bool] = mapped_column(Boolean, default=False)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class DiscoveryRun(Base):
     """Progress of one catalog traversal, independent of individual repo updates."""
 
@@ -108,6 +122,19 @@ class DiscoveryRun(Base):
     deactivated: Mapped[int] = mapped_column(Integer, default=0)
     failed_orgs: Mapped[list] = mapped_column(JSONType, default=list)
     stop_reason: Mapped[str | None] = mapped_column(String(80), nullable=True)
+
+
+class CatalogCheckpoint(Base):
+    """Opaque SourceCraft page token for a public catalog cycle across worker restarts."""
+
+    __tablename__ = "catalog_checkpoints"
+
+    source: Mapped[str] = mapped_column(String(30), primary_key=True)
+    page_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cycle_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    processed: Mapped[int] = mapped_column(Integer, default=0)
+    page_size: Mapped[int] = mapped_column(Integer, default=100)
 
 
 class CatalogRequest(Base):

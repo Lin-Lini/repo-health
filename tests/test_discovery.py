@@ -157,6 +157,10 @@ def test_full_discovery_supplements_global_list_with_priority_organization(monke
             assert limit is None
             yield _meta("global")
 
+        def public_repo_page(self, page_token=None, page_size=100):
+            assert page_token is None
+            return [_meta("global")], None
+
         def org_repos(self, org):
             assert org == "org"
             yield _meta("global")  # Дубликат из общего списка не должен учитываться дважды.
@@ -210,6 +214,9 @@ def test_priority_organization_failure_does_not_hide_its_existing_repositories(m
         def discover_public_repos(self, limit=None):
             return iter(())
 
+        def public_repo_page(self, page_token=None, page_size=100):
+            return [], None
+
         def org_repos(self, _org):
             raise ApiError(429)
 
@@ -253,6 +260,11 @@ def test_failed_full_discovery_preserves_catalog_and_records_progress(monkeypatc
             yield _meta("new")
             raise ApiError(429)
 
+        def public_repo_page(self, page_token=None, page_size=100):
+            if page_token is None:
+                return [_meta("new")], "next"
+            raise ApiError(429)
+
     monkeypatch.setattr("repohealth.pipeline.session_scope", scope)
     monkeypatch.setattr("repohealth.pipeline.SourceCraftClient", Client)
     monkeypatch.setattr("repohealth.pipeline.sourcecraft_service_token", lambda **_kwargs: "test")
@@ -267,6 +279,67 @@ def test_failed_full_discovery_preserves_catalog_and_records_progress(monkeypatc
     assert session.get(m.Repository, "old").is_active is True
     assert session.query(m.DiscoveryRun).one().status == "failed"
     assert session.query(m.DiscoveryRun).one().stop_reason == "HTTP_429"
+    checkpoint = session.get(m.CatalogCheckpoint, "public")
+    assert checkpoint.page_token == "next"
+    assert checkpoint.processed == 1
+
+    class ResumeClient(Client):
+        def public_repo_page(self, page_token=None, page_size=100):
+            assert page_token == "next"
+            return [_meta("later")], None
+
+    monkeypatch.setattr("repohealth.pipeline.SourceCraftClient", ResumeClient)
+    resumed = discover_catalog()
+    assert resumed["seen"] == 1
+    assert session.get(m.Repository, "new").is_active is True
+    assert session.get(m.Repository, "later").is_active is True
+    assert session.get(m.Repository, "old").is_active is False
+    assert session.get(m.CatalogCheckpoint, "public").page_token is None
+    assert session.query(m.DiscoveryRun).order_by(m.DiscoveryRun.started_at.desc()).first().status == "completed"
+
+
+def test_expired_catalog_cursor_restarts_safely(monkeypatch):
+    session = _session()
+    session.add(m.CatalogCheckpoint(source="public", page_token="expired", cycle_started_at=datetime(2026, 9, 27),
+                                    updated_at=datetime(2026, 9, 27), processed=100, page_size=100))
+    session.commit()
+
+    @contextmanager
+    def scope():
+        yield session
+        session.commit()
+
+    requested = []
+
+    class Client:
+        def __init__(self, *_args):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            pass
+
+        def public_repo_page(self, page_token=None, page_size=100):
+            requested.append(page_token)
+            if page_token == "expired":
+                raise ApiError(400, "BadPageToken")
+            return [_meta("fresh")], None
+
+    monkeypatch.setattr("repohealth.pipeline.session_scope", scope)
+    monkeypatch.setattr("repohealth.pipeline.SourceCraftClient", Client)
+    monkeypatch.setattr("repohealth.pipeline.sourcecraft_service_token", lambda **_kwargs: "test")
+    monkeypatch.setattr("repohealth.pipeline.get_settings", lambda: SimpleNamespace(
+        discovery_priority_orgs="", sc_api_base="https://example.invalid", sc_rate_limit_rps=1))
+    monkeypatch.setattr("repohealth.pipeline.parse_repo", lambda raw: raw)
+    monkeypatch.setattr("repohealth.pipeline.compute_tier", lambda _meta: "hot")
+
+    discover_catalog()
+
+    assert requested == ["expired", None]
+    assert session.get(m.Repository, "fresh").is_active is True
+    assert session.query(m.DiscoveryRun).one().status == "completed"
 
 
 def test_large_catalog_shrink_requires_another_confirmed_crawl(monkeypatch):
@@ -293,6 +366,9 @@ def test_large_catalog_shrink_requires_another_confirmed_crawl(monkeypatch):
 
         def discover_public_repos(self, limit=None):
             return iter(())
+
+        def public_repo_page(self, page_token=None, page_size=100):
+            return [], None
 
     monkeypatch.setattr("repohealth.pipeline.session_scope", scope)
     monkeypatch.setattr("repohealth.pipeline.SourceCraftClient", Client)
@@ -342,6 +418,9 @@ def test_requested_repo_is_rechecked_when_global_catalog_omits_it(monkeypatch):
         def discover_public_repos(self, limit=None):
             return iter(())
 
+        def public_repo_page(self, page_token=None, page_size=100):
+            return [], None
+
         def repo(self, org, slug):
             assert (org, slug) == ("org", "pinned")
             return {"id": "pinned", "organization": {"slug": org}, "slug": slug,
@@ -389,6 +468,9 @@ def test_transient_pin_error_does_not_remove_requested_repo(monkeypatch):
         def discover_public_repos(self, limit=None):
             return iter(())
 
+        def public_repo_page(self, page_token=None, page_size=100):
+            return [], None
+
         def repo(self, _org, _slug):
             raise ApiError(429)
 
@@ -419,6 +501,8 @@ def test_stats_uses_last_completed_crawl_not_latest_repository_seen_at(monkeypat
         m.DiscoveryRun(status="partial", started_at=partial - timedelta(hours=1), updated_at=partial,
                        finished_at=partial, seen=60, stop_reason="HTTP_429"),
     ])
+    session.add(m.CatalogCheckpoint(source="public", page_token="next-page", cycle_started_at=completed,
+                                    updated_at=partial, processed=120, page_size=100))
     session.commit()
     monkeypatch.setattr("repohealth.runtime_settings.sourcecraft_pat_configured", lambda **_kwargs: False)
 
@@ -427,3 +511,5 @@ def test_stats_uses_last_completed_crawl_not_latest_repository_seen_at(monkeypat
     assert result["sync"]["catalog_synced_at"] == completed
     assert result["sync"]["latest_discovery"]["status"] == "partial"
     assert result["sync"]["latest_discovery"]["stop_reason"] == "HTTP_429"
+    assert result["sync"]["catalog_cycle_processed"] == 120
+    assert result["sync"]["catalog_resume_pending"] is True

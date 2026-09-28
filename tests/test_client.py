@@ -20,6 +20,25 @@ def test_paginate_follows_tokens():
 
 
 @respx.mock
+def test_public_repo_page_returns_cursor():
+    respx.get(f"{BASE}/repos").mock(return_value=httpx.Response(200, json={
+        "repositories": [{"id": "one"}], "next_page_token": "page-2"}))
+    with SourceCraftClient("tok", BASE, rps=1000) as client:
+        rows, next_token = client.public_repo_page("page-1")
+    assert rows == [{"id": "one"}]
+    assert next_token == "page-2"
+    assert respx.calls[0].request.url.params["page_token"] == "page-1"
+
+
+@respx.mock
+def test_public_repo_first_page_omits_empty_cursor():
+    respx.get(f"{BASE}/repos").mock(return_value=httpx.Response(200, json={"repositories": []}))
+    with SourceCraftClient("tok", BASE, rps=1000) as client:
+        client.public_repo_page()
+    assert "page_token" not in respx.calls[0].request.url.params
+
+
+@respx.mock
 def test_my_repos_paginates_without_pulls_or_issues():
     route = respx.get(f"{BASE}/me/repos").mock(side_effect=[
         httpx.Response(200, json={"repositories": [{"id": "mine"}], "next_page_token": "next"}),

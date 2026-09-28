@@ -172,6 +172,8 @@ export const api = {
         last_analysis_at: string | null;
         discovery_hours: number;
         screening_minutes: number;
+        catalog_cycle_processed: number;
+        catalog_resume_pending: boolean;
         latest_discovery: {
           status: "running" | "stalled" | "completed" | "partial" | "failed";
           started_at: string;

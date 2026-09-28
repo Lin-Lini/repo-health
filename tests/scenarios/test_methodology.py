@@ -100,6 +100,16 @@ def test_missing_security_data_is_not_penalized():
     assert r.total >= score(healthy()).total - 3  # без данных не хуже, чем с хорошими данными (в пределах округления)
 
 
+def test_security_source_outage_has_correct_reason():
+    snap = healthy()
+    snap.security = None
+    snap.coverage["security"] = Coverage(status=SourceStatus.UNAVAILABLE, error="timeout")
+    result = score(snap)
+    assert result.categories["security"].status == "no_data"
+    assert result.categories["security"].reason == "источник временно недоступен: timeout"
+    assert result.confidence == 0.82
+
+
 def test_clean_security_scan_counts_as_positive_signal():
     snap = healthy()
     snap.security = SecurityStats(source="sarif", findings=[], scanning_enabled=True, last_scan_at=NOW)

@@ -10,38 +10,48 @@ setup_broker()
 log = get_logger(__name__)
 
 
-@dramatiq.actor(queue_name="default", max_retries=1, time_limit=45 * 60 * 1000)
+@dramatiq.actor(queue_name="default", max_retries=0, time_limit=45 * 60 * 1000)
 def analyze_repo(org: str, slug: str, trigger: str = "schedule", requested_by: str | None = None, force_full: bool = False) -> None:
     from repohealth.pipeline import analyze_repository
-    from repohealth.queueing import fail_claim_by_name, finish_claim
+    from repohealth.queueing import fail_claim_by_name, finish_claim, start_claim_by_name
+
+    reserved = requested_by is None and trigger in {"schedule", "screening", "manual"}
+    if reserved and not start_claim_by_name(org, slug):
+        return
 
     try:
         outcome = analyze_repository(org, slug, trigger=trigger, requested_by=requested_by, force_full=force_full)
     except Exception:
-        if requested_by is None:
+        if reserved:
             try:
                 fail_claim_by_name(org, slug)
             except Exception:  # noqa: BLE001
                 log.exception("analysis.claim_cleanup_failed", repo=f"{org}/{slug}")
         raise
-    if requested_by is None:
+    if reserved:
         finish_claim(outcome.repo_id, outcome.status, outcome.total)
 
 
-@dramatiq.actor(queue_name="heavy", max_retries=1, time_limit=90 * 60 * 1000)
+@dramatiq.actor(queue_name="heavy", max_retries=0, time_limit=90 * 60 * 1000)
 def analyze_repo_heavy(org: str, slug: str, trigger: str = "schedule") -> None:
     from repohealth.pipeline import analyze_repository
-    from repohealth.queueing import fail_claim_by_name, finish_claim
+    from repohealth.queueing import fail_claim_by_name, finish_claim, start_claim_by_name
+
+    reserved = trigger in {"schedule", "screening", "manual"}
+    if reserved and not start_claim_by_name(org, slug):
+        return
 
     try:
         outcome = analyze_repository(org, slug, trigger=trigger, force_full=True)
     except Exception:
-        try:
-            fail_claim_by_name(org, slug)
-        except Exception:  # noqa: BLE001
-            log.exception("analysis.claim_cleanup_failed", repo=f"{org}/{slug}")
+        if reserved:
+            try:
+                fail_claim_by_name(org, slug)
+            except Exception:  # noqa: BLE001
+                log.exception("analysis.claim_cleanup_failed", repo=f"{org}/{slug}")
         raise
-    finish_claim(outcome.repo_id, outcome.status, outcome.total)
+    if reserved:
+        finish_claim(outcome.repo_id, outcome.status, outcome.total)
 
 
 @dramatiq.actor(queue_name="user", max_retries=0, time_limit=45 * 60 * 1000, priority=0)

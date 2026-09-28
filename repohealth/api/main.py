@@ -144,6 +144,7 @@ def stats(session: DB) -> dict:
     last_complete = session.scalar(select(m.DiscoveryRun.finished_at).where(m.DiscoveryRun.status == "completed")
         .order_by(m.DiscoveryRun.finished_at.desc()).limit(1))
     latest_discovery = session.scalar(select(m.DiscoveryRun).order_by(m.DiscoveryRun.started_at.desc()).limit(1))
+    catalog_checkpoint = session.get(m.CatalogCheckpoint, "public")
     discovery_status = latest_discovery.status if latest_discovery else None
     if latest_discovery and discovery_status == "running" and latest_discovery.updated_at:
         heartbeat = latest_discovery.updated_at
@@ -161,6 +162,8 @@ def stats(session: DB) -> dict:
             "by_tier": by_tier, "runs_24h": runs_24h, "screening": screening_summary(session),
             "sync": {"source": "SourceCraft", "catalog_synced_at": last_complete, "last_analysis_at": last_analysis_at,
                      "discovery_hours": settings.discovery_hours, "screening_minutes": settings.screening_minutes,
+                     "catalog_cycle_processed": catalog_checkpoint.processed if catalog_checkpoint else 0,
+                     "catalog_resume_pending": bool(catalog_checkpoint and catalog_checkpoint.page_token),
                      "latest_discovery": {"status": discovery_status, "started_at": latest_discovery.started_at,
                          "updated_at": latest_discovery.updated_at, "seen": latest_discovery.seen,
                          "new": latest_discovery.new, "changed": latest_discovery.changed,
@@ -399,7 +402,7 @@ def whatif(org: str, slug: str, session: DB, request: Request, body: Annotated[W
 @app.post("/api/v1/repos/{org}/{slug}/analyze", tags=["Репозиторий"])
 def trigger_analysis(org: str, slug: str, session: DB) -> dict:
     """Ручной запуск анализа публичного репозитория. Cooldown защищает от накрутки повторами."""
-    from repohealth.queueing import claim, unclaim
+    from repohealth.queueing import claim, mark_dispatched
     from repohealth.worker.tasks import analyze_repo
 
     repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug,
@@ -415,15 +418,16 @@ def trigger_analysis(org: str, slug: str, session: DB) -> dict:
             m.AnalysisRun.requested_by.is_(None), m.AnalysisRun.status.in_(["queued", "running"])))
         if running:
             return {"status": "already_running", "run_id": running.id}
-    if not claim(session, repo.id, "default"):
+    if not claim(session, repo.id, "default", trigger="manual", force_full=True):
         return {"status": "already_queued"}
     session.commit()
     try:
         analyze_repo.send(org, slug, "manual", None, True)
-    except Exception:
-        unclaim(session, repo.id)
+        mark_dispatched(session, repo.id)
         session.commit()
-        raise HTTPException(503, "очередь анализа временно недоступна") from None
+    except Exception:
+        session.rollback()
+        return {"status": "queued", "delivery": "retrying"}
     return {"status": "queued"}
 
 

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from repohealth.db import models as m
 from repohealth.queueing import claim
-from repohealth.screening import enqueue_screening, screening_summary, select_screening_candidates
+from repohealth.screening import enqueue_screening, is_heavy, screening_summary, select_screening_candidates
 
 
 def _session() -> Session:
@@ -54,6 +54,32 @@ def test_screening_summary_reports_catalog_coverage():
     assert summary["coverage_pct"] == 50.0
     assert summary["needs_screening"] == 2  # empty repos are counted in catalog, but not queued for screening
     assert {x["tier"]: x["needs_screening"] for x in summary["by_tier"]}["hot"] == 1
+
+
+def test_broker_failure_keeps_durable_delivery_for_recovery(monkeypatch):
+    session = _session()
+    session.add(_repo(1, "hot"))
+    session.commit()
+    monkeypatch.setattr("repohealth.screening.get_settings", lambda: SimpleNamespace(max_pending_default=1, max_pending_heavy=0))
+
+    def failed_send(_org, _slug):
+        raise OSError("broker down")
+
+    result = enqueue_screening(session, enqueue=failed_send, limit=1)
+
+    assert result["enqueued"] == 0
+    assert session.get(m.AnalysisClaim, "r1").status == "pending"
+    assert session.get(m.AnalysisDispatch, "r1").trigger == "screening"
+
+
+def test_large_metadata_routes_to_heavy_queue():
+    repo = _repo(1, "hot")
+    for key, value in (("branches", 100), ("files", 10_000), ("commits", 20_000),
+                       ("size_bytes", 500 * 1024 * 1024)):
+        repo.counters = {key: value}
+        assert is_heavy(repo), key
+    repo.counters = {"branches": 1, "files": 999, "commits": 1000}
+    assert not is_heavy(repo)
 
 
 def test_select_screening_candidates_balances_tiers_and_skips_healthy_scored_repos():

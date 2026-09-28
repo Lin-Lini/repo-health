@@ -14,8 +14,9 @@ from repohealth.collectors.repo_meta import parse_repo
 from repohealth.config import get_settings
 from repohealth.db import models as m
 from repohealth.pipeline import _upsert_repository
-from repohealth.queueing import claim, pending_count, unclaim
+from repohealth.queueing import claim, mark_dispatched, pending_count
 from repohealth.runtime_settings import sourcecraft_service_token
+from repohealth.screening import is_heavy
 from repohealth.sourcecraft.client import ApiError, SourceCraftClient
 
 REF_PART = re.compile(r"^[\w.-]{1,300}$", re.UNICODE)
@@ -89,15 +90,16 @@ def request_public_repository(session: Session, ref: str, actor: str) -> dict:
     if meta.is_empty:
         return {"status": "indexed", "org": org, "slug": slug}
 
-    queue = "heavy" if int((meta.counters or {}).get("branches") or 0) >= 100 else "default"
+    queue = "heavy" if is_heavy(meta) else "default"
     capacity = settings.max_pending_heavy if queue == "heavy" else settings.max_pending_default
-    if pending_count(session, queue) >= capacity or not claim(session, repo.id, queue):
+    if pending_count(session, queue) >= capacity or not claim(session, repo.id, queue, trigger="screening"):
         return {"status": "indexed", "org": org, "slug": slug}
     session.commit()
     try:
         (analyze_repo_heavy if queue == "heavy" else analyze_repo).send(org, slug, "screening")
-    except Exception:
-        unclaim(session, repo.id)
+        mark_dispatched(session, repo.id)
         session.commit()
-        return {"status": "indexed", "org": org, "slug": slug}
+    except Exception:
+        session.rollback()
+        return {"status": "queued", "org": org, "slug": slug}
     return {"status": "queued", "org": org, "slug": slug}

@@ -325,8 +325,6 @@ def _mref(m: MetricResult) -> dict[str, Any]:
 def _no_data_reason(snap: Snapshot, cid: str, raw: dict[str, Any]) -> str:
     src = {"security": "security", "code_health": "code", "activity": "git", "docs": "files", "ci": "ci", "issues": "issues"}[cid]
     cov = snap.coverage.get(src)
-    if cid == "security":
-        return "результаты AppSec SourceCraft недоступны через API: включите сканирование безопасности в репозитории или загрузите SARIF/SBOM"
     if cid == "ci" and raw.get("ci.access_restricted"):
         return "запуски CI видны только участникам репозитория, а в merge-checks PR нет данных о workflow"
     if cov is None:
@@ -336,7 +334,9 @@ def _no_data_reason(snap: Snapshot, cid: str, raw: dict[str, Any]) -> str:
     if cov.status == "access_restricted":
         return cov.note or "нет доступа к источнику"
     if cov.status == "unavailable":
-        return f"источник временно недоступен: {cov.error[:120]}"
+        return f"источник временно недоступен: {cov.error[:120]}" if cov.error else "источник временно недоступен"
+    if cid == "security":
+        return "нет данных AppSec SourceCraft: включите сканирование безопасности или загрузите SARIF/SBOM"
     if cid == "code_health":
         return "в репозитории не найден код на поддерживаемых языках"
     return "недостаточно данных для расчёта категории"

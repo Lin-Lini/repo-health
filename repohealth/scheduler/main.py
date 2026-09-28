@@ -10,7 +10,8 @@ from repohealth.config import get_settings
 from repohealth.db import models as m
 from repohealth.db.session import session_scope
 from repohealth.logging import configure_logging, get_logger
-from repohealth.queueing import active_claim_filter, claim, pending_count, unclaim
+from repohealth.queueing import active_claim_filter, claim, mark_dispatched, pending_count, recover_dispatches
+from repohealth.screening import is_heavy
 
 log = get_logger(__name__)
 
@@ -43,18 +44,23 @@ def enqueue_due(batch: int = 500) -> int:
                 if offset >= len(due_by_tier[tier]):
                     continue
                 r = due_by_tier[tier][offset]
-                heavy = (r.counters or {}).get("branches", 0) >= 100
+                heavy = is_heavy(r)
                 queue = "heavy" if heavy else "default"
-                if pending[queue] >= capacities[queue] or not claim(session, r.id, queue, now):
+                if pending[queue] >= capacities[queue] or not claim(session, r.id, queue, now, trigger="schedule"):
                     continue
                 session.commit()
                 try:
                     (analyze_repo_heavy if heavy else analyze_repo).send(r.org_slug, r.slug, "schedule")
+                    mark_dispatched(session, r.id)
+                    session.commit()
                     enqueued += 1
                     pending[queue] += 1
                 except Exception:  # noqa: BLE001
-                    unclaim(session, r.id)
-                    session.commit()
+                    session.rollback()
+                    # The reservation and delivery record were committed before send.
+                    # Recovery can retry even if the broker accepted the message and
+                    # the acknowledgement was lost here.
+                    pending[queue] += 1
                     log.exception("scheduler.enqueue_failed", repo=f"{r.org_slug}/{r.slug}", heavy=heavy)
             if all(pending[queue] >= capacities[queue] for queue in capacities):
                 break
@@ -89,6 +95,15 @@ def run_rank_refresh() -> None:
     refresh_ranks()
 
 
+def run_recovery() -> None:
+    try:
+        delivered = recover_dispatches()
+        if delivered:
+            log.info("scheduler.recovered_dispatches", count=delivered)
+    except Exception:  # noqa: BLE001
+        log.exception("scheduler.recovery_failed")
+
+
 def main() -> None:
     configure_logging()
     s = get_settings()
@@ -96,6 +111,7 @@ def main() -> None:
     sched.add_job(run_discovery, "interval", hours=s.discovery_hours, id="discovery", next_run_time=datetime.now(UTC))
     sched.add_job(run_screening, "interval", minutes=s.screening_minutes, id="screening", next_run_time=datetime.now(UTC) + timedelta(minutes=1))
     sched.add_job(enqueue_due, "interval", minutes=30, id="tiers", next_run_time=datetime.now(UTC) + timedelta(minutes=2))
+    sched.add_job(run_recovery, "interval", minutes=1, id="delivery_recovery", next_run_time=datetime.now(UTC) + timedelta(seconds=30))
     sched.add_job(run_rank_refresh, "cron", hour=0, minute=10, id="ranks")
     log.info("scheduler.start", discovery_hours=s.discovery_hours, screening_minutes=s.screening_minutes, tier_minutes=30, ranks="00:10 UTC")
     sched.start()

@@ -206,6 +206,14 @@ class SourceCraftClient:
     def discover_public_repos(self, sort_by: str = "created_at", limit: int | None = None) -> Iterator[dict[str, Any]]:
         return self.paginate("/repos", "repositories", {"sort_by": sort_by}, limit=limit)
 
+    def public_repo_page(self, page_token: str | None = None, page_size: int = 100) -> tuple[list[dict[str, Any]], str | None]:
+        """One catalog page, exposing the opaque continuation token for durable discovery."""
+        params: dict[str, Any] = {"sort_by": "created_at", "page_size": page_size}
+        if page_token:
+            params["page_token"] = page_token
+        data = self.get("/repos", params)
+        return data.get("repositories", []) or [], data.get("next_page_token") or None
+
     def my_repos(self) -> Iterator[dict[str, Any]]:
         """Все доступные пользователю репозитории с постраничной загрузкой."""
         return self.paginate("/me/repos", "repositories")

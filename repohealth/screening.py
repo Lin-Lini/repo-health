@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 from repohealth.config import get_settings
 from repohealth.db import models as m
 from repohealth.logging import get_logger
-from repohealth.queueing import active_claim_filter, claim, pending_count, unclaim
+from repohealth.queueing import active_claim_filter, claim, mark_dispatched, pending_count
+from repohealth.snapshot.models import RepoMeta
 
 log = get_logger(__name__)
 
@@ -43,8 +44,12 @@ def _candidate_order(stmt: Select[tuple[m.Repository]]) -> Select[tuple[m.Reposi
     )
 
 
-def is_heavy(repo: m.Repository) -> bool:
-    return int((repo.counters or {}).get("branches") or 0) >= 100
+def is_heavy(repo: m.Repository | RepoMeta) -> bool:
+    counters = repo.counters or {}
+    return (int(counters.get("branches") or 0) >= 100
+            or int(counters.get("files") or 0) >= 10_000
+            or int(counters.get("commits") or 0) >= 20_000
+            or int(counters.get("size_bytes") or 0) >= 500 * 1024 * 1024)
 
 
 def screening_summary(session: Session, min_confidence: float = 0.6) -> dict[str, Any]:
@@ -173,7 +178,7 @@ def enqueue_screening(
         if dry_run:
             continue
         queue = "heavy" if is_heavy(repo) and enqueue_heavy is not None else "default"
-        if pending[queue] >= capacities[queue] or not claim(session, repo.id, queue):
+        if pending[queue] >= capacities[queue] or not claim(session, repo.id, queue, trigger="screening"):
             continue
         session.commit()
         try:
@@ -182,10 +187,13 @@ def enqueue_screening(
                 counts["heavy"] += 1
             else:
                 enqueue(repo.org_slug, repo.slug)
-        except Exception:
-            unclaim(session, repo.id)
+            mark_dispatched(session, repo.id)
             session.commit()
-            raise
+        except Exception:  # noqa: BLE001
+            session.rollback()
+            log.exception("screening.delivery_deferred", repo=f"{repo.org_slug}/{repo.slug}")
+            pending[queue] += 1
+            continue
         pending[queue] += 1
         counts["enqueued"] += 1
         enqueued_by_tier = counts["enqueued_by_tier"]
