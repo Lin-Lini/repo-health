@@ -43,7 +43,7 @@ export function Radar({ items, size = 380 }: { items: RepoSummary[]; size?: numb
       viewBox={`${-padX} ${-padY} ${size + padX * 2} ${size + padY * 2}`}
       className="w-full h-auto"
       role="img"
-      aria-label="Сравнение репозиториев по категориям здоровья"
+      aria-label="Сравнение репозиториев по категориям состояния"
     >
       {RINGS.map((level) => (
         <polygon

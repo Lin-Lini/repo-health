@@ -24,7 +24,7 @@ function CompareSummary({ repos }: { repos: RepoSummary[] }) {
     return acc;
   }, {});
   const sharedRisk = Object.entries(weakestCounts).sort((a, b) => b[1] - a[1])[0];
-  const sharedRiskLabel = sharedRisk && sharedRisk[1] >= 2 ? CATEGORY_SHORT[sharedRisk[0]] : "разный профиль";
+  const sharedRiskLabel = sharedRisk && sharedRisk[1] >= 2 ? CATEGORY_SHORT[sharedRisk[0]] : "нет общего риска";
   return (
     <section className="grid grid-cols-1 md:grid-cols-3 gap-3">
       <div className="card p-4">
@@ -37,7 +37,7 @@ function CompareSummary({ repos }: { repos: RepoSummary[] }) {
       <div className="card p-4">
         <div className="text-[12px] text-muted">Самый частый риск</div>
         <div className="mt-1 text-[18px] font-semibold">{sharedRiskLabel}</div>
-        <div className="mt-1 text-[13px] text-muted">Слабые категории подсвечены в таблице ниже.</div>
+        <div className="mt-1 text-[13px] text-muted">Повторяющиеся слабые категории выделены в таблице.</div>
       </div>
       <div className="card p-4">
         <div className="text-[12px] text-muted">Достоверность</div>
@@ -59,8 +59,8 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">Сравнение репозиториев</h1>
-        <p className="text-muted mt-1">Поставьте рядом до пяти проектов и посмотрите, чем они отличаются по категориям здоровья.</p>
+        <h1 className="text-[22px] font-semibold tracking-tight">Сравнение</h1>
+        <p className="text-muted mt-1">До пяти репозиториев в одном профиле Score, категорий, достоверности и активности.</p>
       </div>
 
       <form action="/compare" className="card p-3 flex flex-col sm:flex-row gap-2 sm:items-center">
@@ -78,16 +78,16 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
       {!data && (
         <div className="grid grid-cols-1 lg:grid-cols-[0.85fr_1.15fr] gap-4">
           <div className="card p-5">
-            <div className="text-[15px] font-semibold">Быстрый старт</div>
+            <div className="text-[15px] font-semibold">Подборка из рейтинга</div>
             <p className="text-muted text-[13px] mt-1.5">
-              Выберите пару из каталога или вставьте имена через запятую. Сравнение покажет итог, категории, достоверность и свежесть активности.
+              Выберите пару из каталога или укажите несколько репозиториев в формате org/slug.
             </p>
             <Link href="/" className="btn mt-4">
               Открыть каталог
             </Link>
           </div>
           <div className="card p-5">
-            <div className="text-[13px] text-muted mb-2">Пары из текущего рейтинга:</div>
+            <div className="text-[13px] text-muted mb-2">Репозитории из рейтинга</div>
             <div className="flex flex-wrap gap-2">
               {baseSuggestion &&
                 suggestions.slice(1, 7).map((r) => (
@@ -105,8 +105,8 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
           <CompareSummary repos={data.repositories} />
           <div className="grid grid-cols-1 xl:grid-cols-[440px_1fr] gap-6 items-start">
             <div className="card p-5 min-w-0">
-              <div className="text-[13px] font-medium mb-1">Профиль здоровья по категориям</div>
-              <p className="text-[11.5px] text-muted mb-2">Пунктирный участок перекинут через категорию без данных: она не участвует в расчёте.</p>
+              <div className="text-[13px] font-medium mb-1">Профиль категорий</div>
+              <p className="text-[11.5px] text-muted mb-2">Оси без данных отображаются пунктиром и не входят в расчёт.</p>
               <div className="overflow-hidden">
                 <Radar items={data.repositories} size={360} />
               </div>

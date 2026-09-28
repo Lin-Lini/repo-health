@@ -25,7 +25,7 @@ export function AnalyzeButton({ org, slug }: { org: string; slug: string }) {
         return;
       }
       setState("queued");
-      setMessage(body.status === "already_running" ? "анализ уже выполняется" : "в очереди, обновим через несколько секунд");
+      setMessage(body.status === "already_running" ? "анализ уже выполняется" : "анализ запланирован");
       if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current);
       refreshTimer.current = window.setTimeout(() => router.refresh(), 7000);
     } catch (e) {
@@ -37,7 +37,7 @@ export function AnalyzeButton({ org, slug }: { org: string; slug: string }) {
   return (
     <div className="text-right">
       <button type="button" onClick={run} disabled={state === "busy"} className="btn btn-primary">
-        {state === "busy" ? "Запускаем…" : "Пересчитать"}
+        {state === "busy" ? "Запуск…" : "Пересчитать"}
       </button>
       {message && <div className={`text-[11.5px] mt-1.5 max-w-[180px] ${state === "error" ? "text-bad" : "text-muted"}`}>{message}</div>}
     </div>

@@ -67,7 +67,7 @@ function ScoreLegend() {
       <span className="inline-flex items-center gap-1.5"><span className="score-dot text-good" />70–100 устойчиво</span>
       <span className="inline-flex items-center gap-1.5"><span className="score-dot text-warn" />40–69 есть риски</span>
       <span className="inline-flex items-center gap-1.5"><span className="score-dot text-bad" />0–39 требует внимания</span>
-      <span className="inline-flex items-center gap-1.5"><span className="score-dot text-none" />нет данных не штрафуется</span>
+      <span className="inline-flex items-center gap-1.5"><span className="score-dot text-none" />нет данных — вне расчёта</span>
     </div>
   );
 }
@@ -76,22 +76,22 @@ function JourneyPanel({ stats, repos }: { stats: Awaited<ReturnType<typeof api.s
   const compare = repos.filter((r) => r.total !== null).slice(0, 3).map((r) => r.full_name).join(",");
   const steps = [
     {
-      title: "Найти проект",
-      text: "Откройте карточку из рейтинга: там видно факты, источники и рекомендации.",
+      title: "Каталог",
+      text: "Рейтинг, фильтры, Score, достоверность и динамика по каждому репозиторию.",
       href: "#catalog",
-      action: "К рейтингу",
+      action: "Открыть",
     },
     {
-      title: "Сравнить кандидатов",
-      text: "Поставьте рядом до пяти репозиториев и посмотрите профиль категорий.",
+      title: "Сравнение",
+      text: "До пяти репозиториев в одном профиле категорий и рисков.",
       href: compare ? `/compare?repos=${compare}` : "/compare",
       action: "Сравнить",
     },
     {
-      title: "Проверить свой репозиторий",
-      text: "Подключите токен SourceCraft, запустите анализ и загрузите SARIF/SBOM для Security.",
+      title: "Мои репозитории",
+      text: "Анализ доступных проектов и загрузка AppSec-артефактов.",
       href: "/cabinet",
-      action: "В кабинет",
+      action: "Перейти",
     },
   ];
   return (
@@ -100,10 +100,10 @@ function JourneyPanel({ stats, repos }: { stats: Awaited<ReturnType<typeof api.s
         <div className="flex items-start justify-between gap-5 flex-wrap">
           <div className="max-w-[680px]">
             <div className="text-[12px] text-accent font-medium">SourceCraft Repo Health</div>
-            <h1 className="text-[26px] font-semibold tracking-tight mt-1">Рейтинг здоровья репозиториев, который объясняет каждую оценку</h1>
+            <h1 className="text-[26px] font-semibold tracking-tight mt-1">Repo Health для репозиториев SourceCraft</h1>
             <p className="text-muted mt-2">
-              Score считает техническое состояние проекта по фактам из SourceCraft: код, активность, документация, CI/CD, issues и AppSec-данные.
-              Популярность показана отдельно и не подменяет качество.
+              Оценка технического состояния по данным SourceCraft: код, активность, документация, CI/CD, issues и AppSec.
+              Популярность показана отдельно от качества.
             </p>
           </div>
           {stats && (
@@ -318,8 +318,8 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
 
       <div id="catalog" className="flex items-end justify-between gap-4 flex-wrap pt-1">
         <div>
-          <h2 className="text-[18px] font-semibold tracking-tight">Каталог с оценкой здоровья</h2>
-          <p className="text-muted text-[13px] mt-1">Фильтруйте, сравнивайте и переходите в подробный анализ с фактами.</p>
+          <h2 className="text-[18px] font-semibold tracking-tight">Каталог репозиториев</h2>
+          <p className="text-muted text-[13px] mt-1">Score, достоверность, категории и динамика по данным SourceCraft.</p>
         </div>
         {stats && <StatCard label="средний Score по оценённым" value={stats.average_score ?? "—"} />}
       </div>
@@ -412,10 +412,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
         {repos.length === 0 && (
           <div className="p-12 text-center">
             <div className="text-[15px] font-medium">Нет репозиториев по этим условиям</div>
-            <p className="text-muted mt-1.5 text-[13px]">
-              Снимите часть фильтров или убедитесь, что каталог проанализирован: <code className="font-mono">make discover</code>, затем{" "}
-              <code className="font-mono">make worker</code>.
-            </p>
+            <p className="text-muted mt-1.5 text-[13px]">Измените фильтры или поисковый запрос.</p>
           </div>
         )}
       </div>

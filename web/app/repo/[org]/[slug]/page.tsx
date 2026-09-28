@@ -181,12 +181,12 @@ function DecisionPanel({
         <div className="flex items-start gap-2.5">
           <StatusDot tone={primary ? (primary.severity === "high" || primary.severity === "critical" ? "bad" : "warn") : score ? "good" : "none"} />
           <div className="min-w-0">
-            <div className="text-[12px] text-muted">Следующий фокус</div>
+            <div className="text-[12px] text-muted">Фокус</div>
             <h2 className="text-[16px] font-semibold mt-0.5">
-              {primary ? primary.title : score ? "Критичных рекомендаций нет" : "Нужен первый анализ"}
+              {primary ? primary.title : score ? "Существенных рекомендаций нет" : "Ожидает анализа"}
             </h2>
             <p className="text-muted text-[13px] mt-1.5">
-              {primary ? primary.action : score ? "Проверьте источники данных и сравните проект с соседями по рейтингу." : "После сбора снапшота появятся категории, факты и воспроизводимый Score."}
+              {primary ? primary.action : score ? "Проект готов к сравнению и выгрузке отчёта." : "Снапшот ещё не собран."}
             </p>
             {primary && (
               <div className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px]">
@@ -224,7 +224,7 @@ function DecisionPanel({
             Сравнить
           </Link>
           <a href={`${API_BASE}/api/v1/repos/${org}/${slug}/report.md`} className="btn">
-            Markdown
+            Отчёт .md
           </a>
           <a href={repo.web_url} target="_blank" rel="noreferrer" className="btn">
             SourceCraft ↗
@@ -334,7 +334,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
         <CategoryGrid categories={categories} />
         {score?.formula && (
           <div className="card-flat p-3.5 text-muted text-[12.5px] leading-relaxed">
-            <b className="text-ink-2">Как получен итог.</b> {score.formula}
+            <b className="text-ink-2">Формула.</b> {score.formula}
           </div>
         )}
       </section>
@@ -456,7 +456,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
                     <div className="card overflow-hidden">
                       <div className="px-4 py-3 bg-surface-2 border-b border-line font-medium flex items-center gap-2">
                         <NoDataIcon className="text-none" />
-                        Нет данных — эти показатели не участвовали в расчёте и не снижают Score
+                        Нет данных — эти показатели вне расчёта Score
                       </div>
                       <table className="tbl">
                         <tbody>

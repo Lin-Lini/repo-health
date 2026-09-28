@@ -36,6 +36,11 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+function requestError(e: unknown): string {
+  const message = e instanceof Error ? e.message : "ошибка";
+  return message === "Failed to fetch" ? "API недоступен" : message;
+}
+
 function FlowSteps({ me, repos }: { me: Me; repos: MyRepo[] | null }) {
   const steps = [
     {
@@ -50,7 +55,7 @@ function FlowSteps({ me, repos }: { me: Me; repos: MyRepo[] | null }) {
     },
     {
       title: "Анализ",
-      state: repos ? `${repos.length} реп.` : "список появится здесь",
+      state: repos ? `${repos.length} реп.` : "ожидает загрузки",
       active: Boolean(me.authenticated && me.token_connected),
     },
   ];
@@ -82,7 +87,7 @@ export function CabinetClient() {
     try {
       setMe(await call<Me>("/api/v1/me"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "ошибка");
+      setError(requestError(e));
     }
   }, []);
 
@@ -92,7 +97,7 @@ export function CabinetClient() {
     try {
       setRepos(await call<MyRepo[]>("/api/v1/me/repos"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "ошибка");
+      setError(requestError(e));
     } finally {
       setBusy(null);
     }
@@ -125,7 +130,7 @@ export function CabinetClient() {
       setNotice(`Токен подключён, аккаунт SourceCraft: ${res.sourcecraft_username}`);
       await loadMe();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "ошибка");
+      setError(requestError(e));
     } finally {
       setBusy(null);
     }
@@ -137,11 +142,11 @@ export function CabinetClient() {
     setNotice(null);
     try {
       await call(`/api/v1/me/repos/${repo.org}/${repo.slug}/analyze`, { method: "POST" });
-      setNotice(`Анализ ${repo.full_name} поставлен в очередь. Результат появится через несколько секунд.`);
+      setNotice(`Анализ ${repo.full_name} поставлен в очередь.`);
       if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
       reloadTimer.current = window.setTimeout(() => void loadRepos(), 8000);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "ошибка");
+      setError(requestError(e));
     } finally {
       setBusy(null);
     }
@@ -159,32 +164,47 @@ export function CabinetClient() {
       );
       setNotice(`Загружено: ${res.kind.toUpperCase()}, findings: ${res.findings}. ${res.hint}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "ошибка");
+      setError(requestError(e));
     } finally {
       setBusy(null);
     }
   }
 
-  if (!me) return <p className="text-muted">Загружаем…</p>;
+  const heading = (
+    <div>
+      <h1 className="text-[22px] font-semibold tracking-tight">Личный контур SourceCraft</h1>
+      <p className="text-muted mt-1">
+        Анализ доступных репозиториев, пересчёт Score и загрузка AppSec-артефактов.
+        Данные приватных проектов доступны только владельцу.
+      </p>
+    </div>
+  );
+
+  if (!me) {
+    return (
+      <div className="space-y-5 max-w-[1000px]">
+        {heading}
+        {error ? (
+          <div className="card p-4 text-bad text-[13px]">Личный контур недоступен: {error}</div>
+        ) : (
+          <p className="text-muted">Загрузка…</p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5 max-w-[1000px]">
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">Мои репозитории</h1>
-        <p className="text-muted mt-1">
-          Войдите через Яндекс ID и подключите персональный токен SourceCraft, чтобы анализировать собственные проекты,
-          включая приватные. Результаты приватных репозиториев видны только вам.
-        </p>
-      </div>
+      {heading}
 
       <FlowSteps me={me} repos={repos} />
 
-      {error && <div className="card p-3 text-bad text-[13px]">Ошибка: {error}</div>}
+      {error && <div className="card p-3 text-bad text-[13px]">Не удалось выполнить запрос: {error}</div>}
       {notice && <div className="card p-3 text-[13px]">{notice}</div>}
 
       {!me.authenticated ? (
         <div className="card p-6 space-y-3">
-          <h2 className="text-[16px] font-semibold">Шаг 1. Вход через Яндекс ID</h2>
+          <h2 className="text-[16px] font-semibold">Вход через Яндекс ID</h2>
           {me.oauth_configured ? (
             <a
               href={`${API_BASE}/auth/yandex/login`}
@@ -194,19 +214,8 @@ export function CabinetClient() {
             </a>
           ) : (
             <div className="text-[13px] text-muted space-y-2">
-              <p>
-                На этом стенде вход через Яндекс ID не настроен: не заданы <code className="font-mono">YANDEX_OAUTH_CLIENT_ID</code> и{" "}
-                <code className="font-mono">YANDEX_OAUTH_CLIENT_SECRET</code>.
-              </p>
-              <p>
-                Зарегистрируйте приложение на{" "}
-                <a className="link" href="https://oauth.yandex.ru/client/new" target="_blank" rel="noreferrer">
-                  oauth.yandex.ru
-                </a>
-                , выберите права <code className="font-mono">login:info</code> и <code className="font-mono">login:email</code>, укажите
-                Redirect URI <code className="font-mono">{me.redirect_uri ?? `${API_BASE}/auth/yandex/callback`}</code> и перезапустите
-                сервис с этими переменными.
-              </p>
+              <p>Авторизация недоступна в текущем окружении.</p>
+              <p>Обратитесь к администратору окружения.</p>
             </div>
           )}
         </div>
@@ -243,7 +252,7 @@ export function CabinetClient() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-[15px] font-semibold">Персональный токен SourceCraft</h2>
-                <p className="text-muted text-[12.5px] mt-1">Нужен только для репозиториев, доступных вашему аккаунту.</p>
+                <p className="text-muted text-[12.5px] mt-1">Доступ к приватным и внутренним репозиториям аккаунта.</p>
               </div>
               {me.token_connected && <span className="pill bg-good-soft text-good border-good/20">подключён</span>}
             </div>
@@ -265,16 +274,15 @@ export function CabinetClient() {
             ) : (
               <>
                 <p className="text-muted text-[13px]">
-                  SourceCraft не выдаёт сторонним приложениям токен по OAuth, поэтому доступ к вашим репозиториям даёт
-                  персональный токен. Создайте его в SourceCraft: Домой → Доступ → Персональные токены доступа, права
-                  «Repository Viewer» достаточно. Токен хранится в зашифрованном виде и используется только в ваших задачах.
+                  Токен используется для чтения списка репозиториев и запуска анализа. Достаточно прав Repository Viewer.
+                  Значение хранится в зашифрованном виде.
                 </p>
                 <div className="flex gap-2">
                   <input
                     type="password"
                     value={token}
                     onChange={(e) => setToken(e.target.value)}
-                    placeholder="Вставьте токен"
+                    placeholder="SourceCraft PAT"
                     className="flex-1 px-2.5 py-1.5 rounded-md border border-line bg-surface text-[13px] font-mono focus-ring"
                   />
                   <button
@@ -300,11 +308,9 @@ export function CabinetClient() {
                 {busy === "repos" && <span className="text-muted text-[12.5px]">загружаем…</span>}
               </div>
               {repos === null ? (
-                <div className="p-6 text-muted text-[13px]">Загружаем список…</div>
+                <div className="p-6 text-muted text-[13px]">Загрузка списка…</div>
               ) : repos.length === 0 ? (
-                <div className="p-6 text-muted text-[13px]">
-                  По этому токену не нашлось репозиториев. Проверьте, что токен выдан с доступом к нужным репозиториям.
-                </div>
+                <div className="p-6 text-muted text-[13px]">Для текущего токена репозитории не найдены.</div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="tbl min-w-[760px]">
@@ -368,9 +374,7 @@ export function CabinetClient() {
                 </div>
               )}
               <div className="px-4 py-2.5 border-t border-line text-muted text-[12px]">
-                Категория «Безопасность» считается только по данным AppSec SourceCraft. Если сканирование включено, выгрузите
-                SARIF или SBOM на странице Security вашего репозитория и загрузите файл здесь — после повторного анализа
-                категория перестанет быть «Нет данных».
+                Категория «Безопасность» использует данные AppSec SourceCraft. SARIF/SBOM можно загрузить вручную перед повторным анализом.
               </div>
             </div>
           )}
