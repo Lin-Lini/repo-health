@@ -57,9 +57,12 @@ def decide_kind(meta: RepoMeta, force_full: bool = False) -> str:
 
 
 def size_class(files: int | None, commits: int | None, clone_bytes: int, settings: Settings) -> str:
-    if (files or 0) >= settings.large_repo_files or (commits or 0) >= settings.large_repo_commits or clone_bytes >= 500 * 1024 * 1024:
+    files = max(files or 0, 0)
+    commits = max(commits or 0, 0)
+    clone_bytes = max(clone_bytes or 0, 0)
+    if files >= settings.large_repo_files or commits >= settings.large_repo_commits or clone_bytes >= 500 * 1024 * 1024:
         return "large"
-    if (files or 0) >= 2000 or (commits or 0) >= 3000:
+    if files >= 2000 or commits >= 3000:
         return "medium"
     return "small"
 
@@ -92,7 +95,8 @@ def build_snapshot(client: SourceCraftClient, meta: RepoMeta, kind: str, setting
         futures = {name: pool.submit(run_collector, name, fn, ctx) for name, fn in api_collectors.items()}
         for name, fut in futures.items():
             results[name] = fut.result()
-    tree_files = results["tree"].data.files if results["tree"].data else None
+    tree_data = results["tree"].data
+    tree_files = tree_data.files if tree_data else None
     ctx.extra["pulls_stats"] = results["pulls"].data
 
     # 2. Git-клон (только полный анализ)

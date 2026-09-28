@@ -46,9 +46,10 @@ export function ScoreRing({
 
 export function ScoreBar({ value, status }: { value: number | null; status: string }) {
   const known = status === "ok" && value !== null;
+  const width = known ? Math.max(0, Math.min(100, value)) : 0;
   return (
     <div className="h-1.5 rounded-full bg-line overflow-hidden">
-      {known && <div className="h-full rounded-full transition-all" style={{ width: `${value}%`, background: scoreColor(value) }} />}
+      {known && <div className="h-full rounded-full transition-all" style={{ width: `${width}%`, background: scoreColor(value) }} />}
     </div>
   );
 }

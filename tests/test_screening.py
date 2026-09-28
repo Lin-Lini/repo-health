@@ -73,6 +73,22 @@ def test_select_screening_candidates_balances_tiers_and_skips_healthy_scored_rep
     assert "r6" not in {r.id for r in candidates}
 
 
+def test_select_screening_candidates_fills_without_duplicates():
+    session = _session()
+    session.add_all([
+        _repo(1, "hot"),
+        _repo(2, "hot"),
+        _repo(3, "warm"),
+        _repo(4, "cold", total=30.0, confidence=0.2, analyzed=True),
+    ])
+    session.commit()
+
+    candidates = select_screening_candidates(session, limit=4, per_tier=1)
+
+    assert len(candidates) == 4
+    assert len({r.id for r in candidates}) == 4
+
+
 def test_enqueue_screening_routes_heavy_repositories():
     session = _session()
     session.add_all([_repo(1, "hot"), _repo(2, "warm", branches=150)])

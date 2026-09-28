@@ -46,10 +46,14 @@ export function BadgeSnippet({ org, slug }: { org: string; slug: string }) {
         <button
           type="button"
           onClick={async () => {
-            await copyText(markdown);
-            setCopied(true);
-            if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
-            copiedTimer.current = window.setTimeout(() => setCopied(false), 1800);
+            try {
+              await copyText(markdown);
+              setCopied(true);
+              if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+              copiedTimer.current = window.setTimeout(() => setCopied(false), 1800);
+            } catch {
+              setCopied(false);
+            }
           }}
           className="px-2.5 py-1.5 rounded-md border border-line text-[12.5px] hover:border-accent hover:text-accent transition-colors shrink-0"
         >
