@@ -29,7 +29,7 @@ from repohealth.db.session import session_scope
 from repohealth.history import record_point
 from repohealth.logging import get_logger
 from repohealth.runtime_settings import sourcecraft_service_token
-from repohealth.snapshot.models import Coverage, RepoMeta, Snapshot, SourceStatus
+from repohealth.snapshot.models import Coverage, RepoMeta, Snapshot, SourceStatus, TreeStats
 from repohealth.sourcecraft import git as gitmod
 from repohealth.sourcecraft.client import SourceCraftClient
 
@@ -68,6 +68,18 @@ def size_class(files: int | None, commits: int | None, clone_bytes: int, setting
     return "small"
 
 
+def needs_shallow_clone(meta: RepoMeta, tree_result: CollectorResult, settings: Settings) -> bool:
+    """Limit Git history when the tree is large or its size cannot be trusted."""
+    tree = tree_result.data
+    return (
+        (meta.counters or {}).get("branches", 0) >= 100
+        or tree_result.status != SourceStatus.OK
+        or not isinstance(tree, TreeStats)
+        or tree.truncated
+        or tree.files >= settings.large_repo_files
+    )
+
+
 def _head_sha(client: SourceCraftClient, meta: RepoMeta) -> str | None:
     try:
         for b in client.branches(meta.org, meta.slug, limit=300):
@@ -102,7 +114,7 @@ def build_snapshot(client: SourceCraftClient, meta: RepoMeta, kind: str, setting
 
     # 2. Git-клон (только полный анализ)
     if kind == "full":
-        shallow_since = settings.git_shallow_since if (tree_files or 0) >= settings.large_repo_files or (meta.counters.get("branches", 0) >= 100) else None
+        shallow_since = settings.git_shallow_since if needs_shallow_clone(meta, results["tree"], settings) else None
         try:
             clone = gitmod.clone_bare(meta.org, meta.slug, meta.default_branch, git_token or settings.sourcecraft_pat, settings.workdir,
                                       host=settings.sc_git_host, shallow_since=shallow_since, timeout=settings.git_clone_timeout_s)
