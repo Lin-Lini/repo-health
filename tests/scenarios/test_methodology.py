@@ -100,6 +100,15 @@ def test_missing_security_data_is_not_penalized():
     assert r.total >= score(healthy()).total - 3  # без данных не хуже, чем с хорошими данными (в пределах округления)
 
 
+def test_clean_security_scan_counts_as_positive_signal():
+    snap = healthy()
+    snap.security = SecurityStats(source="sarif", findings=[], scanning_enabled=True, last_scan_at=NOW)
+    r = score(snap)
+    assert r.categories["security"].status == "ok"
+    assert r.categories["security"].score == 100
+    assert r.confidence == 1.0
+
+
 def test_zero_issues_is_no_data_not_bad():
     snap = healthy()
     snap.issues = None

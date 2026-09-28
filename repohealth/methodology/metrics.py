@@ -42,13 +42,13 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
 
     # ---------- Security ----------
     sec = snap.security if _ok(snap, "security") else None
-    if sec and sec.findings:
+    if sec and (sec.findings or sec.scanning_enabled):
         open_f = [f for f in sec.findings if f.status == "open"]
         raw["security.open_weighted"] = sum(SEVERITY_WEIGHT.get(f.severity, 1.0) for f in open_f)
         raw["security.open_critical"] = sum(1 for f in open_f if f.severity == "critical")
         resolved = [f for f in sec.findings if f.status == "resolved" and f.resolved_at and _days(now, f.resolved_at) <= 90]
         total_recent = len(resolved) + len(open_f)
-        raw["security.resolved_ratio_90d"] = len(resolved) / total_recent if total_recent else None
+        raw["security.resolved_ratio_90d"] = len(resolved) / total_recent if total_recent else 1.0
         raw["security.open_secrets"] = sum(1 for f in open_f if f.kind == "secret")
         raw["security.scan_fresh"] = (_days(now, sec.last_scan_at) <= 30) if sec.last_scan_at else None
         ev["security.open_weighted"] = ["security.open_by_severity"]

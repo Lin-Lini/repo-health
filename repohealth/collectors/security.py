@@ -66,6 +66,12 @@ def collect_security(ctx: Context) -> CollectorResult:
     elif pulls and any((p.appsec_comments or 0) > 0 for p in pulls.items):
         _from_pr_comments(stats, pulls)
     if not stats.findings:
+        if stats.scanning_enabled and stats.source != "sbom":
+            facts = [
+                fact("security.open_by_severity", {}, "security", ctx.url("/security")),
+                fact("security.source", stats.source, "security", ctx.url("/security")),
+            ]
+            return CollectorResult("security", SourceStatus.OK, stats, facts=facts, note=note or f"источник: {stats.source}, открытых findings нет")
         return CollectorResult("security", SourceStatus.NOT_APPLICABLE, stats, note=note or NO_DATA_NOTE)
     for finding in stats.findings:
         if finding.status == "resolved":
