@@ -206,6 +206,10 @@ class SourceCraftClient:
     def discover_public_repos(self, sort_by: str = "created_at", limit: int | None = None) -> Iterator[dict[str, Any]]:
         return self.paginate("/repos", "repositories", {"sort_by": sort_by}, limit=limit)
 
+    def my_repos(self) -> Iterator[dict[str, Any]]:
+        """Все доступные пользователю репозитории с постраничной загрузкой."""
+        return self.paginate("/me/repos", "repositories")
+
     def org_repos(self, org: str, limit: int | None = None) -> Iterator[dict[str, Any]]:
         return self.paginate(f"/orgs/{org}/repos", "repositories", limit=limit)
 

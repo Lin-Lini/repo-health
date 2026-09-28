@@ -20,6 +20,18 @@ def test_paginate_follows_tokens():
 
 
 @respx.mock
+def test_my_repos_paginates_without_pulls_or_issues():
+    route = respx.get(f"{BASE}/me/repos").mock(side_effect=[
+        httpx.Response(200, json={"repositories": [{"id": "mine"}], "next_page_token": "next"}),
+        httpx.Response(200, json={"repositories": [{"id": "shared"}], "next_page_token": ""}),
+    ])
+    with SourceCraftClient("tok", BASE, rps=1000) as client:
+        assert [repo["id"] for repo in client.my_repos()] == ["mine", "shared"]
+    assert route.call_count == 2
+    assert respx.calls[1].request.url.params["page_token"] == "next"
+
+
+@respx.mock
 def test_retries_on_transport_error_then_succeeds():
     route = respx.get(f"{BASE}/user")
     route.side_effect = [httpx.ConnectError("boom"), httpx.Response(200, json={"username": "u"})]

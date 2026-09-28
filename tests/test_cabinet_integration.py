@@ -138,6 +138,66 @@ def test_repos_require_connected_token(client, user):
     assert "токен" in res.json()["detail"]
 
 
+def test_repos_use_accessible_list_and_preserve_visibility(client, user, monkeypatch):
+    from repohealth.api.security import encrypt_token
+    from repohealth.db import models as m
+    from repohealth.db.session import session_scope
+
+    class AccessibleReposClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def my_repos(self):
+            return iter([
+                {"id": "public-id", "organization": {"slug": "mine"}, "slug": "public", "visibility": "public"},
+                {"id": "private-id", "organization": {"slug": "shared"}, "slug": "private", "visibility": "private"},
+            ])
+
+    monkeypatch.setattr("repohealth.api.auth.SourceCraftClient", AccessibleReposClient)
+    with session_scope() as session:
+        session.add(m.UserCredential(user_id=user, provider="sourcecraft_pat", encrypted_token=encrypt_token("test-pat")))
+    client.cookies.set("repohealth_session", session_cookie({"user_id": user}))
+    response = client.get("/api/v1/me/repos")
+    assert response.status_code == 200
+    assert [(repo["full_name"], repo["visibility"]) for repo in response.json()] == [
+        ("mine/public", "public"), ("shared/private", "private")
+    ]
+
+
+def test_sourcecraft_list_failure_has_readable_response(client, user, monkeypatch):
+    from repohealth.api.security import encrypt_token
+    from repohealth.db import models as m
+    from repohealth.db.session import session_scope
+    from repohealth.sourcecraft.client import ApiError
+
+    class UnavailableReposClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def my_repos(self):
+            raise ApiError(500, "unavailable", "remote failure", "/me/repos")
+
+    monkeypatch.setattr("repohealth.api.auth.SourceCraftClient", UnavailableReposClient)
+    with session_scope() as session:
+        session.add(m.UserCredential(user_id=user, provider="sourcecraft_pat", encrypted_token=encrypt_token("test-pat")))
+    client.cookies.set("repohealth_session", session_cookie({"user_id": user}))
+    response = client.get("/api/v1/me/repos")
+    assert response.status_code == 502
+    assert "SourceCraft не вернул список" in response.json()["detail"]
+
+
 def test_bad_token_is_rejected_by_sourcecraft(client, user):
     client.cookies.set("repohealth_session", session_cookie({"user_id": user}))
     res = client.post("/api/v1/me/token", json={"token": "obviously-not-a-valid-token"})

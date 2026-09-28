@@ -206,7 +206,6 @@ function TokenCard({
   busy,
   connect,
   disconnect,
-  onHelp,
 }: {
   me: Me;
   token: string;
@@ -216,7 +215,6 @@ function TokenCard({
   busy: string | null;
   connect: () => Promise<void>;
   disconnect: () => Promise<void>;
-  onHelp: () => void;
 }) {
   return (
     <section className="card overflow-hidden">
@@ -228,7 +226,6 @@ function TokenCard({
         </div>
         <div className="flex items-center gap-2">
           {me.token_connected ? <StatusPill tone="ok">подключён</StatusPill> : <StatusPill tone="warn">нужен токен</StatusPill>}
-          <HelpButton onClick={onHelp} label="Как подключить SourceCraft" />
         </div>
       </div>
 
@@ -262,7 +259,7 @@ function TokenCard({
               {busy === "token" ? "Проверяем…" : "Подключить"}
             </button>
           </div>
-          <div className="text-muted text-[12px]">Нужен токен с правом Repository Viewer. Подробная инструкция открывается по кнопке ?.</div>
+          <div className="text-muted text-[12px]">Нужен токен с правом Repository Viewer. Инструкция открывается через справку вверху страницы.</div>
         </div>
       )}
     </section>
@@ -588,7 +585,6 @@ export function CabinetClient() {
             busy={busy}
             connect={connect}
             disconnect={disconnect}
-            onHelp={() => setHelpOpen(true)}
           />
           {me.token_connected && <RepoList repos={repos} busy={busy} onReload={loadRepos} onAnalyze={analyze} onUpload={upload} />}
         </>

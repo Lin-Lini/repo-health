@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 
 const NAV = [
@@ -14,21 +15,19 @@ export function Nav() {
   const pathname = usePathname();
   const isActive = (href: string) => (href === "/" ? pathname === "/" || pathname.startsWith("/repo") : pathname.startsWith(href));
   return (
-    <header className="bg-surface/85 backdrop-blur-md border-b border-line sticky top-0 z-30">
-      <div className="mx-auto max-w-[1240px] px-4 md:px-7 h-[54px] flex items-center gap-3 md:gap-7 min-w-0">
-        <Link href="/" className="font-semibold text-[15px] tracking-tight flex items-center gap-2 shrink-0">
-          <span className="inline-flex items-center justify-center size-[24px] rounded-[7px] bg-ink text-white text-[12px] font-bold">
-            RH
-          </span>
-          <span className="hidden sm:inline">Repo</span>
-          <span className="text-accent">Health</span>
+    <header className="bg-surface/95 backdrop-blur-md border-b border-line sticky top-0 z-30">
+      <div className="mx-auto max-w-[1240px] px-4 md:px-7 h-[62px] flex items-center gap-3 md:gap-7 min-w-0">
+        <Link href="/" className="font-semibold text-[16px] tracking-tight flex items-center gap-2.5 shrink-0 focus-ring rounded-md" aria-label="Repo Health — на главную">
+          <Image src="/icon.svg" alt="" width={30} height={30} className="rounded-[8px]" />
+          <span className="hidden sm:inline whitespace-nowrap">Repo <span className="text-accent">Health</span></span>
         </Link>
         <nav className="flex items-center gap-1 min-w-0 overflow-x-auto">
           {NAV.map((n) => (
             <Link
               key={n.href}
               href={n.href}
-              className={`px-2.5 py-1.5 rounded-lg text-[13.5px] transition-colors ${
+              aria-current={isActive(n.href) ? "page" : undefined}
+              className={`px-2.5 py-1.5 rounded-lg text-[13.5px] transition-colors focus-ring ${
                 isActive(n.href) ? "bg-accent-soft text-accent font-medium" : "text-muted hover:text-ink hover:bg-surface-2"
               }`}
             >
@@ -36,7 +35,7 @@ export function Nav() {
             </Link>
           ))}
         </nav>
-        <div className="ml-auto hidden md:flex items-center gap-2 shrink-0">
+        <div className="ml-auto hidden lg:flex items-center gap-2 shrink-0">
           <a
             href="https://sourcecraft.dev/find/repositories"
             className="text-[13px] text-muted hover:text-ink transition-colors"

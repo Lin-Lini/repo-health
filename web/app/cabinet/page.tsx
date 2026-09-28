@@ -1,7 +1,7 @@
 import { CabinetClient } from "@/components/Cabinet";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Мои репозитории — Repo Health" };
+export const metadata = { title: "Мои репозитории" };
 
 export default function CabinetPage() {
   return <CabinetClient />;

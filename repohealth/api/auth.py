@@ -207,29 +207,17 @@ def disconnect_token(session: DB, user: CurrentUser) -> dict:
 # ------------------------------------------------------------------ свои репозитории
 @router.get("/api/v1/me/repos")
 def my_repos(session: DB, user: CurrentUser) -> list[dict]:
-    """Репозитории, доступные пользователю по его токену: личная организация и организации, где он состоит."""
+    """Репозитории, доступные пользователю по его токену SourceCraft."""
     token = user_token(session, user)
     s = get_settings()
-    orgs: list[str] = []
-    repos: list[dict] = []
-    with SourceCraftClient(token, s.sc_api_base, s.sc_rate_limit_rps) as client:
-        profile = client.user()
-        candidates = {profile.get("username")}
-        for pull in client.paginate("/me/pulls", "pull_requests", {"page_size": 50}, limit=50):
-            org = ((pull.get("repository") or {}).get("organization") or {}).get("slug")
-            if org:
-                candidates.add(org)
-        for issue in client.paginate("/me/issues", "issues", {"page_size": 50}, limit=50):
-            org = ((issue.get("repository") or {}).get("organization") or {}).get("slug")
-            if org:
-                candidates.add(org)
-        for org in sorted(x for x in candidates if x):
-            try:
-                for raw in client.org_repos(org, limit=200):
-                    orgs.append(org)
-                    repos.append(raw)
-            except ApiError:
-                continue
+    try:
+        with SourceCraftClient(token, s.sc_api_base, s.sc_rate_limit_rps) as client:
+            repos = list(client.my_repos())
+    except ApiError as exc:
+        log.warning("auth.repos_unavailable", user_id=user.id, status=exc.status, code=exc.code)
+        if exc.status in (401, 403):
+            raise HTTPException(403, "SourceCraft отклонил доступ. Проверьте права или подключите токен заново.") from exc
+        raise HTTPException(502, "SourceCraft не вернул список репозиториев. Попробуйте обновить позже.") from exc
     known = {r.id: r for r in session.scalars(select(m.Repository).where(m.Repository.id.in_([x["id"] for x in repos])))} if repos else {}
     personal_runs: dict[str, m.AnalysisRun] = {}
     personal_scores: dict[str, m.Score] = {}
