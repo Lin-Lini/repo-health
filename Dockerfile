@@ -13,9 +13,9 @@ RUN groupadd --system app && useradd --system --create-home --gid app app \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY --chown=app:app pyproject.toml README.md ./
+COPY --chown=app:app pyproject.toml README.md requirements.lock ./
 COPY --chown=app:app repohealth ./repohealth
-RUN pip install -e ".[pdf]" && python -m playwright install chromium
+RUN pip install -r requirements.lock && pip install --no-deps -e . && python -m playwright install chromium
 
 RUN mkdir -p /app/workdir && chown -R app:app /app /opt/playwright
 USER app

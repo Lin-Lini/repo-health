@@ -36,7 +36,6 @@ const SOURCE_LABEL: Record<string, string> = {
   code: "Содержимое кода",
   security: "AppSec SourceCraft",
 };
-const KIND_LABEL: Record<string, string> = { full: "полный", light: "облегчённый", empty: "пустой репозиторий" };
 
 function fmtScore(value: number | null | undefined): string {
   if (value === null || value === undefined) return "—";
@@ -243,7 +242,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
   const sessionCookie = (await cookies()).get("repohealth_session")?.value;
   const view = await api.repo(org, slug, sessionCookie).catch(() => null);
   if (!view) notFound();
-  const { repository: repo, score, categories, recommendations, snapshot, last_run: run, history } = view;
+  const { repository: repo, score, categories, recommendations, snapshot, history } = view;
   const comparableHistory = score?.methodology_version
     ? history.filter((point) => point.methodology_version === score.methodology_version)
     : history;
@@ -252,7 +251,6 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
     : null;
   const facts = (snapshot?.facts ?? []).filter((f: Fact) => f.value !== null && f.value !== undefined);
   const noDataCount = score?.no_data.length ?? 0;
-  const snapshotHash = snapshot?.content_hash ? snapshot.content_hash.slice(0, 16) : "—";
 
   return (
     <div className="space-y-6">
@@ -306,7 +304,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
               { label: "Последняя активность", value: relativeDays(repo.last_updated) },
               { label: "Оценки сообщества", value: repo.likes || "—" },
               { label: "Метрик с данными", value: score ? `${score.coverage_pct}%` : "—" },
-              { label: "Анализ", value: `${relativeDays(repo.last_analyzed_at)}, ${KIND_LABEL[run?.kind ?? ""] ?? "—"}` },
+              { label: "Данные обновлены", value: relativeDays(snapshot?.collected_at ?? repo.last_analyzed_at) },
             ].map((x) => (
               <div key={x.label}>
                 <div className="text-[11.5px] text-muted">{x.label}</div>
@@ -335,7 +333,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
         )}
         {history.length > 1 && comparableHistory.length < 2 && score && (
           <div className="text-[12px] text-muted max-w-[190px]">
-            После обновления методики v{score.methodology_version} динамика начнётся со следующего анализа.
+            История изменений появится после следующего анализа: прежние оценки рассчитаны по другим правилам.
           </div>
         )}
       </div>
@@ -494,33 +492,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
         />
       </section>
 
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {repo.analysis_scope === "public" && <BadgeSnippet org={org} slug={slug} />}
-        <div className="card p-4 text-[12.5px] text-muted space-y-1.5">
-          <div className="text-ink font-medium text-[13px]">Воспроизводимость</div>
-          <div>
-            Оценка получена детерминированно из снапшота <code className="font-mono">{snapshotHash}</code> по методике
-            версии {score?.methodology_version}. Повторный расчёт на тех же данных даёт тот же результат.
-          </div>
-          <div>
-            Данные собраны {formatDate(snapshot?.collected_at, true)}, класс размера: {snapshot?.size_class}.
-            {run?.unchanged && " При последнем запуске изменений не обнаружено."}
-          </div>
-          <div className="pt-1">
-            <Link className="link" href="/methodology">
-              Методика
-            </Link>
-            <span className="mx-1.5">·</span>
-            <a className="link" href={`${API_BASE}/api/v1/repos/${org}/${slug}`}>
-              JSON API
-            </a>
-            <span className="mx-1.5">·</span>
-            {repo.analysis_scope === "public" && <Link className="link" href={`/compare?repos=${repo.full_name}`}>
-              Сравнить с другим
-            </Link>}
-          </div>
-        </div>
-      </section>
+      {repo.analysis_scope === "public" && <section className="max-w-[720px]"><BadgeSnippet org={org} slug={slug} /></section>}
     </div>
   );
 }

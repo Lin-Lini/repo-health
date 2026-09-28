@@ -8,7 +8,8 @@ venv:
 	$(PY) -m pip install -U pip
 
 install: venv
-	$(PY) -m pip install -e ".[dev]"
+	$(PY) -m pip install -r requirements-dev.lock
+	$(PY) -m pip install --no-deps -e .
 
 up:            ## поднять Postgres и Redis
 	docker compose up -d postgres redis

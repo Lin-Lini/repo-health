@@ -37,5 +37,5 @@ def collect_ci(ctx: Context) -> CollectorResult:
         ))
     if not runs and not stats.config_present and not stats.pr_workflow_statuses:
         return CollectorResult("ci", SourceStatus.NOT_APPLICABLE, stats, note="CI не настроен")
-    facts = [fact("ci.runs_seen", len(stats.runs), "ci", ctx.url("/ci"))]
+    facts = [fact("ci.runs_seen", len(stats.runs), "ci", ctx.url("/cicd/runs"))]
     return CollectorResult("ci", SourceStatus.OK, stats, facts=facts)

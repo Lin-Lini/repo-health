@@ -162,6 +162,7 @@ class ReadmeFeatures(BaseModel):
 
 
 class FilesStats(BaseModel):
+    inventory_complete: bool = True
     readme: ReadmeFeatures = Field(default_factory=ReadmeFeatures)
     license_present: bool = False
     license_spdx: str | None = None
@@ -174,6 +175,8 @@ class FilesStats(BaseModel):
     ci_config: bool = False
     dependency_manifests: list[str] = Field(default_factory=list)
     lockfiles: list[str] = Field(default_factory=list)
+    lockfile_required_manifests: list[str] | None = None  # None у старых снимков без проверки подпроектов
+    unlocked_manifests: list[str] = Field(default_factory=list)
     run_instructions: bool = False   # Makefile / docker-compose / Dockerfile / скрипты запуска
     linters: list[str] = Field(default_factory=list)
     editorconfig: bool = False

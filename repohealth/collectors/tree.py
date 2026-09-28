@@ -35,6 +35,7 @@ def collect_tree(ctx: Context) -> CollectorResult:
                 stats.sourcecraft_files.append(path.split("/", 1)[1])
     stats.top_extensions = dict(sorted(ext.items(), key=lambda kv: -kv[1])[:15])
     ctx.extra["tree_paths"] = {e.get("path") for e in entries if e.get("type") != "dir"}
+    ctx.extra["tree_truncated"] = truncated
     facts = [fact("tree.files", stats.files, "tree", ctx.url()), fact("tree.sourcecraft_files", stats.sourcecraft_files, "tree", ctx.url("/.sourcecraft"))]
     return CollectorResult("tree", SourceStatus.PARTIAL if truncated else SourceStatus.OK, stats,
                            completeness=0.7 if truncated else 1.0, note="дерево усечено" if truncated else "", facts=facts)

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import re
+import tomllib
 from collections.abc import Callable
+from fnmatch import fnmatch
+from pathlib import PurePosixPath
 
 import yaml
 
@@ -17,11 +20,21 @@ LICENSE_NAMES = ["LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "COPYING", "
 MANIFESTS = ["package.json", "pyproject.toml", "setup.py", "requirements.txt", "go.mod", "Cargo.toml", "pom.xml", "build.gradle",
              "build.gradle.kts", "composer.json", "Gemfile", "pubspec.yaml", "Package.swift", "CMakeLists.txt", "*.csproj"]
 LOCKFILES = ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "Pipfile.lock", "go.sum", "Cargo.lock",
-             "composer.lock", "Gemfile.lock", "pubspec.lock", "requirements.lock"]
+             "composer.lock", "Gemfile.lock", "pubspec.lock", "requirements.lock", "npm-shrinkwrap.json", "bun.lock", "bun.lockb", "gradle.lockfile"]
+LOCKS_FOR_MANIFEST = {
+    "pyproject.toml": {"uv.lock", "poetry.lock", "Pipfile.lock", "requirements.lock"},
+    "setup.py": {"uv.lock", "poetry.lock", "Pipfile.lock", "requirements.lock"},
+    "requirements.txt": {"uv.lock", "poetry.lock", "Pipfile.lock", "requirements.lock"},
+    "package.json": {"package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"},
+    "composer.json": {"composer.lock"},
+    "Gemfile": {"Gemfile.lock"},
+    "pubspec.yaml": {"pubspec.lock"},
+}
+IGNORED_PROJECT_DIRS = {".git", ".venv", "venv", "node_modules", "vendor", "dist", "build", ".next", "fixtures", "testdata"}
 RUN_FILES = ["Makefile", "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml", "Dockerfile", "Taskfile.yml", "justfile", "run.sh", "start.sh"]
 LINTERS = {"ruff": [".ruff.toml", "ruff.toml"], "eslint": [".eslintrc", ".eslintrc.js", ".eslintrc.json", ".eslintrc.cjs", "eslint.config.js", "eslint.config.mjs"],
            "prettier": [".prettierrc", ".prettierrc.json", "prettier.config.js"], "flake8": [".flake8", "setup.cfg"], "golangci": [".golangci.yml", ".golangci.yaml"],
-           "pre-commit": [".pre-commit-config.yaml"], "editorconfig": [".editorconfig"], "clippy": ["clippy.toml"], "ktlint": [".ktlint", "ktlint.gradle"]}
+           "pre-commit": [".pre-commit-config.yaml"], "clippy": ["clippy.toml"], "ktlint": [".ktlint", "ktlint.gradle"]}
 SPDX_PATTERNS = [
     ("MIT", re.compile(r"\bMIT License\b|Permission is hereby granted, free of charge", re.I)),
     ("Apache-2.0", re.compile(r"Apache License,?\s*Version 2\.0", re.I)),
@@ -37,7 +50,8 @@ SPDX_PATTERNS = [
 ]
 SECTION_PATTERNS = {
     "install": re.compile(r"^#{1,4}\s*.*(install|установк|setup|getting started|начало работы|быстрый старт|quick ?start)", re.I | re.M),
-    "run": re.compile(r"^#{1,4}\s*.*(run|запуск|usage|использован|how to use|как пользоваться)", re.I | re.M),
+    "run": re.compile(r"^#{1,4}\s*.*(run|запуск|запустить|start)", re.I | re.M),
+    "usage": re.compile(r"^#{1,4}\s*.*(usage|использован|how to use|как пользоваться)", re.I | re.M),
     "build": re.compile(r"^#{1,4}\s*.*(build|сборк|compile|компил)", re.I | re.M),
     "test": re.compile(r"^#{1,4}\s*.*(test|тест)", re.I | re.M),
     "license": re.compile(r"^#{1,4}\s*.*(license|лицензи)", re.I | re.M),
@@ -68,12 +82,32 @@ def _parse_ci_config(text: str) -> dict:
     return {"workflows": workflows, "triggers": triggers, "invalid": False}
 
 
+def _dependency_files(paths: set[str]) -> tuple[list[str], list[str], list[str], list[str]]:
+    """Найти реальные подпроекты и сопоставить lockfile с манифестом в той же папке."""
+    project_paths = {p for p in paths if not (set(PurePosixPath(p).parts[:-1]) & IGNORED_PROJECT_DIRS)}
+    manifests = sorted(p for p in project_paths if any(fnmatch(PurePosixPath(p).name, name) for name in MANIFESTS))
+    locks = sorted(p for p in project_paths if PurePosixPath(p).name in LOCKFILES)
+    lock_set = set(locks)
+    required: list[str] = []
+    unlocked: list[str] = []
+    for manifest in manifests:
+        path = PurePosixPath(manifest)
+        candidates = LOCKS_FOR_MANIFEST.get(path.name)
+        if not candidates:
+            continue  # не у каждой экосистемы lockfile обязателен
+        if path.name in {"setup.py", "requirements.txt"} and str(path.parent / "pyproject.toml") in project_paths:
+            continue  # один Python-проект не учитывается несколько раз
+        required.append(manifest)
+        if not any(str(path.parent / name) in lock_set for name in candidates):
+            unlocked.append(manifest)
+    return manifests, locks, required, unlocked
+
+
 def collect_files(ctx: Context) -> CollectorResult:
     paths: set[str] = ctx.extra.get("tree_paths") or set()
     if ctx.clone_path:
         reader: Callable[[str], bytes | None] = lambda p: gitmod.show_file(ctx.clone_path, p)  # noqa: E731
-        if not paths:
-            paths = set(gitmod.list_files(ctx.clone_path))
+        paths = set(gitmod.list_files(ctx.clone_path))  # клон полон даже при усечённом API-дереве
         source_note = "git"
     elif ctx.meta.head_sha:
         sha = ctx.meta.head_sha
@@ -100,7 +134,7 @@ def collect_files(ctx: Context) -> CollectorResult:
         data = reader(name)
         return data.decode("utf-8", errors="ignore") if data else ""
 
-    stats = FilesStats()
+    stats = FilesStats(inventory_complete=bool(ctx.clone_path) or not ctx.extra.get("tree_truncated", False))
     readme_name = present(README_NAMES)
     if readme_name:
         text = read_text(readme_name)
@@ -123,17 +157,29 @@ def collect_files(ctx: Context) -> CollectorResult:
     if stats.ci_config:
         ctx.extra["ci_config"] = _parse_ci_config(read_text(".sourcecraft/ci.yaml"))
     else:
-        ctx.extra["ci_config"] = {}
-    stats.dependency_manifests = [m for m in MANIFESTS if present([m])]
-    stats.lockfiles = [m for m in LOCKFILES if present([m])]
+        ctx.extra["ci_config"] = {} if stats.inventory_complete else None
+    stats.dependency_manifests, stats.lockfiles, stats.lockfile_required_manifests, stats.unlocked_manifests = _dependency_files(paths)
     stats.run_instructions = present(RUN_FILES) is not None or "run" in stats.readme.sections or "install" in stats.readme.sections
-    stats.linters = [name for name, files in LINTERS.items() if present(files)]
-    stats.editorconfig = ".editorconfig" in paths
+    project_paths = {p for p in paths if not (set(PurePosixPath(p).parts[:-1]) & IGNORED_PROJECT_DIRS)}
+    stats.linters = [name for name, files in LINTERS.items() if any(PurePosixPath(p).name in files for p in project_paths)]
+    for pyproject in (p for p in project_paths if PurePosixPath(p).name == "pyproject.toml"):
+        try:
+            tooling = tomllib.loads(read_text(pyproject)).get("tool", {})
+        except (tomllib.TOMLDecodeError, ValueError):
+            continue
+        for name in ("ruff", "black", "isort"):
+            if name in tooling and name not in stats.linters:
+                stats.linters.append(name)
+    stats.editorconfig = any(PurePosixPath(p).name == ".editorconfig" for p in project_paths)
     stats.gitignore = ".gitignore" in paths
     facts = [
         fact("files.readme", {"present": stats.readme.present, "length": stats.readme.length, "sections": stats.readme.sections}, "files", ctx.url(f"/-/blob/{ctx.meta.default_branch}/{readme_name or 'README.md'}")),
         fact("files.license", {"present": stats.license_present, "spdx": stats.license_spdx}, "files", ctx.url()),
         fact("files.ci_config", stats.ci_config, "files", ctx.url(f"/-/blob/{ctx.meta.default_branch}/.sourcecraft/ci.yaml")),
         fact("files.practices", {"contributing": stats.contributing, "codeowners": stats.codeowners, "changelog": stats.changelog, "review_config": stats.review_config, "branch_policy": stats.branch_policy}, "files", ctx.url()),
+        fact("files.dependencies", {"manifests": stats.dependency_manifests, "lockfiles": stats.lockfiles, "unlocked": stats.unlocked_manifests}, "files", ctx.url()),
+        fact("files.tooling", {"linters": stats.linters, "editorconfig": stats.editorconfig}, "files", ctx.url()),
     ]
-    return CollectorResult("files", SourceStatus.OK, stats, note=source_note, facts=facts)
+    return CollectorResult("files", SourceStatus.OK if stats.inventory_complete else SourceStatus.PARTIAL, stats,
+                           completeness=1.0 if stats.inventory_complete else 0.7,
+                           note=source_note if stats.inventory_complete else "дерево файлов усечено: отсутствие файлов не подтверждено", facts=facts)

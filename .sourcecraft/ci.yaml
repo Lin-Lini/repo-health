@@ -16,7 +16,8 @@ workflows:
             script:
               - apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
               - python -m pip install --upgrade pip
-              - python -m pip install -e ".[dev]"
+              - python -m pip install -r requirements-dev.lock
+              - python -m pip install --no-deps -e .
               - python -m pytest -q
               - ruff check repohealth tests
 

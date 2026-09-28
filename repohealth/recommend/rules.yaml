@@ -51,19 +51,19 @@ rules:
     action: "Откройте последний неуспешный прогон, устраните причину, добейтесь зелёного статуса на ветке по умолчанию."
     evidence: [ci.runs_seen]
     whatif: { ci.last_status_ok: true, ci.success_rate: 0.9, ci.last5_all_failed: false }
-    link: "/ci"
+    link: "/cicd/runs"
   - id: ci.unstable
     category: ci
-    when: "raw.get('ci.success_rate') is not None and raw['ci.success_rate'] < 0.7 and raw.get('ci.last_status_ok') is not False"
+    when: "raw.get('ci.success_rate') is not None and raw['ci.success_rate'] < 0.7 and raw.get('ci.last_status_ok') is not False and raw.get('ci.recent_failures', 1) > 0"
     severity: medium
     effort: medium
-    title: "Повысить долю успешных прогонов CI"
-    problem: "Успешных прогонов среди последних: {pct[ci.success_rate]}."
-    why: "Частые провалы указывают на нестабильные тесты или окружение."
-    action: "Найдите повторяющиеся причины падений, изолируйте нестабильные тесты, зафиксируйте версии образов."
+    title: "Разобраться с ошибками CI"
+    problem: "Среди последних пяти запусков есть ошибка; успешность в наблюдаемой истории — {pct[ci.success_rate]}."
+    why: "Неуспешные проверки снижают уверенность в новых изменениях."
+    action: "Откройте последние неуспешные прогоны, найдите повторяющуюся причину и проверьте исправление следующим запуском."
     evidence: [ci.runs_seen]
     whatif: { ci.success_rate: 0.9, ci.flakiness: 0.1 }
-    link: "/ci"
+    link: "/cicd/runs"
   - id: ci.no_pr_trigger
     category: ci
     when: "raw.get('ci.config_present') is True and raw.get('ci.pr_trigger') is False"
@@ -116,7 +116,7 @@ rules:
     link: "/-/blob/{branch}/README.md"
   - id: docs.readme_sections
     category: docs
-    when: "raw.get('docs.readme_length', 0) >= 200 and raw.get('docs.readme_quality', 1) < 0.7"
+    when: "raw.get('docs.readme_length') is not None and raw['docs.readme_length'] >= 200 and raw.get('docs.readme_quality') is not None and raw['docs.readme_quality'] < 0.7"
     severity: medium
     effort: low
     title: "Дополнить README недостающими разделами"
@@ -128,7 +128,7 @@ rules:
     link: "/-/blob/{branch}/README.md"
   - id: docs.run_instructions
     category: docs
-    when: "raw.get('docs.run_instructions') is False and raw.get('docs.readme_length', 0) >= 200"
+    when: "raw.get('docs.run_instructions') is False and raw.get('docs.readme_length') is not None and raw['docs.readme_length'] >= 200"
     severity: medium
     effort: low
     title: "Добавить инструкцию запуска и сборки"
@@ -216,22 +216,22 @@ rules:
     severity: low
     effort: low
     title: "Зафиксировать версии зависимостей"
-    problem: "Есть манифест зависимостей, но нет lockfile."
+    problem: "Есть манифест зависимостей без lockfile в том же подпроекте."
     why: "Без фиксации версий сборка невоспроизводима, обновления ломают проект незаметно."
     action: "Добавьте lockfile (package-lock.json, poetry.lock, go.sum и т.п.) и коммитьте его."
-    evidence: []
+    evidence: [files.dependencies]
     whatif: { code.lockfile: true }
     link: ""
   - id: code.tooling
     category: code_health
-    when: "raw.get('code.quality_tooling') == 0 and raw.get('code.todo_density') is not None"
+    when: "raw.get('code.linter_count') == 0 and raw.get('code.todo_density') is not None"
     severity: low
     effort: low
     title: "Подключить линтер и форматтер"
     problem: "Не найдены конфигурации линтеров и форматтеров."
     why: "Единый стиль и статические проверки снижают шум в ревью и число мелких ошибок."
     action: "Добавьте линтер для основного языка и .editorconfig, включите проверку в CI."
-    evidence: []
+    evidence: [files.tooling]
     whatif: { code.quality_tooling: 2 }
     link: ""
   - id: activity.dead

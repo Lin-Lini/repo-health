@@ -3,7 +3,8 @@
 from datetime import timedelta
 
 from repohealth.methodology.engine import _eval, score_snapshot
-from repohealth.snapshot.models import Coverage, SecurityFinding, SecurityStats, SourceStatus
+from repohealth.methodology.metrics import compute_raw
+from repohealth.snapshot.models import Coverage, FilesStats, SecurityFinding, SecurityStats, SourceStatus
 from tests.scenarios.factory import NOW, healthy, na
 
 
@@ -47,6 +48,15 @@ def test_ci_failing_five_times_caps_ci():
     assert any(rec["rule_id"] == "ci.failing" for rec in r.recommendations)
 
 
+def test_old_ci_failures_do_not_prompt_action_after_five_green_runs():
+    snap = healthy()
+    for run in snap.ci.runs[5:]:
+        run.status = "failed"
+    result = score(snap)
+    assert result.categories["ci"].score < score(healthy()).categories["ci"].score
+    assert all(rec["rule_id"] != "ci.unstable" for rec in result.recommendations)
+
+
 def test_docs_improvements_raise_docs():
     snap = healthy()
     snap.files.readme.sections = []
@@ -56,6 +66,19 @@ def test_docs_improvements_raise_docs():
     assert poor.categories["docs"].score <= 40
     good = score(healthy())
     assert good.categories["docs"].score - poor.categories["docs"].score >= 30
+
+
+def test_truncated_file_inventory_does_not_turn_unknown_files_into_defects():
+    snap = healthy()
+    snap.files = FilesStats(inventory_complete=False, dependency_manifests=["pyproject.toml"],
+                            lockfile_required_manifests=["pyproject.toml"], unlocked_manifests=["pyproject.toml"])
+    snap.coverage["files"] = Coverage(status=SourceStatus.PARTIAL, completeness=0.7)
+    raw, _ = compute_raw(snap, now=NOW)
+    assert raw["code.lockfile"] is None and raw["code.linter_count"] is None
+    assert raw["docs.readme_quality"] is None and raw["docs.license"] is None
+    result = score(snap)
+    assert all(rec["rule_id"] not in {"code.lockfile", "code.tooling", "docs.readme", "docs.readme_sections"}
+               for rec in result.recommendations)
 
 
 def test_dead_project_activity_capped():

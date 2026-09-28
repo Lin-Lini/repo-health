@@ -75,8 +75,14 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
         ev["code.tests_ratio"] = ["code.test_files"]
         raw["code.heavy_files_share"] = (code.large_files + code.binary_files) / max(code.files_scanned + code.files_skipped_large, 1)
     if files:
-        raw["code.lockfile"] = (bool(files.lockfiles)) if files.dependency_manifests else None
-        raw["code.quality_tooling"] = len(files.linters) + (1 if files.editorconfig and "editorconfig" not in files.linters else 0)
+        if files.lockfile_required_manifests is None:
+            lockfile_present = bool(files.lockfiles) if files.dependency_manifests else None
+        else:
+            lockfile_present = not files.unlocked_manifests if files.lockfile_required_manifests else None
+        raw["code.lockfile"] = None if lockfile_present is False and not files.inventory_complete else lockfile_present
+        raw["code.linter_count"] = len(files.linters) if files.linters or files.inventory_complete else None
+        tooling_count = len(files.linters) + (1 if files.editorconfig and "editorconfig" not in files.linters else 0)
+        raw["code.quality_tooling"] = tooling_count if tooling_count or files.inventory_complete else None
 
     # ---------- Activity ----------
     git = snap.git if _ok(snap, "git") else None
@@ -109,12 +115,14 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
         q = 0.0
         if r.present and r.length > 0:
             q = 0.2 + 0.6 * min(len([s for s in r.sections if s != "description"]), 5) / 5 + (0.2 if r.length >= 500 else 0.05 if r.length >= 200 else 0.0)
-        raw["docs.readme_quality"] = round(min(q, 1.0), 3)
-        raw["docs.readme_length"] = r.length if r.present else 0
-        raw["docs.license"] = 1.0 if files.license_spdx else (0.7 if files.license_present else 0.0)
-        raw["docs.practices"] = sum([files.contributing, files.codeowners, files.changelog, files.security_md])
-        raw["docs.sourcecraft_policies"] = int(files.review_config) + int(files.branch_policy)
-        raw["docs.run_instructions"] = files.run_instructions
+        raw["docs.readme_quality"] = round(min(q, 1.0), 3) if r.present or files.inventory_complete else None
+        raw["docs.readme_length"] = r.length if r.present else (0 if files.inventory_complete else None)
+        raw["docs.license"] = 1.0 if files.license_spdx else (0.7 if files.license_present else (0.0 if files.inventory_complete else None))
+        practices = sum([files.contributing, files.codeowners, files.changelog, files.security_md])
+        raw["docs.practices"] = practices if practices or files.inventory_complete else None
+        policies = int(files.review_config) + int(files.branch_policy)
+        raw["docs.sourcecraft_policies"] = policies if policies or files.inventory_complete else None
+        raw["docs.run_instructions"] = files.run_instructions if files.run_instructions or files.inventory_complete else None
         ev["docs.readme_quality"] = ["files.readme"]
         ev["docs.license"] = ["files.license"]
         ev["docs.practices"] = ["files.practices"]
@@ -124,7 +132,7 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
     # ---------- CI ----------
     ci = snap.ci
     ci_status = snap.source_status("ci")
-    config_present = (files.ci_config if files else None)
+    config_present = (files.ci_config if files and (files.ci_config or files.inventory_complete) else None)
     if config_present is None and ci and ci.config_present is not None:
         config_present = ci.config_present
     if config_present is not None:
@@ -155,6 +163,7 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
         weights = [0.5 + 0.5 * i / max(len(last) - 1, 1) for i in range(len(last))]  # свежие важнее
         raw["ci.success_rate"] = round(sum(w for (_, s), w in zip(last, weights, strict=True) if s == "success") / sum(weights), 3)
         raw["ci.last_status_ok"] = last[-1][1] == "success"
+        raw["ci.recent_failures"] = sum(s != "success" for _, s in last[-5:])
         flips = sum(1 for a, b in zip(last, last[1:], strict=False) if a[1] != b[1])
         raw["ci.flakiness"] = round(flips / max(len(last) - 1, 1), 3) if len(last) >= 5 else None
         raw["ci.last5_all_failed"] = len(last) >= 5 and all(s != "success" for _, s in last[-5:])
