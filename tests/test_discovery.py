@@ -2,6 +2,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -173,6 +174,11 @@ def test_full_discovery_supplements_global_list_with_priority_organization(monke
     assert counts["seen"] == 2
     assert counts["org_added"] == 1
     assert session.get(m.Repository, "missing").is_active is True
+    run = session.query(m.DiscoveryRun).one()
+    assert run.status == "completed"
+    assert run.seen == 2
+    assert run.org_added == 1
+    assert run.finished_at is not None
 
 
 def test_priority_organization_failure_does_not_hide_its_existing_repositories(monkeypatch):
@@ -217,3 +223,207 @@ def test_priority_organization_failure_does_not_hide_its_existing_repositories(m
     assert counts["deactivated"] == 1
     assert session.get(m.Repository, "keep").is_active is True
     assert session.get(m.Repository, "retire").is_active is False
+    run = session.query(m.DiscoveryRun).one()
+    assert run.status == "partial"
+    assert run.failed_orgs == ["org"]
+
+
+def test_failed_full_discovery_preserves_catalog_and_records_progress(monkeypatch):
+    session = _session()
+    session.add(m.Repository(id="old", org_slug="org", slug="old", web_url="https://example.invalid/old",
+                             visibility="public", is_active=True, seen_at=datetime(2026, 9, 27)))
+    session.commit()
+
+    @contextmanager
+    def scope():
+        yield session
+        session.commit()
+
+    class Client:
+        def __init__(self, *_args):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            pass
+
+        def discover_public_repos(self, limit=None):
+            yield _meta("new")
+            raise ApiError(429)
+
+    monkeypatch.setattr("repohealth.pipeline.session_scope", scope)
+    monkeypatch.setattr("repohealth.pipeline.SourceCraftClient", Client)
+    monkeypatch.setattr("repohealth.pipeline.sourcecraft_service_token", lambda **_kwargs: "test")
+    monkeypatch.setattr("repohealth.pipeline.get_settings", lambda: SimpleNamespace(
+        discovery_priority_orgs="", sc_api_base="https://example.invalid", sc_rate_limit_rps=1))
+    monkeypatch.setattr("repohealth.pipeline.parse_repo", lambda raw: raw)
+    monkeypatch.setattr("repohealth.pipeline.compute_tier", lambda _meta: "hot")
+
+    with pytest.raises(ApiError):
+        discover_catalog()
+
+    assert session.get(m.Repository, "old").is_active is True
+    assert session.query(m.DiscoveryRun).one().status == "failed"
+    assert session.query(m.DiscoveryRun).one().stop_reason == "HTTP_429"
+
+
+def test_large_catalog_shrink_requires_another_confirmed_crawl(monkeypatch):
+    session = _session()
+    session.add_all(m.Repository(id=f"old-{i}", org_slug="org", slug=f"old-{i}",
+                                 web_url=f"https://example.invalid/old-{i}", visibility="public", is_active=True,
+                                 seen_at=datetime(2026, 9, 27)) for i in range(150))
+    session.commit()
+
+    @contextmanager
+    def scope():
+        yield session
+        session.commit()
+
+    class Client:
+        def __init__(self, *_args):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            pass
+
+        def discover_public_repos(self, limit=None):
+            return iter(())
+
+    monkeypatch.setattr("repohealth.pipeline.session_scope", scope)
+    monkeypatch.setattr("repohealth.pipeline.SourceCraftClient", Client)
+    monkeypatch.setattr("repohealth.pipeline.sourcecraft_service_token", lambda **_kwargs: "test")
+    monkeypatch.setattr("repohealth.pipeline.get_settings", lambda: SimpleNamespace(
+        discovery_priority_orgs="", sc_api_base="https://example.invalid", sc_rate_limit_rps=1))
+
+    discover_catalog()
+
+    assert session.query(m.Repository).filter(m.Repository.is_active.is_(True)).count() == 150
+    run = session.query(m.DiscoveryRun).one()
+    assert run.status == "partial"
+    assert run.stop_reason.startswith("catalog_shrink_guard:")
+
+    discover_catalog()
+
+    assert session.query(m.Repository).filter(m.Repository.is_active.is_(True)).count() == 0
+    latest = session.query(m.DiscoveryRun).order_by(m.DiscoveryRun.started_at.desc()).first()
+    assert latest.status == "completed"
+    assert latest.deactivated == 150
+
+
+def test_requested_repo_is_rechecked_when_global_catalog_omits_it(monkeypatch):
+    session = _session()
+    session.add(m.Repository(id="pinned", org_slug="org", slug="pinned", web_url="https://example.invalid/pinned",
+                             visibility="public", is_active=True, seen_at=datetime(2026, 9, 27), current_total=80.0))
+    session.add(m.CatalogPin(repo_id="pinned", verified_at=datetime(2026, 9, 27)))
+    session.commit()
+
+    @contextmanager
+    def scope():
+        yield session
+        session.commit()
+
+    state = {"visibility": "public"}
+
+    class Client:
+        def __init__(self, *_args):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            pass
+
+        def discover_public_repos(self, limit=None):
+            return iter(())
+
+        def repo(self, org, slug):
+            assert (org, slug) == ("org", "pinned")
+            return {"id": "pinned", "organization": {"slug": org}, "slug": slug,
+                    "visibility": state["visibility"], "counters": {"branches": 1}}
+
+    monkeypatch.setattr("repohealth.pipeline.session_scope", scope)
+    monkeypatch.setattr("repohealth.pipeline.SourceCraftClient", Client)
+    monkeypatch.setattr("repohealth.pipeline.sourcecraft_service_token", lambda **_kwargs: "test")
+    monkeypatch.setattr("repohealth.pipeline.get_settings", lambda: SimpleNamespace(
+        discovery_priority_orgs="", sc_api_base="https://example.invalid", sc_rate_limit_rps=1))
+
+    discover_catalog()
+    assert session.get(m.Repository, "pinned").is_active is True
+    assert session.query(m.DiscoveryRun).order_by(m.DiscoveryRun.started_at.desc()).first().status == "completed"
+
+    state["visibility"] = "private"
+    discover_catalog()
+    assert session.get(m.Repository, "pinned").is_active is False
+    assert session.get(m.Repository, "pinned").current_total is None
+    assert session.get(m.CatalogPin, "pinned") is None
+
+
+def test_transient_pin_error_does_not_remove_requested_repo(monkeypatch):
+    session = _session()
+    session.add(m.Repository(id="pinned", org_slug="org", slug="pinned", web_url="https://example.invalid/pinned",
+                             visibility="public", is_active=True, seen_at=datetime(2026, 9, 27)))
+    session.add(m.CatalogPin(repo_id="pinned", verified_at=datetime(2026, 9, 27)))
+    session.commit()
+
+    @contextmanager
+    def scope():
+        yield session
+        session.commit()
+
+    class Client:
+        def __init__(self, *_args):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            pass
+
+        def discover_public_repos(self, limit=None):
+            return iter(())
+
+        def repo(self, _org, _slug):
+            raise ApiError(429)
+
+    monkeypatch.setattr("repohealth.pipeline.session_scope", scope)
+    monkeypatch.setattr("repohealth.pipeline.SourceCraftClient", Client)
+    monkeypatch.setattr("repohealth.pipeline.sourcecraft_service_token", lambda **_kwargs: "test")
+    monkeypatch.setattr("repohealth.pipeline.get_settings", lambda: SimpleNamespace(
+        discovery_priority_orgs="", sc_api_base="https://example.invalid", sc_rate_limit_rps=1))
+
+    discover_catalog()
+    assert session.get(m.Repository, "pinned").is_active is True
+    run = session.query(m.DiscoveryRun).one()
+    assert run.status == "partial"
+    assert run.stop_reason == "pin_error"
+
+
+def test_stats_uses_last_completed_crawl_not_latest_repository_seen_at(monkeypatch):
+    from repohealth.api.main import stats
+
+    session = _session()
+    completed = datetime(2026, 9, 27, 10, 0)
+    partial = datetime(2026, 9, 28, 10, 0)
+    session.add(m.Repository(id="r1", org_slug="org", slug="repo", web_url="https://example.invalid/repo",
+                             visibility="public", is_active=True, seen_at=partial))
+    session.add_all([
+        m.DiscoveryRun(status="completed", started_at=completed - timedelta(hours=1), updated_at=completed,
+                       finished_at=completed, seen=100),
+        m.DiscoveryRun(status="partial", started_at=partial - timedelta(hours=1), updated_at=partial,
+                       finished_at=partial, seen=60, stop_reason="HTTP_429"),
+    ])
+    session.commit()
+    monkeypatch.setattr("repohealth.runtime_settings.sourcecraft_pat_configured", lambda **_kwargs: False)
+
+    result = stats(session)
+
+    assert result["sync"]["catalog_synced_at"] == completed
+    assert result["sync"]["latest_discovery"]["status"] == "partial"
+    assert result["sync"]["latest_discovery"]["stop_reason"] == "HTTP_429"

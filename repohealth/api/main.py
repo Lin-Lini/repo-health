@@ -127,6 +127,7 @@ def health(session: DB) -> dict:
 
 @app.get("/api/v1/stats", tags=["Служебное"])
 def stats(session: DB) -> dict:
+    from repohealth.runtime_settings import sourcecraft_pat_configured
     from repohealth.screening import screening_summary
 
     settings = get_settings()
@@ -140,16 +141,32 @@ def stats(session: DB) -> dict:
                m.AnalysisRun.created_at > datetime.now(UTC) - timedelta(hours=24)).group_by(m.AnalysisRun.status)
     ).all())
     avg = session.scalar(select(func.avg(m.Repository.current_total)).where(*public, m.Repository.current_total.is_not(None)))
-    catalog_synced_at = session.scalar(select(func.max(m.Repository.seen_at)).where(*public))
+    last_complete = session.scalar(select(m.DiscoveryRun.finished_at).where(m.DiscoveryRun.status == "completed")
+        .order_by(m.DiscoveryRun.finished_at.desc()).limit(1))
+    latest_discovery = session.scalar(select(m.DiscoveryRun).order_by(m.DiscoveryRun.started_at.desc()).limit(1))
+    discovery_status = latest_discovery.status if latest_discovery else None
+    if latest_discovery and discovery_status == "running" and latest_discovery.updated_at:
+        heartbeat = latest_discovery.updated_at
+        if heartbeat.tzinfo is None:
+            heartbeat = heartbeat.replace(tzinfo=UTC)
+        if heartbeat < datetime.now(UTC) - timedelta(hours=max(settings.discovery_hours * 2, 2)):
+            discovery_status = "stalled"
     last_analysis_at = session.scalar(select(func.max(m.AnalysisRun.finished_at))
         .join(m.Repository, m.Repository.id == m.AnalysisRun.repo_id)
         .where(*public, m.AnalysisRun.requested_by.is_(None), m.AnalysisRun.status.in_(["done", "partial"])))
     coverage = (scored / total * 100) if total else 0
     return {"repositories": total, "scored": scored, "average_score": round(avg, 1) if avg else None,
             "score_coverage_pct": round(coverage, 1), "unscored": max((total or 0) - (scored or 0), 0),
+            "can_request_repository": sourcecraft_pat_configured(session=session, settings=settings),
             "by_tier": by_tier, "runs_24h": runs_24h, "screening": screening_summary(session),
-            "sync": {"source": "SourceCraft", "catalog_synced_at": catalog_synced_at, "last_analysis_at": last_analysis_at,
-                     "discovery_hours": settings.discovery_hours, "screening_minutes": settings.screening_minutes}}
+            "sync": {"source": "SourceCraft", "catalog_synced_at": last_complete, "last_analysis_at": last_analysis_at,
+                     "discovery_hours": settings.discovery_hours, "screening_minutes": settings.screening_minutes,
+                     "latest_discovery": {"status": discovery_status, "started_at": latest_discovery.started_at,
+                         "updated_at": latest_discovery.updated_at, "seen": latest_discovery.seen,
+                         "new": latest_discovery.new, "changed": latest_discovery.changed,
+                         "org_added": latest_discovery.org_added, "deactivated": latest_discovery.deactivated,
+                         "failed_orgs": latest_discovery.failed_orgs, "stop_reason": latest_discovery.stop_reason}
+                     if latest_discovery else None}}
 
 
 @app.get("/api/v1/screening", tags=["Служебное"])
@@ -158,6 +175,21 @@ def screening_status(session: DB) -> dict:
     from repohealth.screening import screening_summary
 
     return screening_summary(session)
+
+
+class CatalogRequestBody(BaseModel):
+    repository: str = Field(min_length=3, max_length=700)
+
+
+@app.post("/api/v1/catalog/request", tags=["Рейтинг"])
+def request_catalog_repository(body: CatalogRequestBody, session: DB, request: Request) -> dict:
+    """Проверить и добавить пропущенный публичный репозиторий; права пользователя не используются."""
+    from repohealth.catalog_request import CatalogRequestError, request_public_repository
+
+    try:
+        return request_public_repository(session, body.repository, request.client.host if request.client else "unknown")
+    except CatalogRequestError as exc:
+        raise HTTPException(exc.status, str(exc)) from None
 
 
 @app.get("/api/v1/readiness", tags=["Служебное"])
@@ -232,7 +264,8 @@ def leaderboard(
     }[sort]
     rows = session.scalars(stmt.order_by(*order).offset((page - 1) * page_size).limit(page_size)).all()
     base = (page - 1) * page_size
-    out = [_summary(r, base + i + 1 if sort == "score" else None) for i, r in enumerate(rows)]
+    out = [_summary(r, base + i + 1 if sort == "score" and r.current_total is not None else None)
+           for i, r in enumerate(rows)]
     if rows:
         points = {h.repo_id: h for h in session.scalars(
             select(m.ScoreHistory).where(m.ScoreHistory.repo_id.in_([r.id for r in rows]),

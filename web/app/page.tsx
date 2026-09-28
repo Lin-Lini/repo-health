@@ -2,6 +2,7 @@ import Link from "next/link";
 import { api, CATEGORY_ABBR, CATEGORY_ORDER, CATEGORY_SHORT, formatDate, relativeDays, scoreColor, type RepoSummary } from "@/lib/api";
 import { Delta } from "@/components/Delta";
 import { CollapsibleFilters } from "@/components/CollapsibleFilters";
+import { RequestPublicRepo } from "@/components/RequestPublicRepo";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,7 @@ function buildQuery(s: Search, patch: Record<string, string | undefined>): strin
     ...patch,
   };
   for (const [k, v] of Object.entries(merged)) if (v) params.set(k, v);
+  if (merged.q) params.set("include_unscored", "true");
   const qs = params.toString();
   return qs ? `?${qs}` : "/";
 }
@@ -76,6 +78,16 @@ function ScoreLegend() {
 function JourneyPanel({ stats, repos }: { stats: Awaited<ReturnType<typeof api.stats>> | null; repos: RepoSummary[] }) {
   const compare = repos.filter((r) => r.total !== null).slice(0, 3).map((r) => r.full_name);
   const compareHref = compare.length ? `/compare?${new URLSearchParams({ repos: compare.join(", ") }).toString()}` : "/compare";
+  const discovery = stats?.sync.latest_discovery;
+  const discoveryNote = discovery?.status === "running"
+    ? `обход идёт · просмотрено ${discovery.seen.toLocaleString("ru-RU")}`
+    : discovery?.status === "stalled"
+      ? "обход не обновляется"
+      : discovery?.status === "failed"
+        ? "последний обход прерван"
+        : discovery?.status === "partial"
+          ? "последний обход частичный"
+          : null;
   return (
     <section className="card p-4 md:p-5 space-y-4">
       <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -101,7 +113,10 @@ function JourneyPanel({ stats, repos }: { stats: Awaited<ReturnType<typeof api.s
       )}
       <div className="pt-3 border-t border-line flex flex-col md:flex-row md:items-center gap-3 md:justify-between">
         <ScoreLegend />
-        {stats && <div className="text-[12px] text-muted">Каталог {relativeDays(stats.sync.catalog_synced_at)} · анализ {relativeDays(stats.sync.last_analysis_at)}</div>}
+        {stats && <div className="text-[12px] text-muted">
+          {stats.sync.catalog_synced_at ? `Полный обход ${relativeDays(stats.sync.catalog_synced_at)}` : "Полный обход ещё не подтверждён"}
+          {discoveryNote ? ` · ${discoveryNote}` : ""} · анализ {relativeDays(stats.sync.last_analysis_at)}
+        </div>}
       </div>
     </section>
   );
@@ -172,7 +187,6 @@ function QualitySnapshot({ repos }: { repos: RepoSummary[] }) {
 }
 
 function Row({ repo, showRank }: { repo: RepoSummary; showRank: boolean }) {
-  const confidence = repo.confidence ?? 1;
   return (
     <tr>
       <td className="num !text-left w-[58px]">
@@ -198,10 +212,11 @@ function Row({ repo, showRank }: { repo: RepoSummary; showRank: boolean }) {
           <span className="text-[17px] font-semibold tabular-nums leading-none" style={{ color: scoreColor(repo.total) }}>
             {repo.total ?? "—"}
           </span>
-          <span className="text-[11px] text-muted tabular-nums" title="Достоверность: доля веса категорий, по которым есть данные">
-            {Math.round(confidence * 100)}%
-          </span>
+          {repo.confidence !== null && <span className="text-[11px] text-muted tabular-nums" title="Достоверность: доля веса категорий, по которым есть данные">
+            {Math.round(repo.confidence * 100)}%
+          </span>}
         </div>
+        {repo.total === null && <div className="text-[11px] text-muted mt-1">не оценён</div>}
         {repo.score_delta_30d ? (
           <div className="text-[11px] mt-1">
             <Delta value={repo.score_delta_30d} />
@@ -224,7 +239,6 @@ function Row({ repo, showRank }: { repo: RepoSummary; showRank: boolean }) {
 }
 
 function MobileRepoCard({ repo, showRank }: { repo: RepoSummary; showRank: boolean }) {
-  const confidence = repo.confidence ?? 1;
   return (
     <article className="card p-4 space-y-3">
       <div className="flex items-start justify-between gap-3">
@@ -238,7 +252,7 @@ function MobileRepoCard({ repo, showRank }: { repo: RepoSummary; showRank: boole
           <div className="text-[24px] font-bold tabular-nums leading-none" style={{ color: scoreColor(repo.total) }}>
             {repo.total ?? "—"}
           </div>
-          <div className="text-[11.5px] text-muted mt-1">{Math.round(confidence * 100)}%</div>
+          <div className="text-[11.5px] text-muted mt-1">{repo.confidence === null ? "не оценён" : `${Math.round(repo.confidence * 100)}%`}</div>
         </div>
       </div>
       <CategoryStrip repo={repo} />
@@ -355,7 +369,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
 
       <QualitySnapshot repos={repos} />
 
-      <div className="card overflow-hidden hidden lg:block">
+      {repos.length > 0 && <div className="card overflow-hidden hidden lg:block">
         <table className="tbl">
           <thead>
             <tr>
@@ -383,13 +397,15 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
             ))}
           </tbody>
         </table>
-        {repos.length === 0 && (
-          <div className="p-12 text-center">
-            <div className="text-[15px] font-medium">Нет репозиториев по этим условиям</div>
-            <p className="text-muted mt-1.5 text-[13px]">Измените фильтры или поисковый запрос.</p>
-          </div>
-        )}
-      </div>
+      </div>}
+
+      {repos.length === 0 && (
+        <div className="card p-6 md:p-10 text-center">
+          <div className="text-[15px] font-medium">Нет репозиториев по этим условиям</div>
+          <p className="text-muted mt-1.5 text-[13px]">Измените фильтры или поисковый запрос.</p>
+          {one(s, "q") && stats?.can_request_repository && <RequestPublicRepo initialRef={one(s, "q") ?? ""} />}
+        </div>
+      )}
 
       {repos.length > 0 && (
         <div className="lg:hidden space-y-3">

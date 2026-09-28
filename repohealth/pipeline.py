@@ -4,13 +4,14 @@
 """
 from __future__ import annotations
 
+import hashlib
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 
 from repohealth.collectors.base import CollectorResult, Context, run_collector
 from repohealth.collectors.ci import collect_ci
@@ -283,49 +284,138 @@ def discover_catalog(limit: int | None = None, enqueue: Any | None = None) -> di
     started = datetime.now(UTC)
     priority_orgs = tuple(dict.fromkeys(org.strip() for org in settings.discovery_priority_orgs.split(",") if org.strip()))
     failed_orgs: set[str] = set()
-    with SourceCraftClient(sourcecraft_service_token(settings=settings), settings.sc_api_base, settings.sc_rate_limit_rps) as client:
-        batch: list[RepoMeta] = []
-        for raw in client.discover_public_repos(limit=limit):
-            batch.append(parse_repo(raw))
-            if len(batch) >= 200:
-                _flush_discovery(batch, seen_ids, counts, enqueue)
-                batch = []
-        if batch:
-            _flush_discovery(batch, seen_ids, counts, enqueue)
-        if limit is None:
-            for org in priority_orgs:
-                batch = []
-                try:
-                    for raw in client.org_repos(org):
-                        meta = parse_repo(raw)
-                        if meta.id in seen_ids:
-                            continue
-                        batch.append(meta)
-                        if len(batch) >= 200:
+    failed_pins: set[str] = set()
+    hidden_pins: set[str] = set()
+    shrink_guard = False
+    guard_reason: str | None = None
+    with session_scope() as session:
+        run = m.DiscoveryRun(status="running", started_at=started, updated_at=started)
+        session.add(run)
+        session.flush()
+        run_id = run.id
+    try:
+        with SourceCraftClient(sourcecraft_service_token(settings=settings), settings.sc_api_base, settings.sc_rate_limit_rps) as client:
+            batch: list[RepoMeta] = []
+            for raw in client.discover_public_repos(limit=limit):
+                batch.append(parse_repo(raw))
+                if len(batch) >= 200:
+                    _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id)
+                    batch = []
+            if batch:
+                _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id)
+            if limit is None:
+                for org in priority_orgs:
+                    batch = []
+                    try:
+                        for raw in client.org_repos(org):
+                            meta = parse_repo(raw)
+                            if meta.id in seen_ids:
+                                continue
+                            batch.append(meta)
+                            if len(batch) >= 200:
+                                counts["org_added"] += len(batch)
+                                _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id)
+                                batch = []
+                        if batch:
                             counts["org_added"] += len(batch)
-                            _flush_discovery(batch, seen_ids, counts, enqueue)
-                            batch = []
-                    if batch:
-                        counts["org_added"] += len(batch)
-                        _flush_discovery(batch, seen_ids, counts, enqueue)
-                except ApiError as exc:
-                    failed_orgs.add(org)
-                    log.warning("discovery.org_failed", org=org, status=exc.status)
-    if limit is None:
-        with session_scope() as session:
-            stmt = select(m.Repository).where(m.Repository.seen_at < started,
-                m.Repository.is_active.is_(True), m.Repository.visibility == "public")
-            if failed_orgs:
-                stmt = stmt.where(m.Repository.org_slug.not_in(failed_orgs))
-            stale = session.scalars(stmt).all()
-            for r in stale:
-                r.is_active = False
-            counts["deactivated"] = len(stale)
+                            _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id)
+                    except ApiError as exc:
+                        failed_orgs.add(org)
+                        log.warning("discovery.org_failed", org=org, status=exc.status)
+                with session_scope() as session:
+                    pins = session.execute(select(m.CatalogPin.repo_id, m.Repository.org_slug, m.Repository.slug)
+                        .join(m.Repository, m.Repository.id == m.CatalogPin.repo_id)).all()
+                for repo_id, org, slug in pins:
+                    if repo_id in seen_ids:
+                        continue
+                    try:
+                        raw = client.repo(org, slug)
+                        if raw.get("visibility") != "public":
+                            hidden_pins.add(repo_id)
+                            continue
+                        meta = parse_repo(raw)
+                        if meta.id != repo_id:
+                            hidden_pins.add(repo_id)
+                            continue
+                        _flush_discovery([meta], seen_ids, counts, enqueue, run_id=run_id)
+                        with session_scope() as session:
+                            pin = session.get(m.CatalogPin, repo_id)
+                            if pin is not None:
+                                pin.verified_at = datetime.now(UTC)
+                    except ApiError as exc:
+                        if exc.status in {403, 404}:
+                            hidden_pins.add(repo_id)
+                        else:
+                            failed_pins.add(repo_id)
+                            log.warning("discovery.pin_failed", repo=f"{org}/{slug}", status=exc.status)
+                    except Exception:  # noqa: BLE001
+                        failed_pins.add(repo_id)
+                        log.exception("discovery.pin_failed", repo=f"{org}/{slug}")
+        if limit is None:
+            with session_scope() as session:
+                session.execute(delete(m.CatalogRequest).where(m.CatalogRequest.created_at < started - timedelta(days=7)))
+                for repo_id in hidden_pins:
+                    repo = session.get(m.Repository, repo_id)
+                    if repo is not None:
+                        repo.is_active = False
+                        repo.current_score_id = repo.current_snapshot_hash = None
+                        repo.current_total = repo.current_confidence = repo.current_categories = None
+                    pin = session.get(m.CatalogPin, repo_id)
+                    if pin is not None:
+                        session.delete(pin)
+                stmt = select(m.Repository).where(m.Repository.seen_at < started,
+                    m.Repository.is_active.is_(True), m.Repository.visibility == "public")
+                if failed_orgs:
+                    stmt = stmt.where(m.Repository.org_slug.not_in(failed_orgs))
+                if failed_pins:
+                    stmt = stmt.where(m.Repository.id.not_in(failed_pins))
+                stale = session.scalars(stmt).all()
+                # A silently truncated upstream listing must not hide a large part of the rating.
+                if len(stale) > 100:
+                    total_active = session.scalar(select(func.count()).select_from(m.Repository).where(
+                        m.Repository.is_active.is_(True), m.Repository.visibility == "public")) or 0
+                    if len(stale) > total_active * 0.05:
+                        fingerprint = hashlib.sha256("\n".join(sorted(seen_ids)).encode()).hexdigest()[:16]
+                        guard_reason = f"catalog_shrink_guard:{fingerprint}"
+                        previous = session.scalar(select(m.DiscoveryRun).where(m.DiscoveryRun.id != run_id)
+                            .order_by(m.DiscoveryRun.started_at.desc()).limit(1))
+                        shrink_guard = previous is None or previous.stop_reason != guard_reason
+                if not shrink_guard:
+                    for r in stale:
+                        r.is_active = False
+                    counts["deactivated"] = len(stale)
+                else:
+                    log.warning("discovery.shrink_guard", stale=len(stale), seen=counts["seen"])
+        partial = limit is not None or bool(failed_orgs) or bool(failed_pins) or shrink_guard
+        reason = "limit" if limit is not None else guard_reason if shrink_guard else "priority_org_error" if failed_orgs else "pin_error" if failed_pins else None
+        _save_discovery_run(run_id, counts, status=("partial" if partial else "completed"),
+                            failed_orgs=failed_orgs, stop_reason=reason)
+    except Exception as exc:
+        reason = f"HTTP_{exc.status}" if isinstance(exc, ApiError) else type(exc).__name__
+        _save_discovery_run(run_id, counts, status="failed", failed_orgs=failed_orgs, stop_reason=reason)
+        raise
     log.info("discovery.done", **counts)
     return counts
 
 
-def _flush_discovery(batch: list[RepoMeta], seen_ids: set[str], counts: dict[str, int], enqueue: Any | None) -> None:
+def _save_discovery_run(run_id: str, counts: dict[str, int], *, status: str | None = None,
+                        failed_orgs: set[str] | None = None, stop_reason: str | None = None) -> None:
+    with session_scope() as session:
+        run = session.get(m.DiscoveryRun, run_id)
+        if run is None:
+            return
+        run.updated_at = datetime.now(UTC)
+        for key in ("seen", "new", "changed", "org_added", "deactivated"):
+            setattr(run, key, counts.get(key, 0))
+        if status is not None:
+            run.status = status
+            run.finished_at = run.updated_at
+            run.failed_orgs = sorted(failed_orgs or ())
+            run.stop_reason = stop_reason
+
+
+def _flush_discovery(batch: list[RepoMeta], seen_ids: set[str], counts: dict[str, int], enqueue: Any | None,
+                     run_id: str | None = None) -> None:
     with session_scope() as session:
         existing = {r.id: r for r in session.scalars(select(m.Repository).where(m.Repository.id.in_([b.id for b in batch])))}
         for meta in batch:
@@ -341,3 +431,5 @@ def _flush_discovery(batch: list[RepoMeta], seen_ids: set[str], counts: dict[str
             if changed and enqueue is not None and not meta.is_empty:
                 enqueue(meta.org, meta.slug)
                 counts["enqueued"] += 1
+    if run_id is not None:
+        _save_discovery_run(run_id, counts)

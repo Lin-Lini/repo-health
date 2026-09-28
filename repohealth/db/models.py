@@ -91,6 +91,45 @@ class AnalysisClaim(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class DiscoveryRun(Base):
+    """Progress of one catalog traversal, independent of individual repo updates."""
+
+    __tablename__ = "discovery_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    status: Mapped[str] = mapped_column(String(20), index=True)  # running/completed/partial/failed
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    seen: Mapped[int] = mapped_column(Integer, default=0)
+    new: Mapped[int] = mapped_column(Integer, default=0)
+    changed: Mapped[int] = mapped_column(Integer, default=0)
+    org_added: Mapped[int] = mapped_column(Integer, default=0)
+    deactivated: Mapped[int] = mapped_column(Integer, default=0)
+    failed_orgs: Mapped[list] = mapped_column(JSONType, default=list)
+    stop_reason: Mapped[str | None] = mapped_column(String(80), nullable=True)
+
+
+class CatalogRequest(Base):
+    """Rate limiting for public requests to add missing SourceCraft repositories."""
+
+    __tablename__ = "catalog_requests"
+    __table_args__ = (Index("ix_catalog_request_actor_time", "actor_hash", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    actor_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CatalogPin(Base):
+    """Public repo supplied by a visitor and reverified outside the global listing."""
+
+    __tablename__ = "catalog_pins"
+
+    repo_id: Mapped[str] = mapped_column(ForeignKey("repositories.id"), primary_key=True)
+    verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Snapshot(Base):
     __tablename__ = "snapshots"
     __table_args__ = (Index("ix_snapshot_repo_time", "repo_id", "collected_at"),)

@@ -160,6 +160,7 @@ export const api = {
       repositories: number;
       scored: number;
       unscored: number;
+      can_request_repository: boolean;
       score_coverage_pct: number;
       average_score: number | null;
       by_tier: Record<string, number>;
@@ -171,6 +172,18 @@ export const api = {
         last_analysis_at: string | null;
         discovery_hours: number;
         screening_minutes: number;
+        latest_discovery: {
+          status: "running" | "stalled" | "completed" | "partial" | "failed";
+          started_at: string;
+          updated_at: string;
+          seen: number;
+          new: number;
+          changed: number;
+          org_added: number;
+          deactivated: number;
+          failed_orgs: string[];
+          stop_reason: string | null;
+        } | null;
       };
     }>("/api/v1/stats"),
   repo: (org: string, slug: string, sessionCookie?: string) => get<RepoView>(`/api/v1/repos/${org}/${slug}`, 0, sessionCookie),
