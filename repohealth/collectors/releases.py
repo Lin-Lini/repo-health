@@ -19,7 +19,7 @@ def collect_releases(ctx: Context) -> CollectorResult:
         if d and (latest is None or d > latest):
             latest = d
     stats.latest_tag_at = latest
-    if not stats.items and not stats.tags_total:
-        return CollectorResult("releases", SourceStatus.NOT_APPLICABLE, stats, note="нет релизов и тегов")
     facts = [fact("releases.count", len(stats.items), "releases", ctx.url("/releases")), fact("tags.count", stats.tags_total, "releases", ctx.url("/tags"))]
+    if not stats.items and not stats.tags_total:
+        return CollectorResult("releases", SourceStatus.NOT_APPLICABLE, stats, note="нет релизов и тегов", facts=facts)
     return CollectorResult("releases", SourceStatus.OK, stats, facts=facts)

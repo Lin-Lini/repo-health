@@ -88,6 +88,7 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
     git = snap.git if _ok(snap, "git") else None
     pulls = snap.pulls if _ok(snap, "pulls") else None
     rel = snap.releases if _ok(snap, "releases") else None
+    raw["activity.no_releases_confirmed"] = snap.source_status("releases") == SourceStatus.NOT_APPLICABLE
     if git:
         raw["activity.days_since_last_commit"] = _days(now, git.last_commit_at)
         raw["activity.meaningful_commits_90d"] = git.meaningful_commits_90d

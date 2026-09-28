@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from repohealth.methodology.engine import _eval, score_snapshot
 from repohealth.methodology.metrics import compute_raw
-from repohealth.snapshot.models import Coverage, FilesStats, SecurityFinding, SecurityStats, SourceStatus
+from repohealth.snapshot.models import Coverage, FilesStats, ReleasesStats, SecurityFinding, SecurityStats, SourceStatus
 from tests.scenarios.factory import NOW, healthy, na
 
 
@@ -80,6 +80,15 @@ def test_truncated_file_inventory_does_not_turn_unknown_files_into_defects():
     result = score(snap)
     assert all(rec["rule_id"] not in {"code.lockfile", "code.tooling", "docs.readme", "docs.readme_sections"}
                for rec in result.recommendations)
+
+
+def test_release_recommendation_requires_confirmed_absence():
+    snap = healthy()
+    snap.releases = ReleasesStats()
+    snap.coverage["releases"] = Coverage(status=SourceStatus.UNAVAILABLE)
+    assert all(rec["rule_id"] != "activity.no_releases" for rec in score(snap).recommendations)
+    snap.coverage["releases"] = na("нет релизов и тегов")
+    assert any(rec["rule_id"] == "activity.no_releases" for rec in score(snap).recommendations)
 
 
 def test_dead_project_activity_capped():

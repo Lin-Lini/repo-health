@@ -273,7 +273,7 @@ rules:
     link: "/-/commits/{branch}"
   - id: activity.no_releases
     category: activity
-    when: "raw.get('activity.release_recency_days') is None and raw.get('activity.meaningful_commits_90d', 0) >= 10"
+    when: "raw.get('activity.no_releases_confirmed') is True and raw.get('activity.meaningful_commits_90d', 0) >= 10"
     severity: low
     effort: low
     title: "Публиковать релизы"
