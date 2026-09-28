@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import base64
+import os
+import secrets
 import warnings
 from functools import lru_cache
 from pathlib import Path
@@ -9,7 +12,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Все настройки сервиса. Источник: переменные окружения и .env."""
+    """Базовые настройки сервиса; пользовательские токены подключаются через интерфейс."""
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
@@ -67,28 +70,56 @@ class Settings(BaseSettings):
     manual_cooldown_minutes: int = 10
 
 
+def _read_instance_secrets(path: Path) -> dict[str, str]:
+    if not path.exists():
+        return {}
+    data: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line or line.lstrip().startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        data[key.strip()] = value.strip()
+    return data
+
+
+def _write_instance_secrets(path: Path, values: dict[str, str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    body = (
+        "# Стабильные ключи экземпляра Repo Health.\n"
+        "# Файл создаётся автоматически, не коммитьте его и сохраняйте volume WORKDIR между рестартами.\n"
+        + "\n".join(f"{key}={value}" for key, value in values.items())
+        + "\n"
+    )
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(body)
+
+
+def _ensure_instance_secret(settings: Settings, attr: str, env_name: str, current: dict[str, str], created: list[str]) -> None:
+    if getattr(settings, attr):
+        return
+    if current.get(env_name):
+        setattr(settings, attr, current[env_name])
+        return
+    value = base64.b64encode(os.urandom(32)).decode() if env_name == "TOKEN_ENCRYPTION_KEY" else secrets.token_urlsafe(32)
+    current[env_name] = value
+    setattr(settings, attr, value)
+    created.append(env_name)
+
+
 @lru_cache
 def get_settings() -> Settings:
     settings = Settings()
-    generated = []
-    if not settings.session_secret:
-        import secrets
-
-        settings.session_secret = secrets.token_urlsafe(32)
-        generated.append("SESSION_SECRET")
-    if not settings.token_encryption_key:
-        import base64
-        import os
-
-        settings.token_encryption_key = base64.b64encode(os.urandom(32)).decode()
-        generated.append("TOKEN_ENCRYPTION_KEY")
-    if generated:
-        # Сгенерированные на лету ключи живут до перезапуска процесса: сессии обнулятся,
-        # а сохранённые токены пользователей перестанут расшифровываться. Для сервиса задайте их явно.
+    instance_file = Path(settings.workdir) / "instance_secrets.env"
+    current = _read_instance_secrets(instance_file)
+    created: list[str] = []
+    _ensure_instance_secret(settings, "session_secret", "SESSION_SECRET", current, created)
+    _ensure_instance_secret(settings, "token_encryption_key", "TOKEN_ENCRYPTION_KEY", current, created)
+    if created:
+        _write_instance_secrets(instance_file, current)
         warnings.warn(
-            "Не заданы " + ", ".join(generated) + ": ключи сгенерированы на время работы процесса. "
-            "Для постоянного сервиса задайте их в .env, иначе после перезапуска пользователям придётся входить заново "
-            "и подключать токен SourceCraft повторно.",
+            "Не заданы " + ", ".join(created) + ": ключи созданы в " + str(instance_file) + ". "
+            "Сохраняйте WORKDIR между рестартами сервиса.",
             RuntimeWarning,
             stacklevel=2,
         )

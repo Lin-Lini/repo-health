@@ -65,6 +65,68 @@ def test_anonymous_sees_no_profile(client):
     assert body["authenticated"] is False
 
 
+def test_oauth_config_can_be_bootstrapped_from_service(client):
+    from repohealth.api.security import decrypt_token
+    from repohealth.db import models as m
+    from repohealth.db.session import session_scope
+
+    if get_settings().yandex_oauth_client_id or get_settings().yandex_oauth_client_secret or get_settings().sourcecraft_pat:
+        pytest.skip("сервисные настройки заданы окружением")
+
+    keys = ("yandex_oauth_client_id", "yandex_oauth_client_secret", "sourcecraft_pat")
+    with session_scope() as s:
+        m.Base.metadata.create_all(bind=s.get_bind(), tables=[m.RuntimeSetting.__table__])
+        for key in keys:
+            row = s.get(m.RuntimeSetting, key)
+            if row:
+                s.delete(row)
+
+    try:
+        before = client.get("/api/v1/auth/config").json()
+        assert before["oauth_configured"] is False
+        assert before["sourcecraft_configured"] is False
+        assert before["source"] == "missing"
+        assert before["redirect_uri"].endswith("/auth/yandex/callback")
+
+        res = client.post("/api/v1/auth/config", json={
+            "client_id": "test-client-id",
+            "client_secret": "test-client-secret",
+            "sourcecraft_pat": "test-sourcecraft-token",
+        })
+        assert res.status_code == 200
+        assert res.json()["oauth_configured"] is True
+        assert res.json()["sourcecraft_configured"] is True
+
+        after = client.get("/api/v1/auth/config").json()
+        assert after["oauth_configured"] is True
+        assert after["sourcecraft_configured"] is True
+        assert after["source"] == "service"
+
+        with session_scope() as s:
+            secret = s.get(m.RuntimeSetting, "yandex_oauth_client_secret")
+            assert secret is not None
+            assert secret.encrypted is True
+            assert "test-client-secret" not in secret.value
+            assert decrypt_token(secret.value) == "test-client-secret"
+            pat = s.get(m.RuntimeSetting, "sourcecraft_pat")
+            assert pat is not None
+            assert pat.encrypted is True
+            assert "test-sourcecraft-token" not in pat.value
+            assert decrypt_token(pat.value) == "test-sourcecraft-token"
+
+        duplicate = client.post("/api/v1/auth/config", json={
+            "client_id": "another-client-id",
+            "client_secret": "another-secret",
+        })
+        assert duplicate.status_code == 409
+    finally:
+        with session_scope() as s:
+            for key in keys:
+                row = s.get(m.RuntimeSetting, key)
+                if row:
+                    s.delete(row)
+
+
 def test_session_cookie_authenticates(client, user):
     client.cookies.set("repohealth_session", session_cookie({"user_id": user}))
     body = client.get("/api/v1/me").json()

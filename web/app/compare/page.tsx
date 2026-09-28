@@ -4,6 +4,8 @@ import { Radar, SERIES_COLORS } from "@/components/Radar";
 
 export const dynamic = "force-dynamic";
 
+const compareHref = (repos: string[]) => `/compare?${new URLSearchParams({ repos: repos.join(", ") }).toString()}`;
+
 function CompareSummary({ repos }: { repos: RepoSummary[] }) {
   const scored = repos.filter((r) => r.total !== null);
   const leader = [...scored].sort((a, b) => (b.total ?? -1) - (a.total ?? -1))[0] ?? null;
@@ -52,6 +54,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   const s = await searchParams;
   const raw = (Array.isArray(s.repos) ? s.repos[0] : s.repos) ?? "";
   const names = raw.split(",").map((x) => x.trim()).filter(Boolean);
+  const visibleRepos = names.length ? names.join(", ") : raw.replace(/,\s*/g, ", ");
   const data = names.length >= 2 ? await api.compare(names).catch(() => null) : null;
   const suggestions = await api.leaderboard("?page_size=8").catch(() => [] as RepoSummary[]);
   const baseSuggestion = suggestions[0] ?? null;
@@ -66,7 +69,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
       <form action="/compare" className="card p-3 flex flex-col sm:flex-row gap-2 sm:items-center">
         <input
           name="repos"
-          defaultValue={raw}
+          defaultValue={visibleRepos}
           placeholder="org/slug, org/slug"
           className="flex-1 px-3 py-1.5 rounded-lg border border-line bg-surface text-[13px] focus-ring"
         />
@@ -91,8 +94,8 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
             <div className="flex flex-wrap gap-2">
               {baseSuggestion &&
                 suggestions.slice(1, 7).map((r) => (
-                  <Link key={r.id} href={`/compare?repos=${baseSuggestion.full_name},${r.full_name}`} className="chip focus-ring">
-                    {r.full_name}
+                  <Link key={r.id} href={compareHref([baseSuggestion.full_name, r.full_name])} className="chip focus-ring">
+                    {baseSuggestion.full_name} + {r.full_name}
                   </Link>
                 ))}
             </div>

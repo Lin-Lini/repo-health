@@ -37,6 +37,10 @@ def main(argv: list[str] | None = None) -> int:
     scr.add_argument("--min-confidence", type=float, default=0.6)
     scr.add_argument("--dry-run", action="store_true", help="показать кандидатов без постановки в очередь")
     sub.add_parser("refresh-ranks", help="проставить места в рейтинге в истории за сегодня")
+    doc = sub.add_parser("doctor", help="проверить готовность окружения к запуску и развёртыванию")
+    doc.add_argument("--production", action="store_true", help="строгий режим для публичного сервера")
+    doc.add_argument("--network", action="store_true", help="проверить SourceCraft API реальным запросом")
+    doc.add_argument("--json", action="store_true", help="вывести машинно-читаемый JSON")
     s = sub.add_parser("snapshot", help="собрать снапшот без записи в БД и вывести JSON")
     s.add_argument("repo")
     s.add_argument("--full", action="store_true")
@@ -100,6 +104,12 @@ def main(argv: list[str] | None = None) -> int:
 
         print(json.dumps({"ranked": refresh_ranks()}, ensure_ascii=False))
         return 0
+    if args.cmd == "doctor":
+        from repohealth.doctor import format_doctor, run_doctor
+
+        out = run_doctor(production=args.production, network=args.network)
+        print(json.dumps(out, ensure_ascii=False, indent=1) if args.json else format_doctor(out))
+        return 0 if out["status"] != "fail" else 2
     if args.cmd == "rescore":
         from repohealth.rescore import rescore_all, rescore_repo
 
@@ -145,13 +155,15 @@ def main(argv: list[str] | None = None) -> int:
         from repohealth.collectors.repo_meta import parse_repo
         from repohealth.config import get_settings
         from repohealth.pipeline import _head_sha, build_snapshot, decide_kind
+        from repohealth.runtime_settings import sourcecraft_service_token
         from repohealth.sourcecraft.client import SourceCraftClient
 
         st = get_settings()
-        with SourceCraftClient(st.sourcecraft_pat, st.sc_api_base, st.sc_rate_limit_rps) as client:
+        token = sourcecraft_service_token(settings=st)
+        with SourceCraftClient(token, st.sc_api_base, st.sc_rate_limit_rps) as client:
             meta = parse_repo(client.repo(org, slug))
             meta.head_sha = _head_sha(client, meta)
-            snap = build_snapshot(client, meta, decide_kind(meta, args.full), st)
+            snap = build_snapshot(client, meta, decide_kind(meta, args.full), st, git_token=token)
             print(f"# api requests: {client.stats.requests}, retries: {client.stats.retries}", file=sys.stderr)
         print(json.dumps(snap.model_dump(mode="json"), ensure_ascii=False, indent=1))
         print(f"# content_hash: {snap.content_hash()}", file=sys.stderr)

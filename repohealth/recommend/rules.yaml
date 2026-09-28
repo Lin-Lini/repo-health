@@ -131,7 +131,7 @@ rules:
     when: "raw.get('docs.run_instructions') is False and raw.get('docs.readme_length', 0) >= 200"
     severity: medium
     effort: low
-    title: "Добавить инструкцию локального запуска"
+    title: "Добавить инструкцию запуска и сборки"
     problem: "Не найдены ни раздел запуска в README, ни Makefile/Dockerfile/compose."
     why: "Без воспроизводимого запуска проект сложно оценить и в него сложно вносить вклад."
     action: "Добавьте раздел «Запуск» с командами или Makefile/docker-compose."

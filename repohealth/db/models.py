@@ -189,3 +189,14 @@ class SecurityUpload(Base):
     kind: Mapped[str] = mapped_column(String(10))  # sarif / sbom
     parsed_summary: Mapped[dict] = mapped_column(JSONType)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RuntimeSetting(Base):
+    """Настройки, задаваемые через интерфейс после развёртывания."""
+
+    __tablename__ = "runtime_settings"
+
+    key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="")
+    encrypted: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

@@ -1,4 +1,4 @@
-.PHONY: venv install up down db-init discover analyze api worker scheduler test lint
+.PHONY: venv install up down db-init discover analyze api worker scheduler doctor test lint
 
 VENV=.venv
 PY=$(VENV)/bin/python
@@ -33,6 +33,9 @@ worker:
 
 scheduler:
 	$(PY) -m repohealth.scheduler.main
+
+doctor:        ## проверить готовность окружения
+	$(PY) -m repohealth doctor
 
 test:
 	$(PY) -m pytest -q

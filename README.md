@@ -23,13 +23,14 @@
 ## Быстрый старт
 
 ```bash
-cp .env.example .env            # вписать SOURCECRAFT_PAT
+cp .env.example .env            # локальные адреса и БД; токены можно подключить в кабинете сервиса
 make install                    # venv + зависимости
 make up                         # Postgres + Redis в Docker
 make db-init                    # схема БД
 make analyze REPO=divkit/divkit # анализ одного репозитория из терминала
 make discover                   # обход каталога (27k репозиториев, около минуты)
 python -m repohealth screen     # сбалансированная прошерстка каталога и постановка кандидатов в очередь
+python -m repohealth doctor     # проверка окружения перед запуском или деплоем
 make api                        # API на http://localhost:8000/api/docs
 make worker                     # воркеры очередей (в другом терминале)
 make scheduler                  # планировщик (в другом терминале)
@@ -53,13 +54,14 @@ cd web && npm install && npm run dev   # интерфейс на http://localhos
 | `python -m repohealth rescore [org/slug]` | пересчитать Score после изменения методики, без повторного сбора |
 | `python -m repohealth report org/slug --format md\|html\|pdf` | сформировать отчёт |
 | `python -m repohealth refresh-ranks` | проставить места в рейтинге за сегодня |
+| `python -m repohealth doctor [--production] [--network]` | проверить окружение, БД, Redis, методику, PDF и доступ к SourceCraft |
 | `python -m repohealth.methodology.docgen` | сгенерировать `docs/methodology.md` из YAML |
 
 ## Структура
 
 ```
 repohealth/
-  config.py        настройки из окружения
+  config.py        базовые настройки и стабильные ключи экземпляра
   sourcecraft/     клиент REST API (keep-alive, лимитер, ретраи), RAW-файлы, git
   snapshot/        неизменяемая модель фактов + хеш содержимого
   collectors/      meta, issues, pulls, ci, releases, tree, files, gitstats, code, security
@@ -78,7 +80,7 @@ tests/             юнит-тесты, контрольные сценарии 
 ## Проверки
 
 ```bash
-make test    # 71 тест: клиент, снапшот, методика, отчёты, доступ
+make test    # 80 тестов: клиент, discovery, снапшот, методика, отчёты, доступ
 make lint    # ruff
 ```
 
@@ -90,4 +92,5 @@ make lint    # ruff
 
 - `docs/methodology.md` — методика целиком, генерируется из YAML
 - `docs/architecture.md` — процессы, хранилище, пайплайн
+- `docs/tz_checklist.md` — трассировка требований ТЗ до кода, UI, API и тестов
 - `../docs/01_ТЗ_решения.md` — техническое задание команды

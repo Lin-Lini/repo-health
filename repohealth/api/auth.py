@@ -25,6 +25,7 @@ from repohealth.config import get_settings
 from repohealth.db import models as m
 from repohealth.db.session import get_sessionmaker
 from repohealth.logging import get_logger
+from repohealth.runtime_settings import runtime_get, runtime_set, sourcecraft_pat_configured
 from repohealth.sourcecraft.client import ApiError, SourceCraftClient
 
 log = get_logger(__name__)
@@ -76,21 +77,39 @@ def redirect_uri() -> str:
     return f"{get_settings().api_base_url}/auth/yandex/callback"
 
 
-def oauth_configured() -> bool:
+def oauth_credentials(session: Session | None = None) -> tuple[str, str, str]:
     s = get_settings()
-    return bool(s.yandex_oauth_client_id and s.yandex_oauth_client_secret)
+    if s.yandex_oauth_client_id and s.yandex_oauth_client_secret:
+        return s.yandex_oauth_client_id, s.yandex_oauth_client_secret, "server"
+    close = False
+    if session is None:
+        session = get_sessionmaker()()
+        close = True
+    try:
+        client_id = runtime_get(session, "yandex_oauth_client_id")
+        client_secret = runtime_get(session, "yandex_oauth_client_secret")
+        return client_id, client_secret, "service" if client_id and client_secret else "missing"
+    finally:
+        if close:
+            session.close()
+
+
+def oauth_configured(session: Session | None = None) -> bool:
+    client_id, client_secret, _ = oauth_credentials(session)
+    return bool(client_id and client_secret)
 
 
 # ------------------------------------------------------------------ вход
 @router.get("/auth/yandex/login")
-def yandex_login(request: Request) -> RedirectResponse:
-    if not oauth_configured():
+def yandex_login(request: Request, session: DB) -> RedirectResponse:
+    client_id, _, _ = oauth_credentials(session)
+    if not client_id:
         raise HTTPException(503, "вход через Яндекс ID временно недоступен")
     state = secrets.token_urlsafe(24)
     request.session["oauth_state"] = state
     params = {
         "response_type": "code",
-        "client_id": get_settings().yandex_oauth_client_id,
+        "client_id": client_id,
         "state": state,
         "redirect_uri": redirect_uri(),
     }
@@ -105,11 +124,11 @@ def yandex_callback(request: Request, session: DB, code: str = "", state: str = 
     if not code or state != request.session.get("oauth_state"):
         return RedirectResponse(f"{front}/cabinet?error=bad_state")
     request.session.pop("oauth_state", None)
-    s = get_settings()
+    client_id, client_secret, _ = oauth_credentials(session)
     with httpx.Client(timeout=30) as http:
         token_res = http.post(YANDEX_TOKEN_URL, data={
             "grant_type": "authorization_code", "code": code,
-            "client_id": s.yandex_oauth_client_id, "client_secret": s.yandex_oauth_client_secret,
+            "client_id": client_id, "client_secret": client_secret,
             "redirect_uri": redirect_uri(),
         })
         if token_res.status_code != 200:
@@ -145,19 +164,69 @@ class TokenBody(BaseModel):
     token: str = Field(min_length=10, description="Персональный токен доступа SourceCraft")
 
 
+class OAuthConfigBody(BaseModel):
+    client_id: str | None = Field(default=None, min_length=8, max_length=300, description="Client ID приложения Яндекс ID")
+    client_secret: str | None = Field(default=None, min_length=8, max_length=500, description="Client secret приложения Яндекс ID")
+    sourcecraft_pat: str | None = Field(default=None, min_length=10, max_length=2000, description="Служебный токен SourceCraft для каталога")
+
+
 @router.get("/api/v1/me")
 def me(request: Request, session: DB) -> dict:
     user = current_user(request, session)
     if user is None:
-        return {"authenticated": False, "oauth_configured": oauth_configured()}
+        return {"authenticated": False, "oauth_configured": oauth_configured(session)}
     cred = session.scalar(select(m.UserCredential).where(m.UserCredential.user_id == user.id))
     return {
         "authenticated": True,
-        "oauth_configured": oauth_configured(),
+        "oauth_configured": oauth_configured(session),
         "user": {"id": user.id, "login": user.login, "display_name": user.display_name, "avatar_url": user.avatar_url,
                  "sourcecraft_username": user.sourcecraft_username},
         "token_connected": cred is not None,
         "token_last_used": cred.last_used_at if cred else None,
+    }
+
+
+@router.get("/api/v1/auth/config")
+def auth_config(session: DB) -> dict:
+    configured = oauth_configured(session)
+    _, _, source = oauth_credentials(session)
+    return {
+        "oauth_configured": configured,
+        "sourcecraft_configured": sourcecraft_pat_configured(session),
+        "source": source,
+        "redirect_uri": redirect_uri(),
+    }
+
+
+@router.post("/api/v1/auth/config")
+def configure_oauth(session: DB, body: Annotated[OAuthConfigBody, Body()]) -> dict:
+    """Первичная настройка сервиса из интерфейса."""
+    changed = False
+    client_id = body.client_id.strip() if body.client_id else ""
+    client_secret = body.client_secret.strip() if body.client_secret else ""
+    sourcecraft_pat = body.sourcecraft_pat.strip() if body.sourcecraft_pat else ""
+    if client_id or client_secret:
+        if not (client_id and client_secret):
+            raise HTTPException(400, "Для Яндекс ID нужны Client ID и Client secret")
+        if oauth_configured(session):
+            raise HTTPException(409, "Яндекс ID уже настроен")
+        runtime_set(session, "yandex_oauth_client_id", client_id)
+        runtime_set(session, "yandex_oauth_client_secret", client_secret, encrypted=True)
+        changed = True
+    if sourcecraft_pat:
+        if sourcecraft_pat_configured(session):
+            raise HTTPException(409, "Служебный токен SourceCraft уже настроен")
+        runtime_set(session, "sourcecraft_pat", sourcecraft_pat, encrypted=True)
+        changed = True
+    if not changed:
+        raise HTTPException(400, "Нет настроек для сохранения")
+    session.commit()
+    log.info("auth.service_configured", oauth=bool(client_id), sourcecraft=bool(sourcecraft_pat))
+    return {
+        "status": "ok",
+        "oauth_configured": oauth_configured(session),
+        "sourcecraft_configured": sourcecraft_pat_configured(session),
+        "redirect_uri": redirect_uri(),
     }
 
 

@@ -240,6 +240,13 @@ body {
   background: var(--accent);
   color: #fff;
 }
+.step-tile[data-done="true"] {
+  border-color: color-mix(in srgb, var(--good) 30%, var(--line));
+}
+.step-tile[data-done="true"] .step-index {
+  background: var(--good);
+  color: #fff;
+}
 
 .focus-ring {
   outline: none;

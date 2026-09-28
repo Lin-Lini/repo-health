@@ -28,6 +28,7 @@ from repohealth.db import models as m
 from repohealth.db.session import session_scope
 from repohealth.history import record_point
 from repohealth.logging import get_logger
+from repohealth.runtime_settings import sourcecraft_service_token
 from repohealth.snapshot.models import Coverage, RepoMeta, Snapshot, SourceStatus
 from repohealth.sourcecraft import git as gitmod
 from repohealth.sourcecraft.client import SourceCraftClient
@@ -78,7 +79,7 @@ def _head_sha(client: SourceCraftClient, meta: RepoMeta) -> str | None:
 
 
 def build_snapshot(client: SourceCraftClient, meta: RepoMeta, kind: str, settings: Settings,
-                   security_uploads: list[dict] | None = None) -> Snapshot:
+                   security_uploads: list[dict] | None = None, git_token: str | None = None) -> Snapshot:
     """Сбор всех источников и сборка снапшота. Ничего не пишет в БД."""
     ctx = Context(client=client, settings=settings, meta=meta)
     ctx.extra["security_uploads"] = security_uploads or []
@@ -103,7 +104,7 @@ def build_snapshot(client: SourceCraftClient, meta: RepoMeta, kind: str, setting
     if kind == "full":
         shallow_since = settings.git_shallow_since if (tree_files or 0) >= settings.large_repo_files or (meta.counters.get("branches", 0) >= 100) else None
         try:
-            clone = gitmod.clone_bare(meta.org, meta.slug, meta.default_branch, settings.sourcecraft_pat, settings.workdir,
+            clone = gitmod.clone_bare(meta.org, meta.slug, meta.default_branch, git_token or settings.sourcecraft_pat, settings.workdir,
                                       host=settings.sc_git_host, shallow_since=shallow_since, timeout=settings.git_clone_timeout_s)
             ctx.clone_path, ctx.clone_shallow = clone.path, clone.shallow
             ctx.extra["clone_seconds"], ctx.extra["clone_bytes"] = clone.seconds, clone.size_bytes
@@ -168,8 +169,9 @@ def analyze_repository(org: str, slug: str, trigger: str = "cli", requested_by: 
                        force_full: bool = False, token: str | None = None) -> AnalysisOutcome:
     """Полный цикл для одного репозитория с записью в БД. token — токен пользователя для приватных репо."""
     settings = get_settings()
+    api_token = token or sourcecraft_service_token(settings=settings)
     t_start = time.monotonic()
-    with SourceCraftClient(token or settings.sourcecraft_pat, settings.sc_api_base, settings.sc_rate_limit_rps,
+    with SourceCraftClient(api_token, settings.sc_api_base, settings.sc_rate_limit_rps,
                            settings.sc_timeout_s, settings.sc_max_retries) as client:
         meta = parse_repo(client.repo(org, slug))
         meta.head_sha = _head_sha(client, meta)
@@ -186,7 +188,7 @@ def analyze_repository(org: str, slug: str, trigger: str = "cli", requested_by: 
             with session_scope() as session:
                 uploads = [dict(kind=u.kind, uploaded_at=u.uploaded_at, **u.parsed_summary) for u in
                            session.scalars(select(m.SecurityUpload).where(m.SecurityUpload.repo_id == repo_id))]
-            snapshot = build_snapshot(client, meta, kind, settings, security_uploads=uploads)
+            snapshot = build_snapshot(client, meta, kind, settings, security_uploads=uploads, git_token=api_token)
         except Exception as exc:  # noqa: BLE001
             log.exception("analysis.failed", repo=f"{org}/{slug}")
             with session_scope() as session:
@@ -206,7 +208,7 @@ def analyze_repository(org: str, slug: str, trigger: str = "cli", requested_by: 
     score_payload = None
     score_error = ""
     try:
-        from repohealth.methodology.engine import score_snapshot  # noqa: WPS433
+        from repohealth.methodology.engine import score_snapshot
 
         score_payload = score_snapshot(snapshot)
     except ImportError:
@@ -252,7 +254,7 @@ def discover_catalog(limit: int | None = None, enqueue: Any | None = None) -> di
     seen_ids: set[str] = set()
     counts = {"seen": 0, "new": 0, "changed": 0, "enqueued": 0}
     started = datetime.now(UTC)
-    with SourceCraftClient(settings.sourcecraft_pat, settings.sc_api_base, settings.sc_rate_limit_rps) as client:
+    with SourceCraftClient(sourcecraft_service_token(settings=settings), settings.sc_api_base, settings.sc_rate_limit_rps) as client:
         batch: list[RepoMeta] = []
         for raw in client.discover_public_repos(limit=limit):
             batch.append(parse_repo(raw))

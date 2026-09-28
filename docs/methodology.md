@@ -69,7 +69,7 @@ confidence = Σ W_c (доступных) / Σ W_c (всех)
 | CONTRIBUTING, CODEOWNERS, CHANGELOG, SECURITY.md (`docs.practices`) | из 4 | 2 | линейно: 0 → 0, 3 → 1 |
 | Описание репозитория заполнено в SourceCraft (`docs.description`) |  | 1 | да → 1, нет → 0 |
 | Правила ревью и политики веток (`docs.sourcecraft_policies`) | из 2 | 2 | ступени: ≥0 → 0.0, ≥1 → 0.6, ≥2 → 1.0 |
-| Инструкция локального запуска (`docs.run_instructions`) |  | 2 | да → 1, нет → 0 |
+| Инструкция запуска и сборки (`docs.run_instructions`) |  | 2 | да → 1, нет → 0 |
 
 ### CI/CD (вес 13)
 
@@ -131,7 +131,7 @@ confidence = Σ W_c (доступных) / Σ W_c (всех)
 | Использовать стандартный текст лицензии (`docs.license_unknown`) | Документация и практики | low | `raw.get('docs.license') == 0.7` |
 | Написать README (`docs.readme_missing`) | Документация и практики | high | `raw.get('docs.readme_length') is not None and raw['docs.readme_length'] < 200` |
 | Дополнить README недостающими разделами (`docs.readme_sections`) | Документация и практики | medium | `raw.get('docs.readme_length', 0) >= 200 and raw.get('docs.readme_quality', 1) < 0.7` |
-| Добавить инструкцию локального запуска (`docs.run_instructions`) | Документация и практики | medium | `raw.get('docs.run_instructions') is False and raw.get('docs.readme_length', 0) >= 200` |
+| Добавить инструкцию запуска и сборки (`docs.run_instructions`) | Документация и практики | medium | `raw.get('docs.run_instructions') is False and raw.get('docs.readme_length', 0) >= 200` |
 | Добавить CONTRIBUTING и CODEOWNERS (`docs.practices`) | Документация и практики | low | `raw.get('docs.practices') is not None and raw['docs.practices'] == 0 and raw.get('activity.human_authors_365d', 0) >= 2` |
 | Включить правила ревью и защиту веток SourceCraft (`docs.policies`) | Документация и практики | low | `raw.get('docs.sourcecraft_policies') == 0 and raw.get('activity.merged_prs_90d', 0) >= 3` |
 | Заполнить описание репозитория (`docs.description`) | Документация и практики | low | `raw.get('docs.description') is False` |

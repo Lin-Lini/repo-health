@@ -73,69 +73,34 @@ function ScoreLegend() {
 }
 
 function JourneyPanel({ stats, repos }: { stats: Awaited<ReturnType<typeof api.stats>> | null; repos: RepoSummary[] }) {
-  const compare = repos.filter((r) => r.total !== null).slice(0, 3).map((r) => r.full_name).join(",");
-  const steps = [
-    {
-      title: "Каталог",
-      text: "Рейтинг, фильтры, Score, достоверность и динамика по каждому репозиторию.",
-      href: "#catalog",
-      action: "Открыть",
-    },
-    {
-      title: "Сравнение",
-      text: "До пяти репозиториев в одном профиле категорий и рисков.",
-      href: compare ? `/compare?repos=${compare}` : "/compare",
-      action: "Сравнить",
-    },
-    {
-      title: "Мои репозитории",
-      text: "Анализ доступных проектов и загрузка AppSec-артефактов.",
-      href: "/cabinet",
-      action: "Перейти",
-    },
-  ];
+  const compare = repos.filter((r) => r.total !== null).slice(0, 3).map((r) => r.full_name);
+  const compareHref = compare.length ? `/compare?${new URLSearchParams({ repos: compare.join(", ") }).toString()}` : "/compare";
   return (
-    <section className="grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-4 items-stretch">
-      <div className="card p-5">
-        <div className="flex items-start justify-between gap-5 flex-wrap">
-          <div className="max-w-[680px]">
-            <div className="text-[12px] text-accent font-medium">SourceCraft Repo Health</div>
-            <h1 className="text-[26px] font-semibold tracking-tight mt-1">Repo Health для репозиториев SourceCraft</h1>
-            <p className="text-muted mt-2">
-              Оценка технического состояния по данным SourceCraft: код, активность, документация, CI/CD, issues и AppSec.
-              Популярность показана отдельно от качества.
-            </p>
-          </div>
-          {stats && (
-            <div className="grid grid-cols-2 gap-x-6 gap-y-4 min-w-[270px]">
-              <StatCard label="в каталоге" value={stats.repositories.toLocaleString("ru-RU")} />
-              <StatCard label="с рассчитанным Score" value={stats.scored.toLocaleString("ru-RU")} tone="accent" />
-              <StatCard label="покрытие анализа" value={`${stats.score_coverage_pct}%`} tone="teal" />
-              <StatCard label="к скринингу" value={stats.screening.needs_screening.toLocaleString("ru-RU")} tone="warn" />
-            </div>
-          )}
+    <section className="card p-4 md:p-5 space-y-4">
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div className="max-w-[720px]">
+          <div className="text-[12px] text-accent font-medium">SourceCraft Repo Health</div>
+          <h1 className="text-[24px] font-semibold tracking-tight mt-1">Рейтинг здоровья репозиториев</h1>
+          <p className="text-muted mt-1.5">
+            Score, достоверность и риски по данным SourceCraft. Оценки сообщества показаны отдельно и не входят в Score.
+          </p>
         </div>
-        <div className="mt-5 pt-4 border-t border-line flex flex-col md:flex-row md:items-center gap-3 md:justify-between">
-          <ScoreLegend />
-          {stats && (
-            <div className="text-[12px] text-muted md:text-right">
-              SourceCraft · каталог {relativeDays(stats.sync.catalog_synced_at)} · анализ {relativeDays(stats.sync.last_analysis_at)}
-            </div>
-          )}
+        <div className="flex flex-wrap gap-2">
+          <Link href={compareHref} className="btn">Сравнить выбранные</Link>
+          <Link href="/cabinet" className="btn btn-primary">Проверить свой репозиторий</Link>
         </div>
       </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-3">
-        {steps.map((step, i) => (
-          <Link key={step.title} href={step.href} className="card p-4 hover:border-accent transition-colors focus-ring">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex size-6 items-center justify-center rounded-md bg-accent-soft text-accent text-[12px] font-semibold">{i + 1}</span>
-              <span className="font-medium text-[13.5px]">{step.title}</span>
-            </div>
-            <p className="text-muted text-[12.5px] mt-2">{step.text}</p>
-            <div className="text-accent text-[12.5px] mt-3 font-medium">{step.action} →</div>
-          </Link>
-        ))}
+      {stats && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-line">
+          <StatCard label="в каталоге" value={stats.repositories.toLocaleString("ru-RU")} />
+          <StatCard label="с рассчитанным Score" value={stats.scored.toLocaleString("ru-RU")} tone="accent" />
+          <StatCard label="покрытие анализа" value={`${stats.score_coverage_pct}%`} tone="teal" />
+          <StatCard label="к скринингу" value={stats.screening.needs_screening.toLocaleString("ru-RU")} tone="warn" />
+        </div>
+      )}
+      <div className="pt-3 border-t border-line flex flex-col md:flex-row md:items-center gap-3 md:justify-between">
+        <ScoreLegend />
+        {stats && <div className="text-[12px] text-muted">Каталог {relativeDays(stats.sync.catalog_synced_at)} · анализ {relativeDays(stats.sync.last_analysis_at)}</div>}
       </div>
     </section>
   );
@@ -176,7 +141,7 @@ function QualitySnapshot({ repos }: { repos: RepoSummary[] }) {
     return !cat || cat.status !== "ok" || cat.score === null;
   }).map((id) => CATEGORY_TINY[id]);
   const attentionMeta = `${Math.round((attention.confidence ?? 0) * 100)}% достоверность${missing.length ? ` · нет данных: ${missing.slice(0, 3).join(", ")}` : ""}`;
-  const compare = scored.slice(0, 3).map((r) => r.full_name).join(",");
+  const compare = scored.slice(0, 3).map((r) => r.full_name);
   const items = [
     { label: "Лучший Score", repo: leader, value: leader.total, meta: `${Math.round((leader.confidence ?? 0) * 100)}% достоверность` },
     { label: "Самый свежий анализ", repo: latest, value: latest.total, meta: relativeDays(latest.last_analyzed_at) },
@@ -197,7 +162,7 @@ function QualitySnapshot({ repos }: { repos: RepoSummary[] }) {
         </Link>
       ))}
       {scored.length >= 2 && (
-        <Link href={`/compare?repos=${compare}`} className="btn md:col-span-3 justify-center">
+        <Link href={`/compare?${new URLSearchParams({ repos: compare.join(", ") }).toString()}`} className="btn md:col-span-3 justify-center">
           Сравнить первые {Math.min(scored.length, 3)} репозитория из текущей выдачи
         </Link>
       )}
@@ -324,9 +289,9 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
         {stats && <StatCard label="средний Score по оценённым" value={stats.average_score ?? "—"} />}
       </div>
 
-      <div className="card p-3.5 space-y-3 sticky top-[66px] z-20">
-        <div className="flex flex-wrap items-center gap-2">
-          <form action="/" className="flex flex-wrap items-center gap-2">
+      <div className="card p-4 space-y-3 sticky top-[66px] z-20">
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(280px,360px)_1fr] gap-3 xl:items-start">
+          <form action="/" className="flex items-center gap-2">
             {sort !== "score" && <input type="hidden" name="sort" value={sort} />}
             {one(s, "language") && <input type="hidden" name="language" value={one(s, "language")} />}
             {one(s, "with_ci") && <input type="hidden" name="with_ci" value={one(s, "with_ci")} />}
@@ -335,34 +300,40 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
               name="q"
               defaultValue={one(s, "q") ?? ""}
               placeholder="Поиск: org/slug"
-              className="px-3 py-1.5 rounded-lg border border-line bg-surface text-[13px] w-[210px] focus-ring"
+              className="px-3 py-1.5 rounded-lg border border-line bg-surface text-[13px] w-full focus-ring"
             />
             <button type="submit" className="btn">
               Найти
             </button>
           </form>
-          <span className="w-px h-5 bg-line mx-1" />
-          {SORTS.map((x) => (
-            <Chip key={x.key} active={sort === x.key} href={buildQuery(s, { sort: x.key === "score" ? undefined : x.key, page: undefined })}>
-              {x.label}
-            </Chip>
-          ))}
-          <span className="w-px h-5 bg-line mx-1" />
-          <Chip active={one(s, "with_ci") === "true"} href={buildQuery(s, { with_ci: one(s, "with_ci") === "true" ? undefined : "true", page: undefined })}>
-            С настроенным CI
-          </Chip>
-          {SECURITY.map((x) => (
-            <Chip
-              key={x.key}
-              active={one(s, "security_status") === x.key}
-              href={buildQuery(s, { security_status: one(s, "security_status") === x.key ? undefined : x.key, page: undefined })}
-            >
-              {x.label}
-            </Chip>
-          ))}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-muted text-[12.5px] w-[86px] shrink-0">Сортировка</span>
+              {SORTS.map((x) => (
+                <Chip key={x.key} active={sort === x.key} href={buildQuery(s, { sort: x.key === "score" ? undefined : x.key, page: undefined })}>
+                  {x.label}
+                </Chip>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-muted text-[12.5px] w-[86px] shrink-0">Фильтры</span>
+              <Chip active={one(s, "with_ci") === "true"} href={buildQuery(s, { with_ci: one(s, "with_ci") === "true" ? undefined : "true", page: undefined })}>
+                CI настроен
+              </Chip>
+              {SECURITY.map((x) => (
+                <Chip
+                  key={x.key}
+                  active={one(s, "security_status") === x.key}
+                  href={buildQuery(s, { security_status: one(s, "security_status") === x.key ? undefined : x.key, page: undefined })}
+                >
+                  {x.label}
+                </Chip>
+              ))}
+            </div>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-line">
-          <span className="text-muted text-[12.5px] mr-1">Язык:</span>
+        <div className="flex flex-wrap items-center gap-1.5 pt-3 border-t border-line">
+          <span className="text-muted text-[12.5px] mr-1">Язык</span>
           <Chip active={!one(s, "language")} href={buildQuery(s, { language: undefined, page: undefined })}>
             все
           </Chip>

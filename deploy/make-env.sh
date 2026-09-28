@@ -21,18 +21,8 @@ SITE_DOMAIN=$DOMAIN
 PUBLIC_BASE_URL=https://$DOMAIN
 API_BASE_URL=https://$DOMAIN
 
-# Служебный токен SourceCraft: sourcecraft.dev → Домой → Доступ → Персональные токены доступа
-SOURCECRAFT_PAT=
-
-# Постоянные секреты: менять нельзя, иначе слетят сессии и сохранённые токены пользователей
+# Пароль базы данных. Остальные служебные токены подключаются в кабинете сервиса.
 POSTGRES_PASSWORD=$(rand 18)
-SESSION_SECRET=$(rand 32)
-TOKEN_ENCRYPTION_KEY=$(head -c 32 /dev/urandom | base64)
-
-# Вход через Яндекс ID: oauth.yandex.ru/client/new
-# Redirect URI: https://$DOMAIN/auth/yandex/callback
-YANDEX_OAUTH_CLIENT_ID=
-YANDEX_OAUTH_CLIENT_SECRET=
 
 SC_RATE_LIMIT_RPS=8
 WORKDIR=/app/workdir
@@ -40,5 +30,5 @@ ENVEOF
 
 chmod 600 .env
 echo "Создан .env для $DOMAIN."
-echo "Осталось вписать SOURCECRAFT_PAT и, если нужен вход, ключи Яндекс ID."
+echo "После запуска откройте https://$DOMAIN/cabinet и заполните первичную настройку сервиса."
 echo "Redirect URI для приложения Яндекс ID: https://$DOMAIN/auth/yandex/callback"

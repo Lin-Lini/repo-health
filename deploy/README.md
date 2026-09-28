@@ -35,8 +35,7 @@ git clone <адрес репозитория> /opt/repo-health
 cd /opt/repo-health
 
 bash deploy/bootstrap.sh              # Docker и файрвол
-bash deploy/make-env.sh <ваш-домен>   # .env с постоянными секретами
-nano .env                             # вписать SOURCECRAFT_PAT
+bash deploy/make-env.sh <ваш-домен>   # домен, БД и базовые параметры сервера
 
 docker compose -f docker-compose.prod.yml up -d --build
 docker compose -f docker-compose.prod.yml logs -f caddy   # дождаться выпуска сертификата
@@ -44,10 +43,16 @@ docker compose -f docker-compose.prod.yml logs -f caddy   # дождаться �
 
 Через минуту сервис доступен по `https://<ваш-домен>`.
 
+Откройте `https://<ваш-домен>/cabinet` и заполните первичную настройку сервиса:
+
+- служебный SourceCraft PAT для обхода публичного каталога;
+- Client ID и Client secret приложения Яндекс ID.
+
 ## 4. Наполнение данными
 
 ```bash
 cd /opt/repo-health
+docker compose -f docker-compose.prod.yml exec api python -m repohealth doctor --production --network
 docker compose -f docker-compose.prod.yml exec api python -m repohealth discover
 docker compose -f docker-compose.prod.yml exec api python -m repohealth screen --limit 400
 docker compose -f docker-compose.prod.yml exec api python -m repohealth refresh-ranks
@@ -63,8 +68,7 @@ docker compose -f docker-compose.prod.yml exec api python -m repohealth refresh-
 2. Платформа «Веб-сервисы», права `login:info` и `login:email`.
 3. **Redirect URI**: `https://<ваш-домен>/auth/yandex/callback`
 4. Хост для кнопки или виджета (если поле обязательное): `<ваш-домен>`
-5. Впишите `YANDEX_OAUTH_CLIENT_ID` и `YANDEX_OAUTH_CLIENT_SECRET` в `.env`, затем
-   `docker compose -f docker-compose.prod.yml up -d api`.
+5. Вставьте Client ID и Client secret в первичную настройку на странице `/cabinet`.
 
 ## 6. Обслуживание
 
@@ -76,15 +80,15 @@ docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compo
 docker compose -f docker-compose.prod.yml exec postgres pg_dump -U repohealth repohealth | gzip > backup.sql.gz
 ```
 
-Секреты `SESSION_SECRET` и `TOKEN_ENCRYPTION_KEY` менять нельзя: после смены слетят сессии,
-а сохранённые токены пользователей перестанут расшифровываться. Файл `.env` в git не попадает.
+Технические ключи экземпляра сервис создаёт сам в `/app/workdir/instance_secrets.env`; volume `workdir`
+нужно сохранять между рестартами. Служебные OAuth/PAT-секреты вводятся через кабинет и хранятся зашифрованно.
 
 ## Если что-то не поднялось
 
 | Симптом | Причина и что делать |
 |---|---|
 | Caddy не выпускает сертификат | домен не указывает на сервер или закрыты порты 80 и 443; проверьте `dig <домен>` и `ufw status` |
-| Интерфейс пустой, рейтинг без строк | каталог ещё не проанализирован: выполните шаг 4 или проверьте `logs -f scheduler worker` |
-| «Не подключён персональный токен» | в `.env` пустой `SOURCECRAFT_PAT` |
+| Нужно понять, готов ли сервис | выполните `docker compose -f docker-compose.prod.yml exec api python -m repohealth doctor --production --network` |
+| Интерфейс пустой, рейтинг без строк | не подключён служебный SourceCraft PAT или каталог ещё не проанализирован; проверьте `/cabinet` и `logs -f scheduler worker` |
 | Вход через Яндекс ID отдаёт `bad_state` | Redirect URI в приложении не совпадает с `https://<домен>/auth/yandex/callback` |
 | Отчёт PDF отдаёт 501 | образ собран без Chromium: пересоберите `docker compose -f docker-compose.prod.yml build api` |

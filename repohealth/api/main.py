@@ -148,6 +148,14 @@ def screening_status(session: DB) -> dict:
     return screening_summary(session)
 
 
+@app.get("/api/v1/readiness", tags=["Служебное"])
+def readiness(production: bool = Query(False, description="Строгие проверки для публичного сервера")) -> dict:
+    """Проверка готовности окружения: секреты, БД, Redis, методика, PDF и URLs. Секреты не раскрываются."""
+    from repohealth.doctor import run_doctor
+
+    return run_doctor(production=production, network=False)
+
+
 @app.get("/api/v1/methodology", tags=["Методика"])
 def methodology() -> dict:
     """Методика расчёта целиком: веса, метрики, нормализаторы и ограничения."""
@@ -289,6 +297,7 @@ def repo_runs(org: str, slug: str, session: DB, request: Request) -> list[dict]:
 
 class WhatIfRequest(BaseModel):
     rule_ids: list[str] = Field(default_factory=list, description="Идентификаторы рекомендаций, которые считаем выполненными")
+    recommendation_ids: list[str] = Field(default_factory=list, description="UUID рекомендаций из ответа страницы репозитория")
     overrides: dict[str, Any] = Field(default_factory=dict, description="Прямая подмена сырых метрик (для экспериментов)")
 
 
@@ -303,10 +312,25 @@ def whatif(org: str, slug: str, session: DB, request: Request, body: Annotated[W
     snap_row = session.scalar(select(m.Snapshot).where(m.Snapshot.repo_id == repo.id).order_by(m.Snapshot.collected_at.desc()).limit(1))
     if snap_row is None:
         raise HTTPException(404, "нет снапшота для расчёта")
-    unknown = set(body.rule_ids) - known_rule_ids()
+    rule_ids = list(dict.fromkeys(body.rule_ids))
+    if body.recommendation_ids:
+        if not repo.current_score_id:
+            raise HTTPException(404, "нет актуальных рекомендаций для расчёта")
+        rows = session.scalars(
+            select(m.Recommendation).where(
+                m.Recommendation.score_id == repo.current_score_id,
+                m.Recommendation.id.in_(body.recommendation_ids),
+            )
+        ).all()
+        by_id = {r.id: r.rule_id for r in rows}
+        missing = [rid for rid in body.recommendation_ids if rid not in by_id]
+        if missing:
+            raise HTTPException(400, f"неизвестные рекомендации: {', '.join(missing)}")
+        rule_ids = list(dict.fromkeys([*rule_ids, *[by_id[rid] for rid in body.recommendation_ids]]))
+    unknown = set(rule_ids) - known_rule_ids()
     if unknown:
         raise HTTPException(400, f"неизвестные правила: {', '.join(sorted(unknown))}")
-    overrides = {**overrides_for_rules(body.rule_ids), **body.overrides}
+    overrides = {**overrides_for_rules(rule_ids), **body.overrides}
     snapshot = SnapModel.model_validate(snap_row.data)
     base = score_snapshot(snapshot, with_recommendations=False)
     simulated = score_snapshot(snapshot, overrides=overrides, with_recommendations=False)
@@ -314,7 +338,7 @@ def whatif(org: str, slug: str, session: DB, request: Request, body: Annotated[W
         "base": {"total": base.total, "categories": {k: v.score for k, v in base.categories.items()}},
         "simulated": {"total": simulated.total, "categories": {k: v.score for k, v in simulated.categories.items()}},
         "delta": None if base.total is None or simulated.total is None else round(simulated.total - base.total, 1),
-        "applied_rules": body.rule_ids, "overrides": overrides,
+        "applied_rules": rule_ids, "overrides": overrides,
     }
 
 

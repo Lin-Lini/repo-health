@@ -181,7 +181,7 @@ metrics:
   - id: docs.run_instructions
     category: docs
     weight: 2
-    title: "Инструкция локального запуска"
+    title: "Инструкция запуска и сборки"
     unit: ""
     display: bool
     normalize: { fn: bool }

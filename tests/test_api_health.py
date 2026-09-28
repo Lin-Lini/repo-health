@@ -19,3 +19,20 @@ def test_health_and_healthz_share_contract():
             assert body["time"]
     finally:
         main.app.dependency_overrides.clear()
+
+
+def test_readiness_uses_redacted_doctor(monkeypatch):
+    from repohealth import doctor
+
+    monkeypatch.setattr(doctor, "run_doctor", lambda production=False, network=False: {
+        "status": "ready",
+        "mode": "production" if production else "development",
+        "checks": [{"id": "sourcecraft_pat", "status": "ok", "message": "задан"}],
+        "summary": {"ok": 1, "warn": 0, "fail": 0},
+    })
+
+    body = TestClient(main.app).get("/api/v1/readiness?production=true").json()
+
+    assert body["status"] == "ready"
+    assert body["mode"] == "production"
+    assert "secret-token-value" not in str(body)
