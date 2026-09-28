@@ -1,5 +1,15 @@
 codereview:
   need_ships: 1
-  reviewers:
-    - lin-lin2005
+  ignore_self_ship: false
+  ignore_non_reviewers_block: false
   auto_assign: true
+  disable_trust: true
+  rules:
+    - patterns:
+        - "**"
+      reviewers:
+        usernames:
+          - lin-lin2005
+        assign: 1
+        need_ships: 1
+        ignore_self_ship: false

@@ -1,0 +1,128 @@
+"""Рендеринг отчётов без базы: из снапшота и результата расчёта."""
+import os
+import re
+from datetime import date
+from types import SimpleNamespace
+
+import pytest
+
+from repohealth.methodology.engine import score_snapshot
+from repohealth.reports.render import render_html, render_markdown
+from repohealth.reports.store import get_or_build
+from repohealth.snapshot.models import SecurityFinding, SecurityStats
+from repohealth.views import history_impact, view_from_score
+from tests.scenarios.factory import NOW, healthy, na
+
+
+@pytest.fixture
+def view():
+    snap = healthy()
+    snap.files.license_present, snap.files.license_spdx = False, None  # чтобы появились рекомендации
+    snap.security = SecurityStats(source="upload", findings=[SecurityFinding(severity="critical", kind="sca", status="open")], last_scan_at=NOW)
+    return view_from_score(snap, score_snapshot(snap, now=NOW))
+
+
+def test_markdown_has_required_sections(view):
+    md = render_markdown(view)
+    for section in ["# Repo Health:", "## Оценки по категориям", "## Рекомендации", "## Подтверждающие факты", "## Сбор данных", "Как получен итог"]:
+        assert section in md, section
+    assert f"{view['score']['total']} / 100" in md
+    assert view["repository"]["web_url"] in md
+
+
+def test_markdown_tables_are_well_formed(view):
+    md = render_markdown(view)
+    lines = md.splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith("|") and set(line.replace("|", "").strip()) <= {"-", " "}:
+            assert lines[i - 1].startswith("|"), f"заголовок таблицы оторван в строке {i}"
+            assert lines[i - 2].strip() == "", f"перед таблицей нет пустой строки (строка {i})"
+
+
+def test_markdown_recommendations_are_separated(view):
+    md = render_markdown(view)
+    headers = re.findall(r"^### \d+\. ", md, re.M)
+    assert len(headers) == len(view["recommendations"]) > 0
+
+
+def test_no_data_block_explains_reason(view):
+    snap = healthy()
+    snap.issues = None
+    snap.coverage["issues"] = na("нет issues")
+    v = view_from_score(snap, score_snapshot(snap, now=NOW))
+    md = render_markdown(v)
+    assert "## Нет данных" in md and "Нет данных" in md
+    assert "не снижает Score" in md
+
+
+def test_html_renders_and_marks_no_data(view):
+    snap = healthy()
+    snap.security = None
+    snap.coverage["security"] = na("сканирование выключено")
+    v = view_from_score(snap, score_snapshot(snap, now=NOW))
+    html = render_html(v)
+    assert html.startswith("<!doctype html>") and "</html>" in html
+    assert 'class="cat nodata"' in html  # категория без данных визуально отличается
+    assert "Нет данных" in html
+
+
+def test_empty_repository_report_does_not_crash():
+    snap = healthy()
+    snap.meta.is_empty = True
+    v = view_from_score(snap, score_snapshot(snap, now=NOW))
+    md = render_markdown(v)
+    assert "не рассчитан" in md
+    assert render_html(v)
+
+
+def test_history_impact_highlights_total_and_top_categories():
+    impact = history_impact([
+        {"day": date(2026, 1, 1), "total": 28.8, "rank": None,
+         "categories": {"docs": 20.0, "ci": 10.0, "security": 50.0}},
+        {"day": date(2026, 1, 2), "total": 82.0, "rank": None,
+         "categories": {"docs": 92.0, "ci": 85.0, "security": 70.0}},
+    ])
+    assert impact == {
+        "from": date(2026, 1, 1),
+        "to": date(2026, 1, 2),
+        "before": 28.8,
+        "after": 82.0,
+        "delta": 53.2,
+        "category_deltas": [
+            {"id": "ci", "before": 10.0, "after": 85.0, "delta": 75.0},
+            {"id": "docs", "before": 20.0, "after": 92.0, "delta": 72.0},
+            {"id": "security", "before": 50.0, "after": 70.0, "delta": 20.0},
+        ],
+    }
+
+
+def test_reports_include_history_impact(view):
+    view["history"] = [
+        {"day": date(2026, 1, 1), "total": 28.8, "rank": None, "categories": {"docs": 20.0}},
+        {"day": date(2026, 1, 2), "total": 82.0, "rank": 1, "categories": {"docs": 92.0}},
+    ]
+    view["impact"] = history_impact(view["history"])
+    md = render_markdown(view)
+    html = render_html(view)
+    assert "## Изменение за период" in md
+    assert "28.8 → 82.0" in md
+    assert "**Документация:** 20.0 → 92.0" in md
+    assert 'class="impact"' in html
+    assert "28.8 → 82.0" in html
+    assert '<span class="good">(+53.2)</span>' in html
+
+
+def test_report_cache_rebuilds_when_template_is_newer(view, tmp_path, monkeypatch):
+    import repohealth.reports.store as store
+
+    monkeypatch.setattr(store, "get_settings", lambda: SimpleNamespace(workdir=str(tmp_path)))
+    data, path = get_or_build(view, "html")
+    assert data and path.exists()
+    path.write_text("stale", encoding="utf-8")
+    os.utime(path, (1, 1))
+
+    rebuilt, same_path = get_or_build(view, "html")
+
+    assert same_path == path
+    assert rebuilt != b"stale"
+    assert b"Repo Health" in rebuilt

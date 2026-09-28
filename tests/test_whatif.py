@@ -1,0 +1,50 @@
+"""What-if: ожидаемый эффект рекомендации — это честный пересчёт методики."""
+from repohealth.methodology.engine import score_snapshot
+from repohealth.recommend.engine import known_rule_ids, overrides_for_rules
+from tests.scenarios.factory import NOW, healthy
+
+
+def test_expected_delta_matches_recomputation():
+    snap = healthy()
+    snap.files.license_present, snap.files.license_spdx = False, None
+    base = score_snapshot(snap, now=NOW)
+    rec = next(r for r in base.recommendations if r["rule_id"] == "docs.no_license")
+    simulated = score_snapshot(snap, overrides=overrides_for_rules(["docs.no_license"]), now=NOW, with_recommendations=False)
+    assert rec["expected_delta"] == round(simulated.total - base.total, 1) > 0
+
+
+def test_multiple_rules_combine():
+    snap = healthy()
+    snap.files.license_present, snap.files.license_spdx = False, None
+    snap.files.readme.sections, snap.files.readme.length = [], 50
+    base = score_snapshot(snap, now=NOW)
+    both = score_snapshot(snap, overrides=overrides_for_rules(["docs.no_license", "docs.readme_missing"]), now=NOW, with_recommendations=False)
+    assert both.total > base.total
+
+
+def test_every_rule_id_is_unique_and_known():
+    ids = known_rule_ids()
+    assert len(ids) >= 20
+    assert overrides_for_rules(["nope"]) == {}
+
+
+def test_recommendations_reference_facts_and_are_sorted():
+    snap = healthy()
+    snap.files.license_present, snap.files.license_spdx = False, None
+    snap.git.bus_factor_365d = 1
+    res = score_snapshot(snap, now=NOW)
+    assert len(res.recommendations) >= 2
+    priorities = [r["priority"] for r in res.recommendations]
+    assert priorities == sorted(priorities, reverse=True)
+    for r in res.recommendations:
+        assert r["title"] and r["action"] and r["why"]
+        assert "{" not in r["title"], "шаблон не подставился"
+        assert r["category"] in {"security", "code_health", "activity", "docs", "ci", "issues"}
+
+
+def test_no_recommendations_for_categories_without_data():
+    snap = healthy()
+    snap.security = None
+    snap.coverage.pop("security", None)
+    res = score_snapshot(snap, now=NOW)
+    assert all(r["category"] != "security" for r in res.recommendations)

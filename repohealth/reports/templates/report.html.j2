@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Repo Health — {{ v.repository.full_name }}</title>
+<style>
+  :root{
+    --ink:#101828; --muted:#667085; --line:#e4e7ec; --bg:#fff; --soft:#f9fafb;
+    --good:#0ca05a; --warn:#d99400; --bad:#d13d3d; --none:#98a2b3; --accent:#3b5bdb;
+  }
+  *{box-sizing:border-box}
+  body{font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);margin:0;padding:32px 36px;}
+  h1{font-size:23px;margin:0 0 4px}
+  h2{font-size:17px;margin:26px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  h3{font-size:14px;margin:16px 0 6px}
+  a{color:var(--accent);text-decoration:none}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:2px}
+  .desc{margin:8px 0 0;max-width:760px}
+  table{border-collapse:collapse;width:100%;margin:8px 0 4px;font-size:13px}
+  th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+  th{background:var(--soft);font-weight:600}
+  td.num{text-align:right;white-space:nowrap}
+  .hero{display:flex;gap:22px;align-items:center;margin:18px 0 6px;padding:16px 18px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+  .total{font-size:44px;font-weight:700;line-height:1;white-space:nowrap}
+  .total small{font-size:17px;color:var(--muted);font-weight:500}
+  .verdict{font-size:16px;font-weight:600}
+  .meta{color:var(--muted);font-size:12.5px;margin-top:4px}
+  .flags{margin:10px 0 0}
+  .flag{display:inline-block;padding:3px 9px;border-radius:20px;background:#fff4e5;color:#8a5a00;font-size:12px;margin:3px 6px 0 0;border:1px solid #f5d9a8}
+  .impact{display:flex;gap:18px;align-items:center;margin:12px 0 18px;padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px}
+  .impact .score{font-size:24px;font-weight:700;white-space:nowrap}
+  .impact .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+  .impact .chip{display:inline-block;padding:2px 7px;border-radius:4px;background:var(--soft);border:1px solid var(--line);font-size:12px;color:var(--muted)}
+  .cats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0}
+  .cat{border:1px solid var(--line);border-radius:9px;padding:10px 12px}
+  .cat .name{font-weight:600;font-size:13px}
+  .cat .val{font-size:25px;font-weight:700;margin:2px 0 4px}
+  .cat .w{color:var(--muted);font-size:11.5px}
+  .bar{height:6px;border-radius:4px;background:#eef0f3;overflow:hidden;margin:6px 0 4px}
+  .bar > i{display:block;height:100%}
+  .nodata{color:var(--none)}
+  .nodata .val{color:var(--none);font-size:16px;font-weight:600;padding:6px 0 3px}
+  .reason{color:var(--muted);font-size:11.5px;margin-top:3px}
+  .good{color:var(--good)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+  .bg-good{background:var(--good)} .bg-warn{background:var(--warn)} .bg-bad{background:var(--bad)}
+  .rec{border:1px solid var(--line);border-left:4px solid var(--none);border-radius:8px;padding:11px 14px;margin:9px 0;page-break-inside:avoid}
+  .rec.critical{border-left-color:var(--bad)} .rec.high{border-left-color:#e8720c}
+  .rec.medium{border-left-color:var(--warn)} .rec.low{border-left-color:var(--accent)}
+  .rec h3{margin:0 0 5px;font-size:14.5px}
+  .tags{font-size:12px;color:var(--muted);margin-bottom:6px}
+  .tag{display:inline-block;padding:1.5px 7px;border-radius:4px;background:var(--soft);border:1px solid var(--line);margin-right:5px}
+  .delta{color:var(--good);font-weight:600}
+  .rec p{margin:4px 0}
+  .rec .label{font-weight:600}
+  ul.plain{margin:6px 0;padding-left:18px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  .footer{margin-top:26px;padding-top:10px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+  .metric-na{color:var(--none)}
+  .chart{display:flex;align-items:flex-end;gap:3px;height:54px;margin:8px 0}
+  .chart i{flex:1;background:var(--accent);border-radius:2px 2px 0 0;min-height:2px;opacity:.85}
+  @media print{ body{padding:0} h2{page-break-after:avoid} table{page-break-inside:auto} tr{page-break-inside:avoid} }
+</style>
+</head>
+<body>
+  <h1>{{ v.repository.full_name }}</h1>
+  <div class="sub"><a href="{{ v.repository.web_url }}">{{ v.repository.web_url }}</a></div>
+  {% if v.repository.description %}<p class="desc">{{ v.repository.description }}</p>{% endif %}
+
+  <div class="hero">
+    {% if v.score and v.score.total is not none %}
+      <div class="total {{ v.score.total | score_class }}">{{ v.score.total }}<small> / 100</small></div>
+    {% else %}
+      <div class="total nodata">—</div>
+    {% endif %}
+    <div>
+      <div class="verdict">{{ v.score.verdict if v.score else 'Анализ не выполнен' }}</div>
+      <div class="meta">
+        Достоверность {{ (v.score.confidence * 100) | round | int if v.score else 0 }}% ·
+        метрик с данными {{ v.score.coverage_pct if v.score else 0 }}% ·
+        язык {{ v.repository.language or 'не определён' }} ·
+        активность {{ v.repository.last_updated | dt(true) }} ·
+        анализ {{ v.repository.last_analyzed_at | dt }} ({{ kind_title }})
+      </div>
+      <div class="meta">Методика v{{ v.score.methodology_version if v.score else '—' }} · снапшот <code>{{ v.snapshot.content_hash[:12] if v.snapshot else '—' }}</code> · реакций {{ v.repository.likes }}{% if v.repository.rating_percentile %} · топ-{{ v.repository.rating_percentile }}% каталога{% endif %}</div>
+      {% if v.score and v.score.flags %}<div class="flags">{% for f in v.score.flags %}<span class="flag">{{ f.title }}</span>{% endfor %}</div>{% endif %}
+    </div>
+  </div>
+
+  {% if v.impact %}
+  <div class="impact">
+    <div>
+      <div class="meta">Изменение за период</div>
+      <div class="score {{ v.impact.after | score_class }}">{{ v.impact.before }} → {{ v.impact.after }} <span class="{{ 'good' if v.impact.delta > 0 else 'bad' if v.impact.delta < 0 else 'meta' }}">({{ '+' if v.impact.delta > 0 else '' }}{{ v.impact.delta }})</span></div>
+      <div class="meta">{{ v.impact.from | dt(true) }} — {{ v.impact.to | dt(true) }}</div>
+    </div>
+    <div>
+      <strong>Что изменилось заметнее всего</strong>
+      {% if v.impact.category_deltas %}
+      <div class="chips">
+        {% for c in v.impact.category_deltas %}<span class="chip">{{ category_titles[c.id] }}: {{ c.before }} → {{ c.after }} ({{ '+' if c.delta > 0 else '' }}{{ c.delta }})</span>{% endfor %}
+      </div>
+      {% else %}
+      <div class="meta">Основной вклад дали несколько небольших изменений в разных метриках.</div>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  <h2>Оценки по категориям</h2>
+  <div class="cats">
+  {% for c in v.categories %}
+    {% if c.status == 'ok' %}
+    <div class="cat">
+      <div class="name">{{ c.title }}</div>
+      <div class="val {{ c.score | score_class }}">{{ c.score }}</div>
+      <div class="bar"><i class="bg-{{ c.score | score_class }}" style="width:{{ c.score }}%"></i></div>
+      <div class="w">вес {{ c.weight | int }}%{% if c.gates %} · ограничение: {{ c.gates | map(attribute='title') | join(', ') }}{% endif %}{% if c.modifiers %} · {{ c.modifiers | map(attribute='title') | join(', ') }}{% endif %}</div>
+    </div>
+    {% else %}
+    <div class="cat nodata">
+      <div class="name">{{ c.title }}</div>
+      <div class="val">Нет данных</div>
+      <div class="w">вес {{ c.weight | int }}% · не участвует в расчёте</div>
+      <div class="reason">{{ c.reason }}</div>
+    </div>
+    {% endif %}
+  {% endfor %}
+  </div>
+  {% if v.score %}<p class="meta"><strong>Как получен итог.</strong> {{ v.score.formula }}</p>{% endif %}
+
+  {% if v.score and (v.score.strengths or v.score.weaknesses) %}
+  <div class="two">
+    <div>
+      <h2>Сильные стороны</h2>
+      {% if v.score.strengths %}<ul class="plain">{% for s in v.score.strengths %}<li><strong>{{ s.title }}</strong> — {{ s.text }}</li>{% endfor %}</ul>
+      {% else %}<p class="meta">Не выявлено.</p>{% endif %}
+    </div>
+    <div>
+      <h2>Слабые стороны</h2>
+      {% if v.score.weaknesses %}<ul class="plain">{% for s in v.score.weaknesses %}<li><strong>{{ s.title }}</strong> — {{ s.text }}</li>{% endfor %}</ul>
+      {% else %}<p class="meta">Не выявлено.</p>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if v.recommendations %}
+  <h2>Рекомендации ({{ v.recommendations | length }})</h2>
+  {% for r in v.recommendations %}
+  <div class="rec {{ r.severity }}">
+    <h3>{{ loop.index }}. {{ r.title }}</h3>
+    <div class="tags">
+      <span class="tag">{{ category_titles[r.category] }}</span>
+      <span class="tag">приоритет: {{ r.severity_title }}</span>
+      <span class="tag">трудоёмкость: {{ r.effort_title }}</span>
+      {% if r.expected_delta is not none %}<span class="delta">ожидаемый эффект: {{ '+' if r.expected_delta > 0 else '' }}{{ r.expected_delta }} к Score</span>{% endif %}
+    </div>
+    {% if r.delta_note %}<p class="meta">{{ r.delta_note }}</p>{% endif %}
+    <p><span class="label">Проблема.</span> {{ r.problem }}</p>
+    <p><span class="label">Почему важно.</span> {{ r.why }}</p>
+    <p><span class="label">Что сделать.</span> {{ r.action }}</p>
+    {% if r.evidence %}<p class="meta">Основание: {% for e in r.evidence %}{% if e.url %}<a href="{{ e.url }}">{{ e.key }}</a>{% else %}{{ e.key }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  <h2>Как посчитана каждая категория</h2>
+  {% for c in v.categories %}
+    <h3>{{ c.title }} — {% if c.status == 'ok' %}{{ c.score }}/100{% else %}нет данных{% endif %} <span class="w">(вес {{ c.weight | int }}%)</span></h3>
+    {% if c.status != 'ok' %}<p class="meta">{{ c.reason }}</p>{% endif %}
+    <table>
+      <tr><th>Метрика</th><th>Значение</th><th class="num">Норм.</th><th class="num">Вес</th><th class="num">Вклад</th></tr>
+      {% for mt in c.metrics %}
+      <tr{% if not mt.has_data %} class="metric-na"{% endif %}>
+        <td>{{ mt.title }}</td>
+        <td>{{ mt.raw | fmt(mt.unit, mt.display) }}</td>
+        <td class="num">{% if mt.has_data %}{{ mt.norm_pct }}%{% else %}—{% endif %}</td>
+        <td class="num">{{ mt.weight | int }}</td>
+        <td class="num">{% if mt.contribution is not none %}{{ mt.contribution }}{% else %}—{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% if c.gates %}<p class="meta">Ограничения: {% for g in c.gates %}{{ g.title }} → не выше {{ g.cap }}{% if g.applied %} (применено){% else %} (не повлияло){% endif %}{{ '; ' if not loop.last }}{% endfor %}</p>{% endif %}
+  {% endfor %}
+
+  {% if v.score and v.score.no_data %}
+  <h2>Нет данных</h2>
+  <table>
+    <tr><th>Показатель</th><th>Почему нет данных</th></tr>
+    {% for n in v.score.no_data %}<tr><td>{{ n.title }}</td><td>{{ n.reason }}</td></tr>{% endfor %}
+  </table>
+  {% endif %}
+
+  <h2>Подтверждающие факты</h2>
+  <table>
+    <tr><th>Факт</th><th>Значение</th><th>Источник</th></tr>
+    {% for f in facts %}
+    <tr><td>{{ f.key }}</td><td>{{ f.value | short }}</td><td>{% if f.url %}<a href="{{ f.url }}">{{ f.source }}</a>{% else %}{{ f.source }}{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+
+  <h2>Сбор данных</h2>
+  <table>
+    <tr><th>Источник</th><th>Статус</th><th>Комментарий</th></tr>
+    {% for name, c in coverage %}
+    <tr><td>{{ name }}</td><td>{{ c.status | cov }}</td><td>{{ c.note or c.error or '' }}</td></tr>
+    {% endfor %}
+  </table>
+
+  {% if v.history | length > 1 %}
+  <h2>Динамика Repo Health Score</h2>
+  <div class="chart">
+    {% for h in v.history[-30:] %}<i style="height:{{ (h.total or 0) }}%" title="{{ h.day | dt(true) }}: {{ h.total }}"></i>{% endfor %}
+  </div>
+  <p class="meta">{{ v.history[-30:] | length }} точек, последняя {{ v.history[-1].day | dt(true) }}: {{ v.history[-1].total }}{% if v.history[-1].rank %}, место {{ v.history[-1].rank }}{% endif %}</p>
+  {% endif %}
+
+  <div class="footer">
+    Отчёт сформирован сервисом SourceCraft Repo Health {{ generated_at | dt }}.
+    Оценка воспроизводима: методика v{{ v.score.methodology_version if v.score else '—' }}, снапшот <code>{{ v.snapshot.content_hash if v.snapshot else '—' }}</code>.
+  </div>
+</body>
+</html>

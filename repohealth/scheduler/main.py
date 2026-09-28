@@ -1,0 +1,75 @@
+"""Планировщик: discovery всего каталога и пересчёт по tier-ам свежести (ТЗ, раздел 11)."""
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+from apscheduler.schedulers.blocking import BlockingScheduler
+from sqlalchemy import or_, select
+
+from repohealth.config import get_settings
+from repohealth.db import models as m
+from repohealth.db.session import session_scope
+from repohealth.logging import configure_logging, get_logger
+
+log = get_logger(__name__)
+
+
+def enqueue_due(batch: int = 500) -> int:
+    """Ставит в очередь репозитории, у которых истёк интервал по их tier-у."""
+    from repohealth.worker.tasks import analyze_repo, analyze_repo_heavy
+
+    s = get_settings()
+    now = datetime.now(UTC)
+    intervals = {"hot": timedelta(hours=s.tier_hot_hours), "warm": timedelta(hours=s.tier_warm_hours), "cold": timedelta(hours=s.tier_cold_hours),
+                 "no_signal": timedelta(hours=s.tier_cold_hours), "empty": timedelta(hours=s.tier_cold_hours * 2)}
+    enqueued = 0
+    with session_scope() as session:
+        for tier, interval in intervals.items():
+            due = session.scalars(
+                select(m.Repository).where(m.Repository.is_active.is_(True), m.Repository.tier == tier,
+                                           or_(m.Repository.last_analyzed_at.is_(None), m.Repository.last_analyzed_at < now - interval))
+                .order_by(m.Repository.last_analyzed_at.asc().nullsfirst()).limit(batch)
+            ).all()
+            for r in due:
+                heavy = (r.counters or {}).get("branches", 0) >= 100
+                (analyze_repo_heavy if heavy else analyze_repo).send(r.org_slug, r.slug, "schedule")
+                enqueued += 1
+    log.info("scheduler.enqueued", count=enqueued)
+    return enqueued
+
+
+def run_discovery() -> None:
+    from repohealth.worker.tasks import discover_catalog_task
+
+    discover_catalog_task.send()
+    log.info("scheduler.discovery_sent")
+
+
+def run_screening() -> None:
+    from repohealth.worker.tasks import screen_catalog_task
+
+    s = get_settings()
+    screen_catalog_task.send(s.screening_batch, s.screening_per_tier, s.screening_min_confidence)
+    log.info("scheduler.screening_sent", limit=s.screening_batch, per_tier=s.screening_per_tier)
+
+
+def run_rank_refresh() -> None:
+    from repohealth.history import refresh_ranks
+
+    refresh_ranks()
+
+
+def main() -> None:
+    configure_logging()
+    s = get_settings()
+    sched = BlockingScheduler(timezone="UTC")
+    sched.add_job(run_discovery, "interval", hours=s.discovery_hours, id="discovery", next_run_time=datetime.now(UTC))
+    sched.add_job(run_screening, "interval", minutes=s.screening_minutes, id="screening", next_run_time=datetime.now(UTC) + timedelta(minutes=1))
+    sched.add_job(enqueue_due, "interval", minutes=30, id="tiers", next_run_time=datetime.now(UTC) + timedelta(minutes=2))
+    sched.add_job(run_rank_refresh, "cron", hour=0, minute=10, id="ranks")
+    log.info("scheduler.start", discovery_hours=s.discovery_hours, screening_minutes=s.screening_minutes, tier_minutes=30, ranks="00:10 UTC")
+    sched.start()
+
+
+if __name__ == "__main__":
+    main()

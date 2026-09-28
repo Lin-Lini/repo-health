@@ -1,0 +1,94 @@
+# Продакшн-стенд: один домен, HTTPS выпускается автоматически.
+# Запуск:  docker compose -f docker-compose.prod.yml up -d --build
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?нужен домен стенда}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - caddy_logs:/var/log/caddy
+    depends_on: [api, web]
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: repohealth
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?нужен пароль базы}
+      POSTGRES_DB: repohealth
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U repohealth"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+
+  api:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment: &backend
+      DATABASE_URL: postgresql+psycopg://repohealth:${POSTGRES_PASSWORD}@postgres:5432/repohealth
+      REDIS_URL: redis://redis:6379/0
+      WORKDIR: /app/workdir
+      PUBLIC_BASE_URL: https://${SITE_DOMAIN}
+      API_BASE_URL: https://${SITE_DOMAIN}
+    volumes: ["workdir:/app/workdir"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+    command: sh -c "python -m repohealth init-db && uvicorn repohealth.api.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"
+
+  worker:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment: *backend
+    volumes: ["workdir:/app/workdir"]
+    depends_on: [api, redis]
+    command: dramatiq repohealth.worker.tasks --processes 3 --threads 3 --queues default user
+
+  worker-heavy:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment: *backend
+    volumes: ["workdir:/app/workdir"]
+    depends_on: [api, redis]
+    command: dramatiq repohealth.worker.tasks --processes 1 --threads 1 --queues heavy
+
+  scheduler:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment: *backend
+    depends_on: [api, redis]
+    command: python -m repohealth.scheduler.main
+
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_BASE: https://${SITE_DOMAIN}
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_BASE: https://${SITE_DOMAIN}
+      API_INTERNAL_BASE: http://api:8000
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  workdir:
+  caddy_data:
+  caddy_config:
+  caddy_logs:

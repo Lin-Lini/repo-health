@@ -1,0 +1,27 @@
+# Один домен на всё: фронтенд и API живут рядом, поэтому cookie сессии не считается сторонней,
+# а CORS не нужен. Пути API не пересекаются с путями интерфейса.
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	@api path /api/* /auth/* /badge/* /health /redoc /docs/*
+	handle @api {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 20mb
+			roll_keep 5
+		}
+	}
+}

@@ -1,0 +1,157 @@
+# Repo Health: {{ v.repository.full_name }}
+
+{{ v.repository.web_url }}
+{% if v.repository.description %}
+
+{{ v.repository.description }}
+{% endif %}
+
+| Показатель | Значение |
+|---|---|
+{% if v.score and v.score.total is not none %}
+| **Repo Health Score** | **{{ v.score.total }} / 100** — {{ v.score.verdict }} |
+| Достоверность | {{ (v.score.confidence * 100) | round | int }}% (метрик с данными: {{ v.score.coverage_pct }}%) |
+{% else %}
+| **Repo Health Score** | не рассчитан — {{ v.score.verdict if v.score else 'анализ не выполнен' }} |
+{% endif %}
+| Основной язык | {{ v.repository.language or 'не определён' }} |
+| Последняя активность | {{ v.repository.last_updated | dt(true) }} |
+| Дата анализа | {{ v.repository.last_analyzed_at | dt }} |
+| Вид анализа | {{ kind_title }} |
+| Оценки сообщества | {{ v.repository.likes }} реакций{% if v.repository.rating_percentile %}, топ-{{ v.repository.rating_percentile }}% каталога{% endif %} |
+| Воспроизводимость | методика v{{ v.score.methodology_version if v.score else '—' }}, снапшот `{{ v.snapshot.content_hash[:12] if v.snapshot else '—' }}` |
+
+{% if v.score and v.score.flags %}
+{% for f in v.score.flags %}
+> **Внимание.** {{ f.title }}
+
+{% endfor %}
+{% endif %}
+## Оценки по категориям
+
+| Категория | Оценка | Вес | Ключевой факт |
+|---|---|---|---|
+{% for c in v.categories %}
+| {{ c.title }} | {% if c.status == 'ok' %}{{ c.score }}/100{% else %}**Нет данных**{% endif %} | {{ c.weight | int }}% | {% if c.status == 'ok' %}{{ c | cat_comment }}{% else %}{{ c.reason }}{% endif %} |
+{% endfor %}
+
+{% if v.score and v.score.formula %}
+**Как получен итог.** {{ v.score.formula }}
+
+{% endif %}
+{% if v.impact %}
+## Изменение за период
+
+Repo Health Score: **{{ v.impact.before }} → {{ v.impact.after }}** ({{ '+' if v.impact.delta > 0 else '' }}{{ v.impact.delta }}) за период {{ v.impact.from | dt(true) }} — {{ v.impact.to | dt(true) }}.
+
+{% if v.impact.category_deltas %}
+Заметнее всего изменились:
+
+{% for c in v.impact.category_deltas %}
+- **{{ category_titles[c.id] }}:** {{ c.before }} → {{ c.after }} ({{ '+' if c.delta > 0 else '' }}{{ c.delta }})
+{% endfor %}
+
+{% else %}
+Основной вклад дали несколько небольших изменений в разных метриках.
+
+{% endif %}
+{% endif %}
+{% if v.score and v.score.strengths %}
+## Сильные стороны
+
+{% for s in v.score.strengths %}
+- **{{ s.title }}** — {{ s.text }}
+{% endfor %}
+
+{% endif %}
+{% if v.score and v.score.weaknesses %}
+## Слабые стороны
+
+{% for s in v.score.weaknesses %}
+- **{{ s.title }}** — {{ s.text }}
+{% endfor %}
+
+{% endif %}
+{% if v.recommendations %}
+## Рекомендации
+
+{% for r in v.recommendations %}
+### {{ loop.index }}. {{ r.title }}
+
+- **Приоритет:** {{ r.severity_title }}, трудоёмкость {{ r.effort_title }}, категория «{{ category_titles[r.category] }}»
+- **Проблема:** {{ r.problem }}
+- **Почему это важно:** {{ r.why }}
+- **Что сделать:** {{ r.action }}
+{% if r.expected_delta is not none %}
+- **Ожидаемый эффект:** {{ '+' if r.expected_delta > 0 else '' }}{{ r.expected_delta }} к Repo Health Score{% if r.delta_note %} ({{ r.delta_note }}){% endif %}
+
+{% endif %}
+{% if r.evidence %}
+- **Основание:** {% for e in r.evidence %}{% if e.url %}[{{ e.key }}]({{ e.url }}){% else %}{{ e.key }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}
+
+{% endif %}
+
+{% endfor %}
+{% endif %}
+{% if v.score and v.score.no_data %}
+## Нет данных
+
+Эти показатели не участвовали в расчёте. Отсутствие данных не снижает Score.
+
+| Показатель | Почему нет данных |
+|---|---|
+{% for n in v.score.no_data %}
+| {{ n.title }} | {{ n.reason }} |
+{% endfor %}
+
+{% endif %}
+## Как посчитана каждая категория
+
+{% for c in v.categories %}
+### {{ c.title }} — {% if c.status == 'ok' %}{{ c.score }}/100{% else %}нет данных{% endif %} (вес {{ c.weight | int }}%)
+
+{% if c.status != 'ok' %}
+{{ c.reason }}
+
+{% endif %}
+| Метрика | Значение | Норм. | Вес | Вклад |
+|---|---|---|---|---|
+{% for mt in c.metrics %}
+| {{ mt.title }} | {{ mt.raw | fmt(mt.unit, mt.display) }} | {% if mt.has_data %}{{ mt.norm_pct }}%{% else %}—{% endif %} | {{ mt.weight | int }} | {% if mt.contribution is not none %}{{ mt.contribution }}{% else %}—{% endif %} |
+{% endfor %}
+{% if c.gates %}
+
+Ограничения категории: {% for g in c.gates %}{{ g.title }} → не выше {{ g.cap }}{% if g.applied %} (применено){% else %} (не повлияло){% endif %}{{ '; ' if not loop.last }}{% endfor %}
+{% endif %}
+
+{% endfor %}
+## Подтверждающие факты
+
+| Факт | Значение | Источник |
+|---|---|---|
+{% for f in facts %}
+| `{{ f.key }}` | {{ f.value | short }} | {% if f.url %}[{{ f.source }}]({{ f.url }}){% else %}{{ f.source }}{% endif %} |
+{% endfor %}
+
+## Сбор данных
+
+| Источник | Статус | Комментарий |
+|---|---|---|
+{% for name, c in coverage %}
+| {{ name }} | {{ c.status | cov }} | {{ c.note or c.error or '' }} |
+{% endfor %}
+
+{% if v.history | length > 1 %}
+## Динамика
+
+| Дата | Score | Место в рейтинге |
+|---|---|---|
+{% for h in v.history[-14:] %}
+| {{ h.day | dt(true) }} | {{ h.total if h.total is not none else '—' }} | {{ h.rank or '—' }} |
+{% endfor %}
+
+{% endif %}
+---
+
+Отчёт сформирован сервисом SourceCraft Repo Health {{ generated_at | dt }}.
+Описание методики: `docs/methodology.md`.

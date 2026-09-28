@@ -1,0 +1,191 @@
+"""Сырые метрики из снапшота. Каждая функция возвращает значение или None («нет данных»).
+
+Правило: None только когда данных действительно нет (источник недоступен или сущности не существует).
+Установленный факт отсутствия (нет LICENSE, нет CI-конфига) — это число, а не None.
+"""
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from statistics import median
+from typing import Any
+
+from repohealth.snapshot.models import Snapshot, SourceStatus
+
+SEVERITY_WEIGHT = {"critical": 10.0, "high": 5.0, "medium": 2.0, "low": 0.5, "unknown": 1.0}
+
+
+def _days(now: datetime, dt: datetime | None) -> float | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return max(0.0, (now - dt).total_seconds() / 86400)
+
+
+def _ok(snap: Snapshot, source: str) -> bool:
+    st = snap.source_status(source)
+    return st in (SourceStatus.OK, SourceStatus.PARTIAL)
+
+
+def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, Any], dict[str, list[str]]]:
+    """Возвращает (raw-метрики, evidence: id метрики → ключи фактов)."""
+    now = now or datetime.now(UTC)
+    raw: dict[str, Any] = {}
+    ev: dict[str, list[str]] = {}
+
+    # ---------- Security ----------
+    sec = snap.security if _ok(snap, "security") else None
+    if sec and sec.findings:
+        open_f = [f for f in sec.findings if f.status == "open"]
+        raw["security.open_weighted"] = sum(SEVERITY_WEIGHT.get(f.severity, 1.0) for f in open_f)
+        raw["security.open_critical"] = sum(1 for f in open_f if f.severity == "critical")
+        resolved = [f for f in sec.findings if f.status == "resolved" and f.resolved_at and _days(now, f.resolved_at) <= 90]
+        total_recent = len(resolved) + len(open_f)
+        raw["security.resolved_ratio_90d"] = len(resolved) / total_recent if total_recent else None
+        raw["security.open_secrets"] = sum(1 for f in open_f if f.kind == "secret")
+        raw["security.scan_fresh"] = (_days(now, sec.last_scan_at) <= 30) if sec.last_scan_at else None
+        ev["security.open_weighted"] = ["security.open_by_severity"]
+
+    # ---------- Code health ----------
+    code = snap.code if _ok(snap, "code") else None
+    files = snap.files if _ok(snap, "files") else None
+    tree = snap.tree if _ok(snap, "tree") else None
+    if code and code.code_lines > 0:
+        raw["code.todo_density"] = code.todo_total / code.code_lines * 1000
+        ev["code.todo_density"] = ["code.todo_total", "code.lines"]
+        if code.todo_total == 0:
+            raw["code.todo_old_share"] = 0.0
+        elif code.todo_blamed:
+            raw["code.todo_old_share"] = (code.todo_old_180d or 0) / code.todo_blamed
+        ev["code.todo_old_share"] = ["code.todo_old_180d"]
+        test_lines = code.test_lines if code.test_files else 0
+        raw["code.tests_ratio"] = test_lines / code.code_lines if code.test_files else (0.0001 if (tree and tree.test_paths) else 0.0)
+        ev["code.tests_ratio"] = ["code.test_files"]
+        raw["code.heavy_files_share"] = (code.large_files + code.binary_files) / max(code.files_scanned + code.files_skipped_large, 1)
+    if files:
+        raw["code.lockfile"] = (bool(files.lockfiles)) if files.dependency_manifests else None
+        raw["code.quality_tooling"] = len(files.linters) + (1 if files.editorconfig and "editorconfig" not in files.linters else 0)
+
+    # ---------- Activity ----------
+    git = snap.git if _ok(snap, "git") else None
+    pulls = snap.pulls if _ok(snap, "pulls") else None
+    rel = snap.releases if _ok(snap, "releases") else None
+    if git:
+        raw["activity.days_since_last_commit"] = _days(now, git.last_commit_at)
+        raw["activity.meaningful_commits_90d"] = git.meaningful_commits_90d
+        raw["activity.human_authors_365d"] = git.human_authors_365d
+        raw["activity.bus_factor"] = git.bus_factor_365d if git.bus_factor_365d is not None else (0 if git.commits_365d == 0 else None)
+        raw["activity.authenticity"] = git.activity_authenticity if git.commits_365d else None
+        ev["activity.days_since_last_commit"] = ["git.last_commit_at"]
+        ev["activity.meaningful_commits_90d"] = ["git.meaningful_commits_90d"]
+        ev["activity.human_authors_365d"] = ["git.human_authors_365d"]
+        ev["activity.bus_factor"] = ["git.bus_factor_365d"]
+    elif snap.meta.last_updated:
+        raw["activity.days_since_last_commit"] = _days(now, snap.meta.last_updated)  # облегчённый анализ: по last_updated
+    if pulls is not None:
+        merged = [p for p in pulls.items if p.status == "merged"]
+        raw["activity.merged_prs_90d"] = sum(1 for p in merged if _days(now, p.updated_at or p.created_at) <= 90)
+        raw["activity.pr_authors_365d"] = len({p.author for p in merged if _days(now, p.updated_at or p.created_at) <= 365 and p.author})
+        ev["activity.merged_prs_90d"] = ["pulls.by_status"]
+    if rel is not None:
+        dates = [r.released_at for r in rel.items if r.released_at and r.status == "published"] + ([rel.latest_tag_at] if rel.latest_tag_at else [])
+        raw["activity.release_recency_days"] = _days(now, max(dates)) if dates else None
+
+    # ---------- Docs ----------
+    if files:
+        r = files.readme
+        q = 0.0
+        if r.present and r.length > 0:
+            q = 0.2 + 0.6 * min(len([s for s in r.sections if s != "description"]), 5) / 5 + (0.2 if r.length >= 500 else 0.05 if r.length >= 200 else 0.0)
+        raw["docs.readme_quality"] = round(min(q, 1.0), 3)
+        raw["docs.readme_length"] = r.length if r.present else 0
+        raw["docs.license"] = 1.0 if files.license_spdx else (0.7 if files.license_present else 0.0)
+        raw["docs.practices"] = sum([files.contributing, files.codeowners, files.changelog, files.security_md])
+        raw["docs.sourcecraft_policies"] = int(files.review_config) + int(files.branch_policy)
+        raw["docs.run_instructions"] = files.run_instructions
+        ev["docs.readme_quality"] = ["files.readme"]
+        ev["docs.license"] = ["files.license"]
+        ev["docs.practices"] = ["files.practices"]
+        ev["docs.sourcecraft_policies"] = ["files.practices"]
+    raw["docs.description"] = bool(snap.meta.description and len(snap.meta.description) >= 20)
+
+    # ---------- CI ----------
+    ci = snap.ci
+    ci_status = snap.source_status("ci")
+    config_present = (files.ci_config if files else None)
+    if config_present is None and ci and ci.config_present is not None:
+        config_present = ci.config_present
+    if config_present is not None:
+        raw["ci.config_present"] = config_present
+        ev["ci.config_present"] = ["files.ci_config"]
+    statuses: list[tuple[datetime | None, str]] = []
+    durations: list[float] = []
+    if ci and ci.runs:
+        for run in ci.runs:
+            if run.event_type in ("push", "schedule", "manual", "restart", ""):
+                statuses.append((run.created_at, run.status))
+            if run.started_at and run.finished_at:
+                durations.append((run.finished_at - run.started_at).total_seconds() / 60)
+        raw["ci.pr_trigger"] = any(r.event_type == "pr_update" for r in ci.runs) or ("pull_request" in ci.config_triggers)
+        ev["ci.success_rate"] = ["ci.runs_seen"]
+    elif ci and ci.pr_workflow_statuses:
+        for w in ci.pr_workflow_statuses:
+            if w.get("disabled"):
+                continue
+            statuses.append((_parse(w.get("created_at")), w.get("status") or ""))
+        raw["ci.pr_trigger"] = True
+    elif ci and ci.config_triggers:
+        raw["ci.pr_trigger"] = "pull_request" in ci.config_triggers
+    final = [(d, s) for d, s in statuses if s in ("success", "failed", "timeout")]
+    final.sort(key=lambda x: (x[0] or datetime.min.replace(tzinfo=UTC)))
+    last = final[-30:]
+    if last:
+        weights = [0.5 + 0.5 * i / max(len(last) - 1, 1) for i in range(len(last))]  # свежие важнее
+        raw["ci.success_rate"] = round(sum(w for (_, s), w in zip(last, weights, strict=True) if s == "success") / sum(weights), 3)
+        raw["ci.last_status_ok"] = last[-1][1] == "success"
+        flips = sum(1 for a, b in zip(last, last[1:], strict=False) if a[1] != b[1])
+        raw["ci.flakiness"] = round(flips / max(len(last) - 1, 1), 3) if len(last) >= 5 else None
+        raw["ci.last5_all_failed"] = len(last) >= 5 and all(s != "success" for _, s in last[-5:])
+    elif config_present is False:
+        raw["ci.success_rate"] = None
+    if durations:
+        raw["ci.duration_median_min"] = round(median(durations), 1)
+    if ci_status == SourceStatus.ACCESS_RESTRICTED and not last:
+        raw["ci.access_restricted"] = True
+
+    # ---------- Issues ----------
+    iss = snap.issues if _ok(snap, "issues") else None
+    if iss and iss.items:
+        open_items = [i for i in iss.items if i.status_type in ("initial", "in_progress")]
+        if open_items:
+            raw["issues.stale_share"] = round(sum(1 for i in open_items if _days(now, i.updated_at or i.created_at) > 60) / len(open_items), 3)
+        else:
+            raw["issues.stale_share"] = 0.0
+        ev["issues.stale_share"] = ["issues.open"]
+        sampled = [i for i in iss.items if i.comments is not None]
+        resp: list[float] = []
+        for i in sampled:
+            if i.first_response_hours is not None:
+                resp.append(i.first_response_hours)
+            elif i.status_type in ("initial", "in_progress") and _days(now, i.created_at) > 7:
+                resp.append(336.0)  # без ответа больше недели — считаем как две недели
+        raw["issues.first_response_median_h"] = round(median(resp), 1) if resp else None
+        closed_recent = [i for i in iss.items if i.status_type == "completed" and i.closed_at and _days(now, i.closed_at) <= 180]
+        durations_d = [max(0.0, (i.closed_at - i.created_at).total_seconds() / 86400) for i in closed_recent if i.closed_at]
+        raw["issues.close_median_days"] = round(median(durations_d), 1) if durations_d else None
+        created_90 = sum(1 for i in iss.items if _days(now, i.created_at) <= 90)
+        closed_90 = sum(1 for i in iss.items if i.status_type in ("completed", "cancelled") and i.closed_at and _days(now, i.closed_at) <= 90)
+        raw["issues.backlog_trend"] = round(closed_90 / created_90, 2) if created_90 else None
+        raw["issues.triage_usage"] = round(sum(1 for i in iss.items if i.labels or i.assignee or i.priority not in ("", "normal")) / len(iss.items), 3)
+        ev["issues.first_response_median_h"] = ["issues.open", "issues.closed"]
+
+    return raw, ev
+
+
+def _parse(v: Any) -> datetime | None:
+    if not v or not isinstance(v, str) or v.startswith("0001-"):
+        return None
+    try:
+        return datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except ValueError:
+        return None

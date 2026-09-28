@@ -1,0 +1,149 @@
+# Методика Repo Health Score (версия 1.0)
+
+Документ сгенерирован из `repohealth/methodology/methodology.yaml` и `repohealth/recommend/rules.yaml` — тех же файлов, по которым считает движок.
+
+## Формула
+
+```
+metric_i ∈ [0,1] — нормализованное значение метрики или «нет данных»
+S_c      = Σ w_i·metric_i / Σ w_i           по доступным метрикам категории c
+cov_c    = Σ w_i (доступных) / Σ w_i (всех); категория участвует при cov_c ≥ 0.5
+S_c      = min(S_c, cap)                     если сработал gate; S_c ×= индекс подлинности, если сработал модификатор
+Score    = 100 · Σ W_c·S_c / Σ W_c           по категориям со статусом ≠ «нет данных»
+confidence = Σ W_c (доступных) / Σ W_c (всех)
+```
+
+Меньше 3 доступных категорий → пометка «низкая достоверность». Пустой репозиторий не оценивается.
+
+## Категории и веса
+
+| Категория | Вес |
+|---|---|
+| Безопасность | 20 |
+| Состояние кода и техдолг | 20 |
+| Активность проекта | 15 |
+| Документация и практики | 15 |
+| CI/CD | 15 |
+| Работа с issues | 15 |
+
+## Метрики
+
+### Безопасность (вес 20)
+
+| Метрика | Единица | Вес | Нормализация |
+|---|---|---|---|
+| Открытые уязвимости, взвешенные по критичности (`security.open_weighted`) | балл риска | 5 | линейно: 30 → 0, 0 → 1 |
+| Доля исправленных findings за 90 дней (`security.resolved_ratio_90d`) |  | 2 | как есть, 0..1 |
+| Открытые секреты в коде (`security.open_secrets`) | шт. | 3 | ступени: ≥0 → 1.0, ≥1 → 0.0 |
+| Свежий скан безопасности (≤ 30 дней) (`security.scan_fresh`) |  | 1 | да → 1, нет → 0 |
+
+### Состояние кода и техдолг (вес 20)
+
+| Метрика | Единица | Вес | Нормализация |
+|---|---|---|---|
+| Плотность TODO/FIXME/HACK на 1000 строк кода (`code.todo_density`) | на 1000 строк | 3 | линейно: 20 → 0, 1 → 1 |
+| Доля TODO старше 6 месяцев (`code.todo_old_share`) |  | 2 | линейно: 1 → 0, 0 → 1 |
+| Тесты: наличие и доля тестового кода (`code.tests_ratio`) | кода в тестах | 3 | ступени: ≥0 → 0.0, ≥0.0001 → 0.5, ≥0.05 → 0.75, ≥0.15 → 1.0 |
+| Зафиксированные зависимости (lockfile) при наличии манифеста (`code.lockfile`) |  | 1 | да → 1, нет → 0 |
+| Доля крупных и бинарных файлов (`code.heavy_files_share`) |  | 1 | линейно: 0.3 → 0, 0.02 → 1 |
+| Линтеры, форматтеры, editorconfig (`code.quality_tooling`) | инструментов | 1 | ступени: ≥0 → 0.0, ≥1 → 0.7, ≥2 → 1.0 |
+
+### Активность проекта (вес 15)
+
+| Метрика | Единица | Вес | Нормализация |
+|---|---|---|---|
+| Давность последнего осмысленного коммита (`activity.days_since_last_commit`) | дней назад | 3 | exp(−дни/90) |
+| Осмысленные коммиты за 90 дней (`activity.meaningful_commits_90d`) | шт. | 2 | 1 − exp(−x/30) |
+| Живые авторы за год (без ботов) (`activity.human_authors_365d`) | чел. | 2 | 1 − exp(−x/3) |
+| Bus factor (авторов, покрывающих 50% коммитов за год) (`activity.bus_factor`) | чел. | 2 | ступени: ≥0 → 0.0, ≥1 → 0.2, ≥2 → 0.6, ≥3 → 1.0 |
+| Влитые PR за 90 дней (`activity.merged_prs_90d`) | шт. | 1 | 1 − exp(−x/10) |
+| Разных авторов влитых PR за год (`activity.pr_authors_365d`) | чел. | 1 | 1 − exp(−x/2) |
+| Давность последнего релиза или тега (`activity.release_recency_days`) | дней назад | 1 | exp(−дни/180) |
+
+### Документация и практики (вес 15)
+
+| Метрика | Единица | Вес | Нормализация |
+|---|---|---|---|
+| README: наличие, объём и ключевые разделы (`docs.readme_quality`) |  | 4 | как есть, 0..1 |
+| Лицензия (распознанный SPDX) (`docs.license`) |  | 2 | как есть, 0..1 |
+| CONTRIBUTING, CODEOWNERS, CHANGELOG, SECURITY.md (`docs.practices`) | из 4 | 2 | линейно: 0 → 0, 3 → 1 |
+| Описание репозитория заполнено в SourceCraft (`docs.description`) |  | 1 | да → 1, нет → 0 |
+| Правила ревью и политики веток (`docs.sourcecraft_policies`) | из 2 | 2 | ступени: ≥0 → 0.0, ≥1 → 0.6, ≥2 → 1.0 |
+| Инструкция локального запуска (`docs.run_instructions`) |  | 2 | да → 1, нет → 0 |
+
+### CI/CD (вес 15)
+
+| Метрика | Единица | Вес | Нормализация |
+|---|---|---|---|
+| Есть конфигурация CI (.sourcecraft/ci.yaml) (`ci.config_present`) |  | 3 | да → 1, нет → 0 |
+| Успешные прогоны среди последних 30 (с весом по свежести) (`ci.success_rate`) |  | 4 | как есть, 0..1 |
+| Последний прогон успешен (`ci.last_status_ok`) |  | 2 | да → 1, нет → 0 |
+| Нестабильность: чередование успех/провал (`ci.flakiness`) |  | 2 | линейно: 0.6 → 0, 0.1 → 1 |
+| Медианная длительность прогона (`ci.duration_median_min`) | мин | 1 | линейно: 30 → 0, 5 → 1 |
+| CI запускается на pull request (`ci.pr_trigger`) |  | 1 | да → 1, нет → 0 |
+
+### Работа с issues (вес 15)
+
+| Метрика | Единица | Вес | Нормализация |
+|---|---|---|---|
+| Зависшие открытые issues (без обновления > 60 дней) (`issues.stale_share`) | открытых | 3 | линейно: 1 → 0, 0 → 1 |
+| Медианное время до первого ответа (`issues.first_response_median_h`) | ч | 3 | линейно: 336 → 0, 24 → 1 |
+| Медианное время закрытия (за 180 дней) (`issues.close_median_days`) | дней | 2 | линейно: 90 → 0, 7 → 1 |
+| Закрытые / созданные за 90 дней (`issues.backlog_trend`) |  | 2 | линейно: 0.5 → 0, 1.2 → 1 |
+| Использование меток, приоритетов, исполнителей (`issues.triage_usage`) | issues | 1 | как есть, 0..1 |
+
+## Gates (жёсткие ограничения категории)
+
+| Условие | Категория | Потолок |
+|---|---|---|
+| Открытая critical-уязвимость по данным AppSec | Безопасность | ≤ 25 |
+| Открытый секрет в коде | Безопасность | ≤ 15 |
+| Последние 5 прогонов CI неуспешны | CI/CD | ≤ 30 |
+| Нет коммитов больше года | Активность проекта | ≤ 20 |
+| Нет файла LICENSE | Документация и практики | ≤ 60 |
+| README отсутствует или короче 200 символов | Документация и практики | ≤ 40 |
+
+## Модификаторы (антинакрутка)
+
+- **Признаки искусственной активности: пустые, залповые или шаблонные коммиты** — категория «Активность проекта» умножается на `activity.authenticity`, флаг `artificial_activity`. Условие: `raw.get('activity.authenticity') is not None and raw['activity.authenticity'] < 0.5`.
+
+## Правила «нет данных»
+
+- Метрика без данных исключается из расчёта, её вес перераспределяется на доступные метрики категории.
+- Категория с покрытием ниже порога получает статус «Нет данных» и не участвует в Score; достоверность (confidence) снижается.
+- Установленный факт отсутствия (нет LICENSE, нет CI-конфига, нет тестов) — это число, а не «нет данных».
+- Ноль issues или PR в репозитории → соответствующие метрики «нет данных», а не плохой результат.
+- Security считается только по данным AppSec SourceCraft; при их отсутствии категория «Нет данных» с подсказкой, как включить.
+
+## Рекомендации
+
+Каждое правило срабатывает по условию над метриками, ссылается на факты и получает **ожидаемый эффект**: методика пересчитывается с исправленными метриками (what-if), дельта Score записывается в рекомендацию. Приоритет = вес критичности ({'critical': 4, 'high': 3, 'medium': 2, 'low': 1}) × max(эффект, 0.5) / трудоёмкость ({'low': 1, 'medium': 1.5, 'high': 2.5}); сработавшие gates всегда наверху.
+
+| Правило | Категория | Критичность | Условие |
+|---|---|---|---|
+| Исправить raw[security.open_critical] critical-уязвимостей по данным AppSec (`sec.critical_open`) | Безопасность | critical | `raw.get('security.open_critical', 0) > 0` |
+| Удалить секреты из кода и отозвать их (`sec.secret_open`) | Безопасность | critical | `raw.get('security.open_secrets', 0) > 0` |
+| Настроить CI: добавить .sourcecraft/ci.yaml (`ci.no_config`) | CI/CD | high | `raw.get('ci.config_present') is False` |
+| Починить падающий CI (`ci.failing`) | CI/CD | high | `raw.get('ci.last_status_ok') is False` |
+| Повысить долю успешных прогонов CI (`ci.unstable`) | CI/CD | medium | `raw.get('ci.success_rate') is not None and raw['ci.success_rate'] < 0.7 and raw.get('ci.last_status_ok') is not False` |
+| Запускать CI на pull request (`ci.no_pr_trigger`) | CI/CD | low | `raw.get('ci.config_present') is True and raw.get('ci.pr_trigger') is False` |
+| Добавить файл LICENSE (`docs.no_license`) | Документация и практики | high | `raw.get('docs.license') == 0` |
+| Использовать стандартный текст лицензии (`docs.license_unknown`) | Документация и практики | low | `raw.get('docs.license') == 0.7` |
+| Написать README (`docs.readme_missing`) | Документация и практики | high | `raw.get('docs.readme_length') is not None and raw['docs.readme_length'] < 200` |
+| Дополнить README недостающими разделами (`docs.readme_sections`) | Документация и практики | medium | `raw.get('docs.readme_length', 0) >= 200 and raw.get('docs.readme_quality', 1) < 0.7` |
+| Добавить инструкцию локального запуска (`docs.run_instructions`) | Документация и практики | medium | `raw.get('docs.run_instructions') is False and raw.get('docs.readme_length', 0) >= 200` |
+| Добавить CONTRIBUTING и CODEOWNERS (`docs.practices`) | Документация и практики | low | `raw.get('docs.practices') is not None and raw['docs.practices'] == 0 and raw.get('activity.human_authors_365d', 0) >= 2` |
+| Включить правила ревью и защиту веток SourceCraft (`docs.policies`) | Документация и практики | low | `raw.get('docs.sourcecraft_policies') == 0 and raw.get('activity.merged_prs_90d', 0) >= 3` |
+| Заполнить описание репозитория (`docs.description`) | Документация и практики | low | `raw.get('docs.description') is False` |
+| Разобрать накопленные TODO/FIXME (raw[code.todo_total_int] шт.) (`code.todo_heavy`) | Состояние кода и техдолг | medium | `raw.get('code.todo_density') is not None and raw['code.todo_density'] > 5` |
+| Закрыть устаревшие TODO (`code.todo_old`) | Состояние кода и техдолг | low | `raw.get('code.todo_old_share') is not None and raw['code.todo_old_share'] > 0.5 and raw.get('code.todo_density', 0) <= 5` |
+| Добавить автоматические тесты (`code.no_tests`) | Состояние кода и техдолг | high | `raw.get('code.tests_ratio') is not None and raw['code.tests_ratio'] == 0` |
+| Зафиксировать версии зависимостей (`code.lockfile`) | Состояние кода и техдолг | low | `raw.get('code.lockfile') is False` |
+| Подключить линтер и форматтер (`code.tooling`) | Состояние кода и техдолг | low | `raw.get('code.quality_tooling') == 0 and raw.get('code.todo_density') is not None` |
+| Проект не обновлялся больше года (`activity.dead`) | Активность проекта | high | `raw.get('activity.days_since_last_commit') is not None and raw['activity.days_since_last_commit'] > 365` |
+| Снизить зависимость от одного разработчика (`activity.bus_factor`) | Активность проекта | medium | `raw.get('activity.bus_factor') == 1 and raw.get('activity.meaningful_commits_90d', 0) > 0` |
+| Убрать пустые и залповые коммиты (`activity.artificial`) | Активность проекта | medium | `raw.get('activity.authenticity') is not None and raw['activity.authenticity'] < 0.5` |
+| Публиковать релизы (`activity.no_releases`) | Активность проекта | low | `raw.get('activity.release_recency_days') is None and raw.get('activity.meaningful_commits_90d', 0) >= 10` |
+| Разобрать зависшие issues (`issues.stale`) | Работа с issues | medium | `raw.get('issues.stale_share') is not None and raw['issues.stale_share'] > 0.3` |
+| Отвечать в issues быстрее (`issues.slow_response`) | Работа с issues | medium | `raw.get('issues.first_response_median_h') is not None and raw['issues.first_response_median_h'] > 72` |
+| Ввести триаж issues: метки, приоритеты, исполнители (`issues.triage`) | Работа с issues | low | `raw.get('issues.triage_usage') is not None and raw['issues.triage_usage'] < 0.3` |

@@ -1,0 +1,59 @@
+from __future__ import annotations
+
+from repohealth.collectors.base import CollectorResult, Context, fact, parse_dt
+from repohealth.snapshot.models import IssueRec, IssuesStats, SourceStatus
+
+STATUS_MAP = {"initial": "initial", "in_progress": "in_progress", "completed": "completed", "cancelled": "cancelled"}
+
+
+def collect_issues(ctx: Context) -> CollectorResult:
+    s = ctx.settings
+    items: list[IssueRec] = []
+    raw_items = list(ctx.client.issues(ctx.org, ctx.slug, limit=s.cap_issues))
+    if not raw_items:
+        return CollectorResult("issues", SourceStatus.NOT_APPLICABLE, IssuesStats(), note="в репозитории нет issues")
+    truncated = len(raw_items) >= s.cap_issues
+    for raw in raw_items:
+        st = raw.get("status") or {}
+        stype = STATUS_MAP.get(st.get("status_type"), "unknown")
+        rec = IssueRec(
+            slug=str(raw.get("slug")),
+            status_type=stype,
+            status_slug=st.get("slug") or "",
+            priority=raw.get("priority") or "",
+            author=(raw.get("author") or {}).get("slug") or "",
+            assignee=(raw.get("assignee") or {}).get("slug") or "",
+            labels=len(raw.get("labels") or []),
+            created_at=parse_dt(raw.get("created_at")) or parse_dt(raw.get("updated_at")),
+            updated_at=parse_dt(raw.get("updated_at")),
+            closed_at=parse_dt(raw.get("completed_at")) or (parse_dt(raw.get("updated_at")) if stype in ("completed", "cancelled") else None),
+        )
+        items.append(rec)
+    # Комментарии: время первого ответа не автора. Сначала открытые, потом свежие закрытые, в пределах капа.
+    ordered = sorted(items, key=lambda r: (r.status_type not in ("initial", "in_progress"), -(r.created_at.timestamp())))
+    sampled = 0
+    for rec in ordered[: s.cap_issue_comments_issues]:
+        comments = list(ctx.client.issue_comments(ctx.org, ctx.slug, rec.slug, limit=100))
+        sampled += 1
+        rec.comments = len(comments)
+        for c in sorted(comments, key=lambda c: c.get("created_at") or ""):
+            author = (c.get("author") or {}).get("slug") or ""
+            created = parse_dt(c.get("created_at"))
+            if author and author != rec.author and created:
+                rec.first_response_hours = round((created - rec.created_at).total_seconds() / 3600, 2)
+                break
+    stats = IssuesStats(
+        total_seen=len(items),
+        open=sum(1 for r in items if r.status_type in ("initial", "in_progress")),
+        closed=sum(1 for r in items if r.status_type == "completed"),
+        cancelled=sum(1 for r in items if r.status_type == "cancelled"),
+        items=items,
+        comments_sampled=sampled,
+    )
+    facts = [
+        fact("issues.open", stats.open, "issues", ctx.url("/issues")),
+        fact("issues.closed", stats.closed, "issues", ctx.url("/issues")),
+    ]
+    status = SourceStatus.PARTIAL if truncated else SourceStatus.OK
+    return CollectorResult("issues", status, stats, completeness=0.9 if truncated else 1.0,
+                           note=f"учтены последние {s.cap_issues}" if truncated else "", facts=facts)

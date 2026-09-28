@@ -1,0 +1,191 @@
+"""Единая view-model отчёта о репозитории: используется API, Markdown/PDF-отчётами и вебом.
+
+Строится только из строк БД (Repository, Score, Snapshot, Recommendation, AnalysisRun) — без обращений к SourceCraft.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from repohealth.db import models as m
+from repohealth.format import fmt_value
+
+CATEGORY_ORDER = ["security", "code_health", "activity", "docs", "ci", "issues"]
+
+
+def verdict(total: float | None, flags: list[str]) -> str:
+    if "empty_repository" in flags:
+        return "Репозиторий пуст: оценивать нечего"
+    if total is None:
+        return "Недостаточно данных для оценки"
+    if total >= 85:
+        return "Отличное состояние"
+    if total >= 70:
+        return "Хорошее состояние, есть что улучшить"
+    if total >= 50:
+        return "Среднее состояние: заметные проблемы"
+    if total >= 30:
+        return "Слабое состояние: нужны системные улучшения"
+    return "Критическое состояние"
+
+
+FLAG_TITLES = {
+    "empty_repository": "Пустой репозиторий",
+    "low_confidence": "Низкая достоверность: доступно меньше трёх категорий",
+    "artificial_activity": "Признаки искусственной активности",
+    "ci_access_restricted": "Запуски CI недоступны: оценка по конфигурации и проверкам pull request",
+}
+
+SEVERITY_TITLES = {"critical": "Критический", "high": "Высокий", "medium": "Средний", "low": "Низкий"}
+EFFORT_TITLES = {"low": "низкая", "medium": "средняя", "high": "высокая"}
+
+
+def _round_score(value: float) -> float:
+    return round(value * 10) / 10
+
+
+def history_impact(history: list[dict[str, Any]], min_delta: float = 5.0) -> dict[str, Any] | None:
+    """Выделяет заметное изменение Score и категорий между первой и последней точкой истории."""
+    points = [p for p in history if p.get("total") is not None]
+    if len(points) < 2:
+        return None
+    first, last = points[0], points[-1]
+    delta = _round_score(float(last["total"]) - float(first["total"]))
+    if abs(delta) < min_delta:
+        return None
+    category_deltas = []
+    for cid in CATEGORY_ORDER:
+        before = (first.get("categories") or {}).get(cid)
+        after = (last.get("categories") or {}).get(cid)
+        if before is None or after is None:
+            continue
+        cat_delta = _round_score(float(after) - float(before))
+        if abs(cat_delta) >= min_delta:
+            category_deltas.append({"id": cid, "before": before, "after": after, "delta": cat_delta})
+    category_deltas.sort(key=lambda item: abs(item["delta"]), reverse=True)
+    return {"from": first["day"], "to": last["day"], "before": first["total"], "after": last["total"],
+            "delta": delta, "category_deltas": category_deltas[:3]}
+
+
+def _assemble(repo: dict[str, Any], score: dict[str, Any] | None, snapshot: dict[str, Any] | None,
+              recommendations: list[dict[str, Any]], last_run: dict[str, Any] | None,
+              history: list[dict[str, Any]]) -> dict[str, Any]:
+    """Собирает view-model из уже подготовленных частей: источник (БД или расчёт в памяти) не важен."""
+    explanation = (score or {}).get("explanation") or {}
+    exp_categories = explanation.get("categories", {})
+    categories = []
+    for cid in CATEGORY_ORDER:
+        cat = exp_categories.get(cid)
+        if cat is None:
+            continue
+        metrics = [{
+            "id": met["id"], "title": met["title"], "unit": met.get("unit", ""), "weight": met["weight"],
+            "display": met.get("display", "plain"),
+            "raw": met["raw"], "raw_text": fmt_value(met["raw"], met.get("unit", ""), met.get("display", "plain")),
+            "norm": met["norm"], "norm_pct": None if met["norm"] is None else round(met["norm"] * 100),
+            "contribution": met.get("contribution"), "evidence": met.get("evidence", []),
+            "has_data": met["norm"] is not None,
+        } for met in cat.get("metrics", [])]
+        categories.append({
+            "id": cid, "title": cat["title"], "weight": cat["weight"], "status": cat["status"],
+            "score": cat["score"], "raw_score": cat.get("raw_score"), "coverage": cat.get("coverage"),
+            "reason": cat.get("reason", ""), "gates": cat.get("gates", []), "modifiers": cat.get("modifiers", []),
+            "metrics": metrics,
+        })
+    return {
+        "repository": repo,
+        "score": None if score is None else {
+            "id": score.get("id"), "total": score["total"], "confidence": score["confidence"],
+            "coverage_pct": score["coverage_pct"], "methodology_version": score["methodology_version"],
+            "computed_at": score.get("computed_at"), "verdict": verdict(score["total"], score.get("flags") or []),
+            "flags": [{"id": f, "title": FLAG_TITLES.get(f, f)} for f in (score.get("flags") or [])],
+            "formula": explanation.get("formula", ""),
+            "strengths": score.get("strengths") or [], "weaknesses": score.get("weaknesses") or [],
+            "no_data": explanation.get("no_data", []),
+        },
+        "categories": categories,
+        "recommendations": [{
+            **r,
+            "severity_title": SEVERITY_TITLES.get(r.get("severity", ""), r.get("severity", "")),
+            "effort_title": EFFORT_TITLES.get(r.get("effort", ""), r.get("effort", "")),
+        } for r in recommendations],
+        "snapshot": snapshot,
+        "last_run": last_run,
+        "history": history,
+        "impact": history_impact(history),
+    }
+
+
+def build_repo_view(session: Session, org: str, slug: str) -> dict[str, Any] | None:
+    """View-model из базы: текущий Score, снапшот, рекомендации, последний запуск, история."""
+    repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug))
+    if repo is None:
+        return None
+    score_row = session.get(m.Score, repo.current_score_id) if repo.current_score_id else None
+    snap_row = session.get(m.Snapshot, score_row.snapshot_id) if score_row else session.scalar(
+        select(m.Snapshot).where(m.Snapshot.repo_id == repo.id).order_by(m.Snapshot.collected_at.desc()).limit(1))
+    rec_rows = session.scalars(
+        select(m.Recommendation).where(m.Recommendation.score_id == score_row.id).order_by(m.Recommendation.priority.desc())
+    ).all() if score_row else []
+    run = session.scalar(select(m.AnalysisRun).where(m.AnalysisRun.repo_id == repo.id).order_by(m.AnalysisRun.created_at.desc()).limit(1))
+    hist = session.scalars(select(m.ScoreHistory).where(m.ScoreHistory.repo_id == repo.id).order_by(m.ScoreHistory.day.asc())).all()
+
+    score = None if score_row is None else {
+        "id": score_row.id, "total": score_row.total, "confidence": score_row.confidence,
+        "coverage_pct": score_row.coverage_pct, "methodology_version": score_row.methodology_version,
+        "computed_at": score_row.computed_at, "flags": score_row.flags, "strengths": score_row.strengths,
+        "weaknesses": score_row.weaknesses, "explanation": score_row.explanation,
+    }
+    snapshot = None if snap_row is None else {
+        "id": snap_row.id, "collected_at": snap_row.collected_at, "content_hash": snap_row.content_hash,
+        "size_class": snap_row.size_class, "coverage": snap_row.coverage,
+        "facts": snap_row.data.get("facts", []),
+        "sections": {k: v for k, v in snap_row.data.items() if k not in ("facts", "coverage", "meta")},
+    }
+    recommendations = [{
+        "id": r.id, "rule_id": r.rule_id, "category": r.category, "priority": r.priority, "severity": r.severity,
+        "effort": r.effort, "title": r.title, "problem": r.problem, "why": r.why, "action": r.action,
+        "evidence": r.evidence or [], "expected_delta": r.expected_delta, "delta_note": r.delta_note or "",
+    } for r in rec_rows]
+    last_run = None if run is None else {
+        "id": run.id, "status": run.status, "trigger": run.trigger, "kind": run.kind, "started_at": run.started_at,
+        "finished_at": run.finished_at, "source_statuses": run.source_statuses, "unchanged": run.unchanged, "error": run.error,
+    }
+    repo_dict = {
+        "id": repo.id, "org": repo.org_slug, "slug": repo.slug, "full_name": f"{repo.org_slug}/{repo.slug}",
+        "web_url": repo.web_url, "description": repo.description or "", "language": repo.language,
+        "visibility": repo.visibility, "default_branch": repo.default_branch, "is_empty": repo.is_empty,
+        "likes": repo.likes_total, "reactions": repo.reactions or {}, "rating_percentile": repo.rating_percentile,
+        "last_updated": repo.last_updated, "last_analyzed_at": repo.last_analyzed_at,
+        "analysis_kind": repo.analysis_kind, "has_signals": repo.has_signals, "tier": repo.tier,
+    }
+    history = [{"day": h.day, "total": h.total, "rank": h.rank, "categories": h.categories} for h in hist]
+    return _assemble(repo_dict, score, snapshot, recommendations, last_run, history)
+
+
+def view_from_score(snapshot: Any, result: Any) -> dict[str, Any]:
+    """View-model прямо из снапшота и результата расчёта, без базы: для CLI, тестов и предпросмотра."""
+    meta = snapshot.meta
+    repo = {
+        "id": meta.id, "org": meta.org, "slug": meta.slug, "full_name": f"{meta.org}/{meta.slug}",
+        "web_url": meta.web_url, "description": meta.description or "", "language": meta.language,
+        "visibility": meta.visibility, "default_branch": meta.default_branch, "is_empty": meta.is_empty,
+        "likes": sum(meta.reactions.values()), "reactions": meta.reactions, "rating_percentile": meta.rating_percentile,
+        "last_updated": meta.last_updated, "last_analyzed_at": snapshot.collected_at,
+        "analysis_kind": "empty" if meta.is_empty else "full", "has_signals": True, "tier": "manual",
+    }
+    row = result.as_row()
+    score = {"id": None, "computed_at": result.computed_at, **row}
+    payload = snapshot.model_dump(mode="json")
+    snap = {"id": None, "collected_at": snapshot.collected_at, "content_hash": snapshot.content_hash(),
+            "size_class": snapshot.size_class, "coverage": payload.get("coverage", {}),
+            "facts": payload.get("facts", []),
+            "sections": {k: v for k, v in payload.items() if k not in ("facts", "coverage", "meta")}}
+    return _assemble(repo, score, snap, result.recommendations, None, [])
+
+
+def isoformat(value: Any) -> str:
+    return value.isoformat() if isinstance(value, datetime) else str(value or "")

@@ -1,15 +1,33 @@
 "on":
-  push: check
-  pull_request: check
+  push:
+    - workflows: [backend, frontend]
+      filter:
+        branches: ["main"]
+  pull_request:
+    - workflows: [backend, frontend]
+
 workflows:
-  check:
+  backend:
     tasks:
-      - name: lint-and-test
+      - name: tests-and-lint
         cubes:
-          - name: run
+          - name: python
             image: python:3.12-slim
             script:
-              - pip install --upgrade pip
-              - pip install -r requirements.lock
-              - ruff check .
-              - pytest -q
+              - apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+              - python -m pip install --upgrade pip
+              - python -m pip install -e ".[dev]"
+              - python -m pytest -q
+              - ruff check repohealth tests
+
+  frontend:
+    tasks:
+      - name: build-and-lint
+        cubes:
+          - name: node
+            image: node:22-alpine
+            script:
+              - cd web
+              - npm ci
+              - npm run build
+              - npm run lint

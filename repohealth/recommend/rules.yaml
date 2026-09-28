@@ -1,0 +1,323 @@
+# Правила рекомендаций. when — выражение над raw/norm/cat; whatif — подмена сырых метрик для честного расчёта эффекта.
+# severity: critical > high > medium > low. effort: low / medium / high.
+rules:
+  - id: sec.critical_open
+    category: security
+    resolves_gate: gate.security.critical_open
+    when: "raw.get('security.open_critical', 0) > 0"
+    severity: critical
+    effort: medium
+    title: "Исправить {raw[security.open_critical]} critical-уязвимостей по данным AppSec"
+    problem: "AppSec SourceCraft показывает открытые critical-уязвимости."
+    why: "Известные CVE с публичными эксплойтами блокируют использование проекта в корпоративной среде."
+    action: "Обновите уязвимые пакеты до безопасных версий, перезапустите сканирование и закройте findings."
+    evidence: [security.open_by_severity]
+    whatif: { security.open_critical: 0, security.open_weighted: 0 }
+    link: "/security"
+  - id: sec.secret_open
+    category: security
+    resolves_gate: gate.security.secret_open
+    when: "raw.get('security.open_secrets', 0) > 0"
+    severity: critical
+    effort: low
+    title: "Удалить секреты из кода и отозвать их"
+    problem: "Secret scanning нашёл секреты в истории репозитория."
+    why: "Секрет в публичном репозитории считается скомпрометированным даже после удаления коммита."
+    action: "Отзовите ключи, переведите их в секреты CI (`.sourcecraft/ci.yaml` → tokens/secrets), закройте findings."
+    evidence: [security.open_by_severity]
+    whatif: { security.open_secrets: 0 }
+    link: "/security"
+  - id: ci.no_config
+    category: ci
+    when: "raw.get('ci.config_present') is False"
+    severity: high
+    effort: medium
+    title: "Настроить CI: добавить .sourcecraft/ci.yaml"
+    problem: "В репозитории нет конфигурации CI."
+    why: "Без автоматических проверок изменения не проверяются, качество зависит от дисциплины каждого автора."
+    action: "Добавьте `.sourcecraft/ci.yaml` с workflow на push и pull_request: установка зависимостей, линтер, тесты."
+    evidence: [files.ci_config]
+    whatif: { ci.config_present: true, ci.success_rate: 1.0, ci.last_status_ok: true, ci.pr_trigger: true }
+    link: "/-/blob/{branch}/.sourcecraft/ci.yaml"
+  - id: ci.failing
+    category: ci
+    resolves_gate: gate.ci.five_failures
+    when: "raw.get('ci.last_status_ok') is False"
+    severity: high
+    effort: medium
+    title: "Починить падающий CI"
+    problem: "Последний прогон CI завершился неуспешно (успешных среди последних: {pct[ci.success_rate]})."
+    why: "Красный CI обесценивает проверки: команда перестаёт обращать внимание на статус."
+    action: "Откройте последний неуспешный прогон, устраните причину, добейтесь зелёного статуса на ветке по умолчанию."
+    evidence: [ci.runs_seen]
+    whatif: { ci.last_status_ok: true, ci.success_rate: 0.9, ci.last5_all_failed: false }
+    link: "/ci"
+  - id: ci.unstable
+    category: ci
+    when: "raw.get('ci.success_rate') is not None and raw['ci.success_rate'] < 0.7 and raw.get('ci.last_status_ok') is not False"
+    severity: medium
+    effort: medium
+    title: "Повысить долю успешных прогонов CI"
+    problem: "Успешных прогонов среди последних: {pct[ci.success_rate]}."
+    why: "Частые провалы указывают на нестабильные тесты или окружение."
+    action: "Найдите повторяющиеся причины падений, изолируйте нестабильные тесты, зафиксируйте версии образов."
+    evidence: [ci.runs_seen]
+    whatif: { ci.success_rate: 0.9, ci.flakiness: 0.1 }
+    link: "/ci"
+  - id: ci.no_pr_trigger
+    category: ci
+    when: "raw.get('ci.config_present') is True and raw.get('ci.pr_trigger') is False"
+    severity: low
+    effort: low
+    title: "Запускать CI на pull request"
+    problem: "CI запускается только на push, PR не проверяются до слияния."
+    why: "Проверка до слияния дешевле, чем исправление после."
+    action: "Добавьте триггер `pull_request` в блок `on` файла `.sourcecraft/ci.yaml`."
+    evidence: [files.ci_config]
+    whatif: { ci.pr_trigger: true }
+    link: "/-/blob/{branch}/.sourcecraft/ci.yaml"
+  - id: docs.no_license
+    category: docs
+    resolves_gate: gate.docs.no_license
+    when: "raw.get('docs.license') == 0"
+    severity: high
+    effort: low
+    title: "Добавить файл LICENSE"
+    problem: "В репозитории нет лицензии."
+    why: "Без лицензии код формально нельзя использовать, форкать и включать в другие проекты."
+    action: "Добавьте LICENSE с распознаваемым текстом (MIT, Apache-2.0, BSD-3-Clause) в корень репозитория."
+    evidence: [files.license]
+    whatif: { docs.license: 1.0 }
+    link: "/-/blob/{branch}/LICENSE"
+  - id: docs.license_unknown
+    category: docs
+    when: "raw.get('docs.license') == 0.7"
+    severity: low
+    effort: low
+    title: "Использовать стандартный текст лицензии"
+    problem: "Файл LICENSE есть, но текст не распознаётся как стандартная лицензия."
+    why: "Нестандартную лицензию сложно проверить автоматически при выборе компонента."
+    action: "Замените текст на стандартный (SPDX) вариант."
+    evidence: [files.license]
+    whatif: { docs.license: 1.0 }
+    link: "/-/blob/{branch}/LICENSE"
+  - id: docs.readme_missing
+    category: docs
+    resolves_gate: gate.docs.no_readme
+    when: "raw.get('docs.readme_length') is not None and raw['docs.readme_length'] < 200"
+    severity: high
+    effort: low
+    title: "Написать README"
+    problem: "README отсутствует или короче 200 символов."
+    why: "README — первое, что видит пользователь; без него проект не выбирают."
+    action: "Опишите назначение, установку, запуск, сборку и тесты; добавьте пример использования."
+    evidence: [files.readme]
+    whatif: { docs.readme_quality: 1.0, docs.readme_length: 2000, docs.run_instructions: true }
+    link: "/-/blob/{branch}/README.md"
+  - id: docs.readme_sections
+    category: docs
+    when: "raw.get('docs.readme_length', 0) >= 200 and raw.get('docs.readme_quality', 1) < 0.7"
+    severity: medium
+    effort: low
+    title: "Дополнить README недостающими разделами"
+    problem: "В README нет части ключевых разделов (установка, запуск, сборка, тесты, использование, лицензия)."
+    why: "Неполная документация увеличивает порог входа и число вопросов в issues."
+    action: "Добавьте недостающие разделы с командами в блоках кода."
+    evidence: [files.readme]
+    whatif: { docs.readme_quality: 1.0, docs.run_instructions: true }
+    link: "/-/blob/{branch}/README.md"
+  - id: docs.run_instructions
+    category: docs
+    when: "raw.get('docs.run_instructions') is False and raw.get('docs.readme_length', 0) >= 200"
+    severity: medium
+    effort: low
+    title: "Добавить инструкцию локального запуска"
+    problem: "Не найдены ни раздел запуска в README, ни Makefile/Dockerfile/compose."
+    why: "Без воспроизводимого запуска проект сложно оценить и в него сложно вносить вклад."
+    action: "Добавьте раздел «Запуск» с командами или Makefile/docker-compose."
+    evidence: [files.readme]
+    whatif: { docs.run_instructions: true }
+    link: "/-/blob/{branch}/README.md"
+  - id: docs.practices
+    category: docs
+    when: "raw.get('docs.practices') is not None and raw['docs.practices'] == 0 and raw.get('activity.human_authors_365d', 0) >= 2"
+    severity: low
+    effort: low
+    title: "Добавить CONTRIBUTING и CODEOWNERS"
+    problem: "Нет CONTRIBUTING, CODEOWNERS, CHANGELOG и SECURITY.md."
+    why: "Для проекта с несколькими авторами правила вклада и владельцы кода ускоряют ревью."
+    action: "Добавьте CONTRIBUTING.md и CODEOWNERS, ведите CHANGELOG."
+    evidence: [files.practices]
+    whatif: { docs.practices: 3 }
+    link: "/-/blob/{branch}/CONTRIBUTING.md"
+  - id: docs.policies
+    category: docs
+    when: "raw.get('docs.sourcecraft_policies') == 0 and raw.get('activity.merged_prs_90d', 0) >= 3"
+    severity: low
+    effort: low
+    title: "Включить правила ревью и защиту веток SourceCraft"
+    problem: "Нет `.sourcecraft/review.yaml` и `branches.yaml` при активных PR."
+    why: "Обязательное ревью и защищённая ветка по умолчанию предотвращают случайные слияния."
+    action: "Добавьте `.sourcecraft/review.yaml` (need_ships ≥ 1) и `branches.yaml` с защитой ветки по умолчанию."
+    evidence: [files.practices]
+    whatif: { docs.sourcecraft_policies: 2 }
+    link: "/-/blob/{branch}/.sourcecraft/review.yaml"
+  - id: docs.description
+    category: docs
+    when: "raw.get('docs.description') is False"
+    severity: low
+    effort: low
+    title: "Заполнить описание репозитория"
+    problem: "Описание репозитория в SourceCraft пустое или слишком короткое."
+    why: "Описание видно в каталоге и рейтинге, по нему проект находят."
+    action: "Заполните поле «Описание» в настройках репозитория одним-двумя предложениями."
+    evidence: []
+    whatif: { docs.description: true }
+    link: ""
+  - id: code.todo_heavy
+    category: code_health
+    when: "raw.get('code.todo_density') is not None and raw['code.todo_density'] > 5"
+    severity: medium
+    effort: medium
+    title: "Разобрать накопленные TODO/FIXME ({raw[code.todo_total_int]} шт.)"
+    problem: "Плотность TODO/FIXME/HACK: {fmt[code.todo_density]} на 1000 строк."
+    why: "Накопленные пометки — признак незавершённой работы и техдолга, который никто не отслеживает."
+    action: "Переведите TODO в issues с приоритетом, устраните устаревшие, запретите новые без ссылки на задачу."
+    evidence: [code.todo_total, code.todo_old_180d]
+    whatif: { code.todo_density: 1, code.todo_old_share: 0 }
+    link: ""
+  - id: code.todo_old
+    category: code_health
+    when: "raw.get('code.todo_old_share') is not None and raw['code.todo_old_share'] > 0.5 and raw.get('code.todo_density', 0) <= 5"
+    severity: low
+    effort: medium
+    title: "Закрыть устаревшие TODO"
+    problem: "Больше половины TODO старше 6 месяцев."
+    why: "Старые TODO почти никогда не выполняются и вводят в заблуждение."
+    action: "Проверьте старые пометки: выполните, удалите или превратите в issues."
+    evidence: [code.todo_old_180d]
+    whatif: { code.todo_old_share: 0 }
+    link: ""
+  - id: code.no_tests
+    category: code_health
+    when: "raw.get('code.tests_ratio') is not None and raw['code.tests_ratio'] == 0"
+    severity: high
+    effort: high
+    title: "Добавить автоматические тесты"
+    problem: "В репозитории не найдено тестов."
+    why: "Без тестов CI проверяет только сборку, регрессии находят пользователи."
+    action: "Добавьте тесты на ключевые сценарии и запуск тестов в CI."
+    evidence: [code.test_files]
+    whatif: { code.tests_ratio: 0.1 }
+    link: ""
+  - id: code.lockfile
+    category: code_health
+    when: "raw.get('code.lockfile') is False"
+    severity: low
+    effort: low
+    title: "Зафиксировать версии зависимостей"
+    problem: "Есть манифест зависимостей, но нет lockfile."
+    why: "Без фиксации версий сборка невоспроизводима, обновления ломают проект незаметно."
+    action: "Добавьте lockfile (package-lock.json, poetry.lock, go.sum и т.п.) и коммитьте его."
+    evidence: []
+    whatif: { code.lockfile: true }
+    link: ""
+  - id: code.tooling
+    category: code_health
+    when: "raw.get('code.quality_tooling') == 0 and raw.get('code.todo_density') is not None"
+    severity: low
+    effort: low
+    title: "Подключить линтер и форматтер"
+    problem: "Не найдены конфигурации линтеров и форматтеров."
+    why: "Единый стиль и статические проверки снижают шум в ревью и число мелких ошибок."
+    action: "Добавьте линтер для основного языка и .editorconfig, включите проверку в CI."
+    evidence: []
+    whatif: { code.quality_tooling: 2 }
+    link: ""
+  - id: activity.dead
+    category: activity
+    resolves_gate: gate.activity.dead_year
+    when: "raw.get('activity.days_since_last_commit') is not None and raw['activity.days_since_last_commit'] > 365"
+    severity: high
+    effort: high
+    title: "Проект не обновлялся больше года"
+    problem: "Последний коммит был {days[activity.days_since_last_commit]} дней назад."
+    why: "Пользователи и жюри воспринимают такой проект как заброшенный, зависимости устаревают."
+    action: "Обновите зависимости, закройте или пометьте issues, опубликуйте статус проекта в README (поддерживается / архив)."
+    evidence: [git.last_commit_at]
+    whatif: { activity.days_since_last_commit: 10, activity.meaningful_commits_90d: 5 }
+    link: "/-/commits/{branch}"
+  - id: activity.bus_factor
+    category: activity
+    when: "raw.get('activity.bus_factor') == 1 and raw.get('activity.meaningful_commits_90d', 0) > 0"
+    severity: medium
+    effort: high
+    title: "Снизить зависимость от одного разработчика"
+    problem: "Bus factor = 1: половину коммитов за год сделал один человек."
+    why: "Уход ключевого разработчика останавливает проект."
+    action: "Вовлекайте второго maintainer'а, распределяйте ревью, документируйте архитектуру."
+    evidence: [git.bus_factor_365d, git.human_authors_365d]
+    whatif: { activity.bus_factor: 2, activity.human_authors_365d: 3 }
+    link: ""
+  - id: activity.artificial
+    category: activity
+    when: "raw.get('activity.authenticity') is not None and raw['activity.authenticity'] < 0.5"
+    severity: medium
+    effort: low
+    title: "Убрать пустые и залповые коммиты"
+    problem: "Индекс подлинности активности {fmt[activity.authenticity]}: много пустых, шаблонных или залповых коммитов."
+    why: "Такая активность не учитывается в Score и помечается как искусственная."
+    action: "Коммитьте осмысленные изменения с описательными сообщениями, объединяйте залпы в один коммит."
+    evidence: [git.activity_authenticity]
+    whatif: { activity.authenticity: 1.0 }
+    link: "/-/commits/{branch}"
+  - id: activity.no_releases
+    category: activity
+    when: "raw.get('activity.release_recency_days') is None and raw.get('activity.meaningful_commits_90d', 0) >= 10"
+    severity: low
+    effort: low
+    title: "Публиковать релизы"
+    problem: "Активный проект без релизов и тегов."
+    why: "Релизы дают пользователям стабильные версии и changelog."
+    action: "Создайте тег и релиз в SourceCraft, ведите версии по semver."
+    evidence: [releases.count, tags.count]
+    whatif: { activity.release_recency_days: 30 }
+    link: "/releases"
+  - id: issues.stale
+    category: issues
+    when: "raw.get('issues.stale_share') is not None and raw['issues.stale_share'] > 0.3"
+    severity: medium
+    effort: medium
+    title: "Разобрать зависшие issues"
+    problem: "{pct[issues.stale_share]} открытых issues не обновлялись больше 60 дней."
+    why: "Зависшие задачи снижают доверие: пользователи не понимают, читают ли их."
+    action: "Ответьте в каждой, закройте неактуальные, остальным задайте приоритет и исполнителя."
+    evidence: [issues.open]
+    whatif: { issues.stale_share: 0.1 }
+    link: "/issues"
+  - id: issues.slow_response
+    category: issues
+    when: "raw.get('issues.first_response_median_h') is not None and raw['issues.first_response_median_h'] > 72"
+    severity: medium
+    effort: low
+    title: "Отвечать в issues быстрее"
+    problem: "Медианное время первого ответа {fmt[issues.first_response_median_h]} ч."
+    why: "Первый ответ в течение суток-двух удерживает контрибьюторов."
+    action: "Назначьте дежурного по issues, включите уведомления, используйте шаблоны ответов."
+    evidence: [issues.open, issues.closed]
+    whatif: { issues.first_response_median_h: 24 }
+    link: "/issues"
+  - id: issues.triage
+    category: issues
+    when: "raw.get('issues.triage_usage') is not None and raw['issues.triage_usage'] < 0.3"
+    severity: low
+    effort: low
+    title: "Ввести триаж issues: метки, приоритеты, исполнители"
+    problem: "Только {pct[issues.triage_usage]} issues имеют метки, приоритет или исполнителя."
+    why: "Без триажа невозможно понять, что важно и кто отвечает."
+    action: "Заведите набор меток, проставляйте приоритет и исполнителя при разборе."
+    evidence: [issues.open]
+    whatif: { issues.triage_usage: 0.8 }
+    link: "/issues"
+severity_weight: { critical: 4, high: 3, medium: 2, low: 1 }
+effort_weight: { low: 1, medium: 1.5, high: 2.5 }

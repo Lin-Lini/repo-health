@@ -1,0 +1,365 @@
+"""Публичный и приватный REST API сервиса Repo Health (ТЗ, раздел 12)."""
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any, Literal
+
+from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, PlainTextResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+from starlette.middleware.sessions import SessionMiddleware
+
+from repohealth import __version__, history
+from repohealth.api.auth import router as auth_router
+from repohealth.api.auth import visibility_guard
+from repohealth.api.badge import category_badge, score_badge
+from repohealth.config import get_settings
+from repohealth.db import models as m
+from repohealth.db.session import get_sessionmaker
+from repohealth.logging import configure_logging
+from repohealth.views import CATEGORY_ORDER, build_repo_view
+
+configure_logging()
+app = FastAPI(
+    title="SourceCraft Repo Health API",
+    version=__version__,
+    description="Оценка здоровья открытых репозиториев SourceCraft: Repo Health Score 0–100, объяснение, рекомендации, рейтинг.",
+    docs_url="/api/docs",
+    openapi_url="/api/openapi.json",
+)
+_settings = get_settings()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[_settings.public_base_url, "http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["*"],
+)
+app.add_middleware(SessionMiddleware, secret_key=_settings.session_secret, session_cookie="repohealth_session",
+                   https_only=False, same_site="lax", max_age=14 * 24 * 3600)
+app.include_router(auth_router)
+
+
+def db() -> Session:
+    session = get_sessionmaker()()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+DB = Annotated[Session, Depends(db)]
+
+
+class RepoSummary(BaseModel):
+    rank: int | None = None
+    id: str
+    org: str
+    slug: str
+    full_name: str
+    web_url: str
+    language: str | None
+    description: str
+    total: float | None
+    confidence: float | None
+    categories: dict | None
+    likes: int
+    reactions: dict
+    rating_percentile: int | None
+    last_updated: datetime | None
+    last_analyzed_at: datetime | None
+    analysis_kind: str | None
+    has_signals: bool
+    rank_delta_30d: int | None = None
+    score_delta_30d: float | None = None
+
+
+def _summary(r: m.Repository, rank: int | None = None) -> RepoSummary:
+    return RepoSummary(
+        rank=rank, id=r.id, org=r.org_slug, slug=r.slug, full_name=f"{r.org_slug}/{r.slug}", web_url=r.web_url,
+        language=r.language, description=r.description or "", total=r.current_total, confidence=r.current_confidence,
+        categories=r.current_categories, likes=r.likes_total, reactions=r.reactions or {},
+        rating_percentile=r.rating_percentile, last_updated=r.last_updated, last_analyzed_at=r.last_analyzed_at,
+        analysis_kind=r.analysis_kind, has_signals=r.has_signals,
+    )
+
+
+def _repo_or_404(session: Session, org: str, slug: str, request: Request | None = None) -> m.Repository:
+    repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug))
+    if repo is None:
+        raise HTTPException(404, "репозиторий не найден в индексе сервиса")
+    if request is not None:
+        visibility_guard(request, session, repo)
+    return repo
+
+
+def _view_or_404(session: Session, org: str, slug: str, request: Request | None = None) -> dict[str, Any]:
+    _repo_or_404(session, org, slug, request)
+    view = build_repo_view(session, org, slug)
+    if view is None:
+        raise HTTPException(404, "репозиторий не найден в индексе сервиса")
+    return view
+
+
+# ----------------------------------------------------------------- служебное
+@app.get("/health", tags=["Служебное"])
+@app.get("/healthz", tags=["Служебное"])
+def health(session: DB) -> dict:
+    session.execute(select(1))
+    return {"status": "ok", "version": __version__, "time": datetime.now(UTC).isoformat()}
+
+
+@app.get("/api/v1/stats", tags=["Служебное"])
+def stats(session: DB) -> dict:
+    from repohealth.screening import screening_summary
+
+    settings = get_settings()
+    total = session.scalar(select(func.count()).select_from(m.Repository).where(m.Repository.is_active.is_(True)))
+    scored = session.scalar(select(func.count()).select_from(m.Repository).where(m.Repository.current_total.is_not(None)))
+    by_tier = dict(session.execute(select(m.Repository.tier, func.count()).where(m.Repository.is_active.is_(True)).group_by(m.Repository.tier)).all())
+    runs_24h = dict(session.execute(
+        select(m.AnalysisRun.status, func.count()).where(m.AnalysisRun.created_at > datetime.now(UTC) - timedelta(hours=24)).group_by(m.AnalysisRun.status)
+    ).all())
+    avg = session.scalar(select(func.avg(m.Repository.current_total)).where(m.Repository.current_total.is_not(None)))
+    catalog_synced_at = session.scalar(select(func.max(m.Repository.seen_at)).where(m.Repository.is_active.is_(True)))
+    last_analysis_at = session.scalar(select(func.max(m.AnalysisRun.finished_at)).where(m.AnalysisRun.status.in_(["done", "partial"])))
+    coverage = (scored / total * 100) if total else 0
+    return {"repositories": total, "scored": scored, "average_score": round(avg, 1) if avg else None,
+            "score_coverage_pct": round(coverage, 1), "unscored": max((total or 0) - (scored or 0), 0),
+            "by_tier": by_tier, "runs_24h": runs_24h, "screening": screening_summary(session),
+            "sync": {"source": "SourceCraft", "catalog_synced_at": catalog_synced_at, "last_analysis_at": last_analysis_at,
+                     "discovery_hours": settings.discovery_hours, "screening_minutes": settings.screening_minutes}}
+
+
+@app.get("/api/v1/screening", tags=["Служебное"])
+def screening_status(session: DB) -> dict:
+    """Покрытие каталога и оставшаяся поверхность для первичного анализа."""
+    from repohealth.screening import screening_summary
+
+    return screening_summary(session)
+
+
+@app.get("/api/v1/methodology", tags=["Методика"])
+def methodology() -> dict:
+    """Методика расчёта целиком: веса, метрики, нормализаторы, gates. Тот же файл, по которому считает движок."""
+    from repohealth.methodology.engine import load_methodology
+    from repohealth.recommend.engine import load_rules
+
+    meth = load_methodology()
+    rules = load_rules()
+    return {"methodology": meth, "rules": [{k: v for k, v in r.items() if k != "when"} for r in rules["rules"]],
+            "severity_weight": rules["severity_weight"], "effort_weight": rules["effort_weight"]}
+
+
+@app.get("/api/v1/methodology.md", response_class=PlainTextResponse, tags=["Методика"])
+def methodology_markdown() -> str:
+    from repohealth.methodology.docgen import render_markdown
+
+    return render_markdown()
+
+
+# ----------------------------------------------------------------- рейтинг
+@app.get("/api/v1/leaderboard", response_model=list[RepoSummary], tags=["Рейтинг"])
+def leaderboard(
+    session: DB,
+    language: str | None = Query(None, description="Фильтр по языку; `none` — язык не определён"),
+    sort: Literal["score", "likes", "activity"] = "score",
+    include_unscored: bool = Query(False, description="Показывать репозитории без рассчитанного Score"),
+    min_confidence: float = Query(0.0, ge=0, le=1, description="Минимальная достоверность оценки"),
+    with_ci: bool | None = Query(None, description="Только репозитории с настроенным CI"),
+    security_status: Literal["ok", "issues", "no_data"] | None = None,
+    q: str | None = Query(None, description="Поиск по имени org/slug"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+) -> list[RepoSummary]:
+    """Рейтинг здоровья. Здоровье — главный фактор: лайки только вторичная сортировка и отдельная колонка."""
+    stmt = select(m.Repository).where(m.Repository.is_active.is_(True), m.Repository.visibility == "public")
+    if not include_unscored:
+        stmt = stmt.where(m.Repository.current_total.is_not(None))
+    if min_confidence > 0:
+        stmt = stmt.where(m.Repository.current_confidence >= min_confidence)
+    if language:
+        stmt = stmt.where(m.Repository.language.is_(None)) if language == "none" else stmt.where(m.Repository.language == language)
+    if q:
+        stmt = stmt.where(func.concat(m.Repository.org_slug, "/", m.Repository.slug).ilike(f"%{q}%"))
+    if with_ci is not None:
+        ci_status = m.Repository.current_categories["ci"]["status"].as_string()
+        stmt = stmt.where(ci_status == "ok") if with_ci else stmt.where(ci_status.is_distinct_from("ok"))
+    if security_status:
+        sec_status = m.Repository.current_categories["security"]["status"].as_string()
+        sec_score = m.Repository.current_categories["security"]["score"].as_float()
+        if security_status == "no_data":
+            stmt = stmt.where(sec_status.is_distinct_from("ok"))
+        elif security_status == "issues":
+            stmt = stmt.where(sec_status == "ok", sec_score < 60)
+        else:
+            stmt = stmt.where(sec_status == "ok", sec_score >= 60)
+    order = {
+        "score": (m.Repository.current_total.desc().nullslast(), m.Repository.current_confidence.desc().nullslast(),
+                  m.Repository.last_updated.desc().nullslast(), m.Repository.likes_total.desc()),
+        "likes": (m.Repository.likes_total.desc(), m.Repository.current_total.desc().nullslast()),
+        "activity": (m.Repository.last_updated.desc().nullslast(), m.Repository.current_total.desc().nullslast()),
+    }[sort]
+    rows = session.scalars(stmt.order_by(*order).offset((page - 1) * page_size).limit(page_size)).all()
+    base = (page - 1) * page_size
+    out = [_summary(r, base + i + 1 if sort == "score" else None) for i, r in enumerate(rows)]
+    if rows:
+        points = {h.repo_id: h for h in session.scalars(
+            select(m.ScoreHistory).where(m.ScoreHistory.repo_id.in_([r.id for r in rows]),
+                                         m.ScoreHistory.day >= datetime.now(UTC) - timedelta(days=31))
+            .order_by(m.ScoreHistory.day.asc()))}
+        for item in out:
+            old = points.get(item.id)
+            if old and old.rank and item.rank:
+                item.rank_delta_30d = old.rank - item.rank
+            if old and old.total is not None and item.total is not None:
+                item.score_delta_30d = round(item.total - old.total, 1)
+    return out
+
+
+@app.get("/api/v1/languages", tags=["Рейтинг"])
+def languages(session: DB) -> list[dict]:
+    rows = session.execute(
+        select(m.Repository.language, func.count()).where(m.Repository.is_active.is_(True), m.Repository.current_total.is_not(None))
+        .group_by(m.Repository.language).order_by(func.count().desc())
+    ).all()
+    return [{"language": lang or "none", "count": n} for lang, n in rows]
+
+
+@app.get("/api/v1/compare", tags=["Рейтинг"])
+def compare(session: DB, repos: str = Query(..., description="Список через запятую: org/slug,org/slug")) -> dict:
+    """Сравнение до пяти репозиториев по категориям."""
+    names = [x.strip() for x in repos.split(",") if x.strip()][:5]
+    if len(names) < 2:
+        raise HTTPException(400, "нужно минимум два репозитория")
+    items = []
+    for name in names:
+        org, _, slug = name.partition("/")
+        repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug))
+        if repo is None:
+            raise HTTPException(404, f"репозиторий {name} не найден")
+        items.append(_summary(repo))
+    return {"repositories": items, "categories": CATEGORY_ORDER}
+
+
+# ----------------------------------------------------------------- репозиторий
+@app.get("/api/v1/repos/{org}/{slug}", tags=["Репозиторий"])
+def repo_detail(org: str, slug: str, session: DB, request: Request) -> dict:
+    """Полная карточка: Score, категории с метриками, рекомендации, факты, покрытие источников, история."""
+    return _view_or_404(session, org, slug, request)
+
+
+@app.get("/api/v1/repos/{org}/{slug}/recommendations", tags=["Репозиторий"])
+def repo_recommendations(org: str, slug: str, session: DB, request: Request) -> list[dict]:
+    return _view_or_404(session, org, slug, request)["recommendations"]
+
+
+@app.get("/api/v1/repos/{org}/{slug}/facts", tags=["Репозиторий"])
+def repo_facts(org: str, slug: str, session: DB, request: Request) -> dict:
+    view = _view_or_404(session, org, slug, request)
+    snap = view["snapshot"] or {}
+    return {"collected_at": snap.get("collected_at"), "content_hash": snap.get("content_hash"),
+            "coverage": snap.get("coverage", {}), "facts": snap.get("facts", [])}
+
+
+@app.get("/api/v1/repos/{org}/{slug}/history", tags=["Репозиторий"])
+def repo_history(org: str, slug: str, session: DB, request: Request, days: int = Query(90, ge=1, le=730)) -> dict:
+    repo = _repo_or_404(session, org, slug, request)
+    points = history.series(session, repo.id, days=days)
+    return {"points": points, "movement": {"7d": history.movement(points, 7), "30d": history.movement(points, 30)}}
+
+
+@app.get("/api/v1/repos/{org}/{slug}/runs", tags=["Репозиторий"])
+def repo_runs(org: str, slug: str, session: DB, request: Request) -> list[dict]:
+    repo = _repo_or_404(session, org, slug, request)
+    runs = session.scalars(select(m.AnalysisRun).where(m.AnalysisRun.repo_id == repo.id).order_by(m.AnalysisRun.created_at.desc()).limit(20)).all()
+    return [{"id": x.id, "status": x.status, "trigger": x.trigger, "kind": x.kind, "created_at": x.created_at,
+             "started_at": x.started_at, "finished_at": x.finished_at, "source_statuses": x.source_statuses,
+             "unchanged": x.unchanged, "error": x.error, "api_requests": x.api_requests} for x in runs]
+
+
+class WhatIfRequest(BaseModel):
+    rule_ids: list[str] = Field(default_factory=list, description="Идентификаторы рекомендаций, которые считаем выполненными")
+    overrides: dict[str, Any] = Field(default_factory=dict, description="Прямая подмена сырых метрик (для экспериментов)")
+
+
+@app.post("/api/v1/repos/{org}/{slug}/whatif", tags=["Репозиторий"])
+def whatif(org: str, slug: str, session: DB, request: Request, body: Annotated[WhatIfRequest, Body()]) -> dict:
+    """Пересчёт Score по той же методике, как если бы выбранные рекомендации были выполнены."""
+    from repohealth.methodology.engine import score_snapshot
+    from repohealth.recommend.engine import known_rule_ids, overrides_for_rules
+    from repohealth.snapshot.models import Snapshot as SnapModel
+
+    repo = _repo_or_404(session, org, slug, request)
+    snap_row = session.scalar(select(m.Snapshot).where(m.Snapshot.repo_id == repo.id).order_by(m.Snapshot.collected_at.desc()).limit(1))
+    if snap_row is None:
+        raise HTTPException(404, "нет снапшота для расчёта")
+    unknown = set(body.rule_ids) - known_rule_ids()
+    if unknown:
+        raise HTTPException(400, f"неизвестные правила: {', '.join(sorted(unknown))}")
+    overrides = {**overrides_for_rules(body.rule_ids), **body.overrides}
+    snapshot = SnapModel.model_validate(snap_row.data)
+    base = score_snapshot(snapshot, with_recommendations=False)
+    simulated = score_snapshot(snapshot, overrides=overrides, with_recommendations=False)
+    return {
+        "base": {"total": base.total, "categories": {k: v.score for k, v in base.categories.items()}},
+        "simulated": {"total": simulated.total, "categories": {k: v.score for k, v in simulated.categories.items()}},
+        "delta": None if base.total is None or simulated.total is None else round(simulated.total - base.total, 1),
+        "applied_rules": body.rule_ids, "overrides": overrides,
+    }
+
+
+@app.post("/api/v1/repos/{org}/{slug}/analyze", tags=["Репозиторий"])
+def trigger_analysis(org: str, slug: str, session: DB) -> dict:
+    """Ручной запуск анализа публичного репозитория. Cooldown защищает от накрутки повторами."""
+    from repohealth.worker.tasks import analyze_repo
+
+    repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug))
+    cooldown = timedelta(minutes=get_settings().manual_cooldown_minutes)
+    if repo and repo.last_analyzed_at and repo.last_analyzed_at > datetime.now(UTC) - cooldown:
+        left = int((repo.last_analyzed_at + cooldown - datetime.now(UTC)).total_seconds() // 60) + 1
+        raise HTTPException(429, f"повторный анализ доступен через {left} мин")
+    if repo:
+        running = session.scalar(select(m.AnalysisRun).where(m.AnalysisRun.repo_id == repo.id, m.AnalysisRun.status.in_(["queued", "running"])))
+        if running:
+            return {"status": "already_running", "run_id": running.id}
+    analyze_repo.send(org, slug, "manual", None, True)
+    return {"status": "queued"}
+
+
+# ----------------------------------------------------------------- отчёты и badge
+@app.get("/api/v1/repos/{org}/{slug}/report.{fmt}", tags=["Отчёты"])
+def repo_report(org: str, slug: str, fmt: Literal["md", "html", "pdf"], session: DB, request: Request) -> Response:
+    from repohealth.reports.render import PdfUnavailable
+    from repohealth.reports.store import get_or_build
+
+    view = _view_or_404(session, org, slug, request)
+    try:
+        data, path = get_or_build(view, fmt)
+    except PdfUnavailable as exc:
+        raise HTTPException(501, f"PDF недоступен на стенде: {exc}") from exc
+    media = {"md": "text/markdown; charset=utf-8", "html": "text/html; charset=utf-8", "pdf": "application/pdf"}[fmt]
+    filename = f"repo-health-{org}-{slug}.{fmt}"
+    return FileResponse(path, media_type=media, filename=filename)
+
+
+@app.get("/badge/{org}/{slug}.svg", tags=["Отчёты"])
+def badge(org: str, slug: str, session: DB, label: str = "repo health") -> Response:
+    repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug, m.Repository.visibility == "public"))
+    svg = score_badge(repo.current_total if repo else None, label=label,
+                      link=f"{get_settings().public_base_url}/repo/{org}/{slug}")
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "max-age=900, public"})
+
+
+@app.get("/badge/{org}/{slug}/{category}.svg", tags=["Отчёты"])
+def badge_category(org: str, slug: str, category: str, session: DB) -> Response:
+    if category not in CATEGORY_ORDER:
+        raise HTTPException(404, f"неизвестная категория: {category}")
+    repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug, m.Repository.visibility == "public"))
+    cat = ((repo.current_categories or {}).get(category) or {}) if repo else {}
+    svg = category_badge(category, cat.get("score"), cat.get("status", "no_data"),
+                         link=f"{get_settings().public_base_url}/repo/{org}/{slug}")
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "max-age=900, public"})

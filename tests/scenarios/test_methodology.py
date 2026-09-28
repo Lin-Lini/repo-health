@@ -1,0 +1,161 @@
+"""Контрольные сценарии методики (ТЗ 6.8): существенные проблемы заметно снижают Score, исправления повышают,
+отсутствие данных не считается дефектом, второстепенные показатели не доминируют, расчёт детерминирован."""
+from datetime import timedelta
+
+from repohealth.methodology.engine import score_snapshot
+from repohealth.snapshot.models import Coverage, SecurityFinding, SecurityStats, SourceStatus
+from tests.scenarios.factory import NOW, healthy, na
+
+
+def score(snap):
+    return score_snapshot(snap, now=NOW)
+
+
+def test_healthy_baseline_is_high():
+    r = score(healthy())
+    assert r.total is not None and r.total >= 85, r.total
+    assert r.confidence == 1.0 and not r.flags
+
+
+def test_critical_vulnerability_drops_security_and_total():
+    base = score(healthy())
+    snap = healthy()
+    snap.security = SecurityStats(source="upload", findings=[SecurityFinding(severity="critical", kind="sca", status="open"), SecurityFinding(severity="critical", kind="sca", status="open")], last_scan_at=NOW)
+    r = score(snap)
+    assert r.categories["security"].score <= 25
+    assert base.total - r.total >= 8
+    assert any(g["id"] == "gate.security.critical_open" for g in r.categories["security"].gates)
+    assert r.recommendations[0]["rule_id"] == "sec.critical_open" and r.recommendations[0]["expected_delta"] > 0
+
+
+def test_fixing_vulnerability_restores_score():
+    snap = healthy()
+    snap.security = SecurityStats(source="upload", findings=[SecurityFinding(severity="critical", kind="sca", status="open")], last_scan_at=NOW)
+    broken = score(snap)
+    snap.security.findings[0].status = "resolved"
+    snap.security.findings[0].resolved_at = NOW - timedelta(days=1)
+    fixed = score(snap)
+    assert fixed.total > broken.total and fixed.categories["security"].score > 80
+
+
+def test_ci_failing_five_times_caps_ci():
+    snap = healthy()
+    for run in snap.ci.runs[:5]:
+        run.status = "failed"
+    r = score(snap)
+    assert r.categories["ci"].score <= 30
+    assert any(rec["rule_id"] == "ci.failing" for rec in r.recommendations)
+
+
+def test_docs_improvements_raise_docs():
+    snap = healthy()
+    snap.files.readme.sections = []
+    snap.files.readme.length = 100
+    snap.files.license_present, snap.files.license_spdx = False, None
+    poor = score(snap)
+    assert poor.categories["docs"].score <= 40
+    good = score(healthy())
+    assert good.categories["docs"].score - poor.categories["docs"].score >= 30
+
+
+def test_dead_project_activity_capped():
+    snap = healthy()
+    snap.git.last_commit_at = NOW - timedelta(days=500)
+    snap.git.commits_90d = snap.git.meaningful_commits_90d = 0
+    r = score(snap)
+    assert r.categories["activity"].score <= 20
+    assert score(healthy()).total - r.total >= 8
+
+
+def test_stale_issues_lower_issues_category():
+    snap = healthy()
+    for i in snap.issues.items:
+        if i.status_type == "initial":
+            i.updated_at = NOW - timedelta(days=120)
+            i.first_response_hours = None
+            i.created_at = NOW - timedelta(days=200)
+    r = score(snap)
+    assert r.categories["issues"].score < score(healthy()).categories["issues"].score - 20
+
+
+def test_empty_commit_spam_does_not_raise_activity():
+    snap = healthy()
+    snap.git.commits_90d = 600
+    snap.git.commits_365d = 850
+    snap.git.empty_commits_365d = 500
+    snap.git.burst_commits_365d = 500
+    snap.git.activity_authenticity = 0.3
+    r = score(snap)
+    assert "artificial_activity" in r.flags
+    assert r.categories["activity"].score < score(healthy()).categories["activity"].score
+
+
+def test_missing_security_data_is_not_penalized():
+    snap = healthy()
+    snap.security = None
+    snap.coverage["security"] = na("сканирование выключено")
+    r = score(snap)
+    assert r.categories["security"].status == "no_data"
+    assert r.confidence == 0.8
+    assert r.total >= score(healthy()).total - 3  # без данных не хуже, чем с хорошими данными (в пределах округления)
+
+
+def test_zero_issues_is_no_data_not_bad():
+    snap = healthy()
+    snap.issues = None
+    snap.coverage["issues"] = na("нет issues")
+    r = score(snap)
+    assert r.categories["issues"].status == "no_data" and r.total >= score(healthy()).total - 3
+
+
+def test_minor_signal_cannot_swing_total():
+    snap = healthy()
+    snap.code.large_files = 5
+    snap.code.binary_files = 80  # доля тяжёлых файлов растёт
+    r = score(snap)
+    assert abs(score(healthy()).total - r.total) <= 2
+
+
+def test_deterministic():
+    a, b = score(healthy()), score(healthy())
+    assert a.total == b.total and a.as_row()["categories"] == b.as_row()["categories"]
+
+
+def test_malformed_numeric_metric_is_treated_as_no_data():
+    r = score_snapshot(healthy(), overrides={"ci.success_rate": "not-a-number"}, now=NOW, with_recommendations=False)
+    metric = next(m for m in r.categories["ci"].metrics if m.id == "ci.success_rate")
+    assert metric.norm is None
+    assert r.total is not None
+    assert r.categories["ci"].status == "ok"
+
+
+def test_malformed_bool_metric_is_treated_as_no_data():
+    r = score_snapshot(healthy(), overrides={"docs.description": "unknown"}, now=NOW, with_recommendations=False)
+    metric = next(m for m in r.categories["docs"].metrics if m.id == "docs.description")
+    assert metric.norm is None
+    assert r.total is not None
+
+
+def test_partial_large_repo_marks_low_coverage_categories():
+    snap = healthy()
+    snap.code = None
+    snap.coverage["code"] = Coverage(status=SourceStatus.UNAVAILABLE, error="timeout")
+    r = score(snap)
+    assert r.categories["code_health"].status == "no_data"
+    assert "code_health" in [n["category"] for n in r.no_data]
+
+
+def test_empty_repository_has_no_score():
+    snap = healthy()
+    snap.meta.is_empty = True
+    r = score(snap)
+    assert r.total is None and "empty_repository" in r.flags
+
+
+def test_ci_access_restricted_uses_pr_workflows():
+    snap = healthy()
+    snap.ci.runs = []
+    snap.ci.pr_workflow_statuses = [{"pr": str(i), "status": "success", "disabled": False, "created_at": (NOW - timedelta(days=i)).isoformat()} for i in range(10)]
+    snap.coverage["ci"] = Coverage(status=SourceStatus.ACCESS_RESTRICTED)
+    r = score(snap)
+    assert r.categories["ci"].status == "ok" and r.categories["ci"].score >= 70

@@ -1,13 +1,17 @@
-policies:
-  default_branch:
-    prevent_force_push: true
-    prevent_deletion: true
-    require_pr: true
-    require_green_ci: true
-    required_review_ships: 1
-  naming:
-    allowed:
-      - feature/*
-      - fix/*
-      - docs/*
-      - chore/*
+branch_protection:
+  policies:
+    - target: default_branch
+      message: "Do not rewrite or delete the default branch; use pull requests for reviewed changes."
+      rules:
+        - prevent_force_push
+        - prevent_deletion
+
+    - target: branch
+      matches: ["**", "!feature/**", "!fix/**", "!chore/**", "!hotfix/**", "!release/**"]
+      message: "Use feature/*, fix/*, chore/*, hotfix/* or release/* branch names."
+      rules:
+        - prevent_creation
+
+pull_request:
+  branch_cleanup:
+    matches: ["**", "!hotfix/**", "!release/**"]

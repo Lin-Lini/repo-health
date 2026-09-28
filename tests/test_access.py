@@ -1,0 +1,79 @@
+"""Доступ к приватным репозиториям: результаты видит только тот, кто их анализировал (ТЗ, раздел 9)."""
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+
+from repohealth.api.auth import visibility_guard
+from repohealth.security_import import parse_sarif, parse_upload
+
+
+class FakeSession:
+    def __init__(self, user=None, owned=None):
+        self._user, self._owned = user, owned
+
+    def get(self, _model, ident):
+        return self._user if ident else None
+
+    def scalar(self, _stmt):
+        return self._owned
+
+
+def request_with(user_id=None):
+    return SimpleNamespace(session={"user_id": user_id} if user_id else {})
+
+
+PUBLIC = SimpleNamespace(id="r1", visibility="public")
+PRIVATE = SimpleNamespace(id="r2", visibility="private")
+INTERNAL = SimpleNamespace(id="r3", visibility="internal")
+
+
+def test_public_repo_is_open_to_anyone():
+    visibility_guard(request_with(), FakeSession(), PUBLIC)
+
+
+@pytest.mark.parametrize("repo", [PRIVATE, INTERNAL])
+def test_private_repo_hidden_from_anonymous(repo):
+    with pytest.raises(HTTPException) as exc:
+        visibility_guard(request_with(), FakeSession(), repo)
+    assert exc.value.status_code == 404
+
+
+@pytest.mark.parametrize("repo", [PRIVATE, INTERNAL])
+def test_private_repo_hidden_from_other_user(repo):
+    session = FakeSession(user=SimpleNamespace(id="u2"), owned=None)
+    with pytest.raises(HTTPException) as exc:
+        visibility_guard(request_with("u2"), session, repo)
+    assert exc.value.status_code == 404
+
+
+def test_private_repo_visible_to_owner():
+    session = FakeSession(user=SimpleNamespace(id="u1"), owned=SimpleNamespace(run_id="run1"))
+    visibility_guard(request_with("u1"), session, PRIVATE)
+
+
+def test_sarif_import_maps_severity_and_kind():
+    doc = {
+        "runs": [{
+            "tool": {"driver": {"name": "OpenGrep", "rules": [
+                {"id": "sqli", "properties": {"security-severity": "9.5"}},
+                {"id": "leaked-token", "properties": {"tags": ["secret"]}},
+            ]}},
+            "results": [
+                {"ruleId": "sqli", "level": "error", "message": {"text": "x"},
+                 "locations": [{"physicalLocation": {"artifactLocation": {"uri": "a.py"}, "region": {"startLine": 7}}}]},
+                {"ruleId": "leaked-token", "level": "warning", "message": {"text": "y"}},
+                {"ruleId": "sqli", "level": "error", "message": {"text": "z"}, "baselineState": "fixed"},
+            ],
+        }]
+    }
+    parsed = parse_sarif(doc)
+    assert parsed["counts"] == {"critical": 1, "medium": 1}
+    assert [f["kind"] for f in parsed["findings"]] == ["sast", "secret", "sast"]
+    assert parsed["findings"][0]["location"] == "a.py:7"
+    assert parsed["findings"][2]["status"] == "resolved"
+
+
+def test_upload_rejects_foreign_format():
+    with pytest.raises(ValueError, match="SARIF"):
+        parse_upload("data.json", b'{"hello": "world"}')
