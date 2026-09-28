@@ -76,6 +76,7 @@ def test_truncated_file_inventory_does_not_turn_unknown_files_into_defects():
     raw, _ = compute_raw(snap, now=NOW)
     assert raw["code.lockfile"] is None and raw["code.linter_count"] is None
     assert raw["docs.readme_quality"] is None and raw["docs.license"] is None
+    assert raw["docs.practices"] is None and raw["docs.sourcecraft_policies"] is None
     result = score(snap)
     assert all(rec["rule_id"] not in {"code.lockfile", "code.tooling", "docs.readme", "docs.readme_sections"}
                for rec in result.recommendations)

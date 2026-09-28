@@ -110,6 +110,8 @@ cd web && npm run lint && npm run build
 
 ## Документация
 
+- `CONTRIBUTING.md` — порядок внесения изменений и проверки методики
+- `CHANGELOG.md` — изменения продукта до первого релиза
 - `docs/methodology.md` — методика целиком, генерируется из YAML
 - `docs/architecture.md` — процессы, хранилище, пайплайн
 - `docs/tz_checklist.md` — трассировка требований ТЗ до кода, UI, API и тестов
