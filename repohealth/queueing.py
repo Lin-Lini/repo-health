@@ -71,3 +71,13 @@ def finish_claim(repo_id: str, status: str, total: float | None) -> None:
         else:
             row.status = "cooldown"
             row.expires_at = datetime.now(UTC) + (FAILED_RETRY if status == "failed" else PARTIAL_RETRY)
+
+
+def fail_claim_by_name(org: str, slug: str) -> None:
+    """Release a reservation after an exception before an analysis run exists."""
+    with session_scope() as session:
+        repo_id = session.scalar(select(m.Repository.id).where(
+            m.Repository.org_slug == org, m.Repository.slug == slug,
+        ))
+    if repo_id:
+        finish_claim(repo_id, "failed", None)

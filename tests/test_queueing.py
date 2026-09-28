@@ -1,11 +1,12 @@
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from repohealth.db import models as m
-from repohealth.queueing import claim, finish_claim
+from repohealth.queueing import claim, fail_claim_by_name, finish_claim
 from repohealth.scheduler.main import enqueue_due
 
 
@@ -57,3 +58,41 @@ def test_periodic_scheduler_enqueues_new_repo_once(monkeypatch):
         assert enqueue_due(batch=10) == 0
         assert sent == [("org", "new", "schedule")]
     engine.dispose()
+
+
+def test_preflight_failure_moves_claim_to_cooldown(monkeypatch):
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    m.Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.add(m.Repository(id="r1", org_slug="org", slug="repo", web_url="https://example.invalid/repo"))
+        session.commit()
+
+        @contextmanager
+        def scope():
+            yield session
+            session.commit()
+
+        monkeypatch.setattr("repohealth.queueing.session_scope", scope)
+        assert claim(session, "r1", "default")
+        session.commit()
+        fail_claim_by_name("org", "repo")
+        row = session.get(m.AnalysisClaim, "r1")
+        assert row.status == "cooldown"
+        assert row.expires_at.replace(tzinfo=UTC) > datetime.now(UTC) + timedelta(minutes=50)
+    engine.dispose()
+
+
+@pytest.mark.parametrize("actor_name", ["analyze_repo", "analyze_repo_heavy"])
+def test_worker_cleans_claim_when_analysis_raises(monkeypatch, actor_name):
+    from repohealth.worker import tasks
+
+    calls: list[tuple[str, str]] = []
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("preflight failed")
+
+    monkeypatch.setattr("repohealth.pipeline.analyze_repository", fail)
+    monkeypatch.setattr("repohealth.queueing.fail_claim_by_name", lambda org, slug: calls.append((org, slug)))
+    with pytest.raises(RuntimeError, match="preflight failed"):
+        getattr(tasks, actor_name).fn("org", "repo")
+    assert calls == [("org", "repo")]
