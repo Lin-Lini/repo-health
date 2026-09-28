@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -108,6 +109,21 @@ def test_enqueue_screening_routes_heavy_repositories():
     assert result["enqueued"] == 2
     assert normal == ["org1/repo1"]
     assert heavy == ["org2/repo2"]
+
+
+def test_queue_capacity_reaches_each_tier(monkeypatch):
+    session = _session()
+    tiers = ("hot", "warm", "cold", "no_signal")
+    session.add_all(_repo(idx, tier) for idx, tier in enumerate(tiers * 2, 1))
+    session.commit()
+    monkeypatch.setattr("repohealth.screening.get_settings", lambda: SimpleNamespace(max_pending_default=4, max_pending_heavy=0))
+    sent: list[str] = []
+
+    result = enqueue_screening(session, enqueue=lambda org, slug: sent.append(f"{org}/{slug}"), limit=8, per_tier=2)
+
+    assert result["enqueued"] == 4
+    assert result["enqueued_by_tier"] == {tier: 1 for tier in tiers}
+    assert sent == ["org1/repo1", "org2/repo2", "org3/repo3", "org4/repo4"]
 
 
 def test_screening_rechecks_changed_scored_repo_and_deduplicates_queue():

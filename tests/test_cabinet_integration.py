@@ -266,3 +266,59 @@ def test_private_repo_is_hidden_from_anonymous_api(client):
     finally:
         with session_scope() as s:
             s.query(m.Repository).filter(m.Repository.id == repo_id).delete()
+
+
+def test_private_result_and_report_disappear_after_access_revoked(client, user, monkeypatch):
+    """HTTP path checks the current SourceCraft permission before returning a stored result."""
+    from datetime import UTC, datetime
+
+    from repohealth.db import models as m
+    from repohealth.db.session import session_scope
+
+    repo_id = str(uuid.uuid4())
+    slug = f"private-test-{uuid.uuid4().hex[:8]}"
+    now = datetime.now(UTC)
+    with session_scope() as session:
+        session.add(m.Repository(id=repo_id, org_slug="test-org", slug=slug,
+                                 web_url=f"https://sourcecraft.dev/test-org/{slug}", visibility="private",
+                                 is_active=False))
+        session.flush()
+        snapshot = m.Snapshot(repo_id=repo_id, collected_at=now, content_hash=repo_id.replace("-", ""),
+                              schema_version="1", size_class="small", coverage={}, data={"facts": []})
+        session.add(snapshot)
+        session.flush()
+        score = m.Score(repo_id=repo_id, snapshot_id=snapshot.id, methodology_version="1.1", total=72.0,
+                        confidence=0.8, coverage_pct=80.0, categories={}, explanation={"categories": {}},
+                        strengths=[], weaknesses=[], flags=[])
+        session.add(score)
+        session.flush()
+        run = m.AnalysisRun(repo_id=repo_id, trigger="user", requested_by=user, status="done", kind="full",
+                            started_at=now, finished_at=now, snapshot_id=snapshot.id, score_id=score.id)
+        session.add(run)
+        session.flush()
+        session.add(m.PrivateAnalysis(run_id=run.id, user_id=user, repo_id=repo_id))
+
+    path = f"/api/v1/repos/test-org/{slug}"
+    allowed = {"value": True}
+    monkeypatch.setattr("repohealth.api.auth._current_sourcecraft_access", lambda *_: allowed["value"])
+    try:
+        assert client.get(path).status_code == 404
+        client.cookies.set("repohealth_session", session_cookie({"user_id": user}))
+        visible = client.get(path)
+        assert visible.status_code == 200
+        assert visible.json()["score"]["total"] == 72.0
+        assert client.get(path + "/report.md").status_code == 200
+        assert len(client.get("/api/v1/me/analyses").json()) == 1
+        assert client.get(f"/api/v1/leaderboard?q={slug}").json() == []
+
+        allowed["value"] = False
+        assert client.get(path).status_code == 404
+        assert client.get(path + "/report.md").status_code == 404
+        assert client.get("/api/v1/me/analyses").json() == []
+    finally:
+        with session_scope() as session:
+            session.query(m.PrivateAnalysis).filter(m.PrivateAnalysis.repo_id == repo_id).delete()
+            session.query(m.AnalysisRun).filter(m.AnalysisRun.repo_id == repo_id).delete()
+            session.query(m.Score).filter(m.Score.repo_id == repo_id).delete()
+            session.query(m.Snapshot).filter(m.Snapshot.repo_id == repo_id).delete()
+            session.query(m.Repository).filter(m.Repository.id == repo_id).delete()

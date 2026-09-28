@@ -119,9 +119,8 @@ def select_screening_candidates(session: Session, limit: int = 200, per_tier: in
         active_claim_filter(),
     ]
     seen: set[str] = set()
-    candidates: list[m.Repository] = []
+    by_tier: dict[str, list[m.Repository]] = {tier: [] for tier in TIERS}
     for tier in TIERS:
-        tier_count = 0
         changed_scored = and_(m.Repository.current_total.is_not(None), m.Repository.last_analyzed_at.is_not(None),
                               m.Repository.last_updated > m.Repository.last_analyzed_at)
         priority = session.scalars(_candidate_order(select(m.Repository).where(*base, m.Repository.tier == tier,
@@ -131,12 +130,14 @@ def select_screening_candidates(session: Session, limit: int = 200, per_tier: in
         for row in rows:
             if row.id not in seen:
                 seen.add(row.id)
-                candidates.append(row)
-                tier_count += 1
-            if len(candidates) >= limit:
-                return candidates
-            if tier_count >= per_tier:
+                by_tier[tier].append(row)
+            if len(by_tier[tier]) >= per_tier:
                 break
+
+    # The queue can hold fewer jobs than the candidate batch. Interleave tiers
+    # so its first free slots also reach warm, cold and no-signal repositories.
+    candidates = [by_tier[tier][offset] for offset in range(per_tier) for tier in TIERS
+                  if offset < len(by_tier[tier])][:limit]
 
     if len(candidates) < limit:
         rows = session.scalars(_candidate_order(select(m.Repository).where(*base)).limit(limit * 2)).all()
@@ -160,7 +161,8 @@ def enqueue_screening(
     dry_run: bool = False,
 ) -> dict[str, Any]:
     candidates = select_screening_candidates(session, limit=limit, per_tier=per_tier, min_confidence=min_confidence)
-    counts: dict[str, Any] = {"selected": len(candidates), "enqueued": 0, "heavy": 0, "by_tier": {}, "repositories": []}
+    counts: dict[str, Any] = {"selected": len(candidates), "enqueued": 0, "heavy": 0,
+                              "by_tier": {}, "enqueued_by_tier": {}, "repositories": []}
     settings = get_settings()
     pending = {"default": pending_count(session, "default"), "heavy": pending_count(session, "heavy")}
     capacities = {"default": settings.max_pending_default, "heavy": settings.max_pending_heavy}
@@ -186,8 +188,10 @@ def enqueue_screening(
             raise
         pending[queue] += 1
         counts["enqueued"] += 1
+        enqueued_by_tier = counts["enqueued_by_tier"]
+        enqueued_by_tier[repo.tier] = enqueued_by_tier.get(repo.tier, 0) + 1
     counts["pending_default"] = pending["default"]
     counts["pending_heavy"] = pending["heavy"]
     if not dry_run:
-        log.info("screening.enqueued", selected=counts["selected"], enqueued=counts["enqueued"], heavy=counts["heavy"], by_tier=counts["by_tier"])
+        log.info("screening.enqueued", selected=counts["selected"], enqueued=counts["enqueued"], heavy=counts["heavy"], by_tier=counts["enqueued_by_tier"])
     return counts

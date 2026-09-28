@@ -27,8 +27,9 @@ def enqueue_due(batch: int = 500) -> int:
     with session_scope() as session:
         pending = {"default": pending_count(session, "default"), "heavy": pending_count(session, "heavy")}
         capacities = {"default": s.max_pending_default, "heavy": s.max_pending_heavy}
+        due_by_tier: dict[str, list[m.Repository]] = {}
         for tier, interval in intervals.items():
-            due = session.scalars(
+            due_by_tier[tier] = session.scalars(
                 select(m.Repository).where(m.Repository.is_active.is_(True), m.Repository.visibility == "public", m.Repository.tier == tier,
                                            active_claim_filter(now),
                                            or_(m.Repository.last_analyzed_at.is_(None),
@@ -36,7 +37,12 @@ def enqueue_due(batch: int = 500) -> int:
                                                m.Repository.last_updated > m.Repository.last_analyzed_at))
                 .order_by(m.Repository.last_analyzed_at.asc().nullsfirst()).limit(batch)
             ).all()
-            for r in due:
+        # A small queue must not be filled entirely by the first tier.
+        for offset in range(batch):
+            for tier in intervals:
+                if offset >= len(due_by_tier[tier]):
+                    continue
+                r = due_by_tier[tier][offset]
                 heavy = (r.counters or {}).get("branches", 0) >= 100
                 queue = "heavy" if heavy else "default"
                 if pending[queue] >= capacities[queue] or not claim(session, r.id, queue, now):
@@ -50,6 +56,8 @@ def enqueue_due(batch: int = 500) -> int:
                     unclaim(session, r.id)
                     session.commit()
                     log.exception("scheduler.enqueue_failed", repo=f"{r.org_slug}/{r.slug}", heavy=heavy)
+            if all(pending[queue] >= capacities[queue] for queue in capacities):
+                break
     log.info("scheduler.enqueued", count=enqueued)
     return enqueued
 
