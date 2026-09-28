@@ -1,10 +1,11 @@
-FROM python:3.12-slim
+FROM python:3.12-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 
 # git — для клонирования репозиториев, остальное — зависимости Chromium для выгрузки отчётов в PDF
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN groupadd --system app && useradd --system --create-home --gid app app \
+    && apt-get update && apt-get install -y --no-install-recommends \
       git ca-certificates curl \
       libnss3 libnspr4 libdbus-1-3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
       libxkbcommon0 libatspi2.0-0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
@@ -12,11 +13,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY pyproject.toml README.md ./
-COPY repohealth ./repohealth
+COPY --chown=app:app pyproject.toml README.md ./
+COPY --chown=app:app repohealth ./repohealth
 RUN pip install -e ".[pdf]" && python -m playwright install chromium
 
-RUN useradd -m app && mkdir -p /app/workdir && chown -R app /app /opt/playwright
+RUN mkdir -p /app/workdir && chown -R app:app /app /opt/playwright
 USER app
 EXPOSE 8000
 CMD ["uvicorn", "repohealth.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

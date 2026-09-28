@@ -4,6 +4,8 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    mem_limit: 256m
+    cpus: "0.5"
     ports: ["80:80", "443:443"]
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN:?нужен домен стенда}
@@ -17,6 +19,8 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    mem_limit: 2g
+    cpus: "1.0"
     environment:
       POSTGRES_USER: repohealth
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?нужен пароль базы}
@@ -31,11 +35,15 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    mem_limit: 256m
+    cpus: "0.5"
     command: ["redis-server", "--save", "", "--appendonly", "no"]
 
   api:
     build: .
     restart: unless-stopped
+    mem_limit: 1536m
+    cpus: "1.0"
     env_file: .env
     environment: &backend
       DATABASE_URL: postgresql+psycopg://repohealth:${POSTGRES_PASSWORD}@postgres:5432/repohealth
@@ -48,10 +56,17 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_started }
     command: sh -c "python -m repohealth init-db && uvicorn repohealth.api.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
 
   worker:
     build: .
     restart: unless-stopped
+    mem_limit: 3g
+    cpus: "2.0"
     env_file: .env
     environment: *backend
     volumes: ["workdir:/app/workdir"]
@@ -61,6 +76,8 @@ services:
   worker-heavy:
     build: .
     restart: unless-stopped
+    mem_limit: 4g
+    cpus: "2.0"
     env_file: .env
     environment: *backend
     volumes: ["workdir:/app/workdir"]
@@ -70,6 +87,8 @@ services:
   scheduler:
     build: .
     restart: unless-stopped
+    mem_limit: 512m
+    cpus: "0.5"
     env_file: .env
     environment: *backend
     depends_on: [api, redis]
@@ -81,6 +100,8 @@ services:
       args:
         NEXT_PUBLIC_API_BASE: https://${SITE_DOMAIN}
     restart: unless-stopped
+    mem_limit: 768m
+    cpus: "1.0"
     environment:
       NEXT_PUBLIC_API_BASE: https://${SITE_DOMAIN}
       API_INTERNAL_BASE: http://api:8000

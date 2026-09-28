@@ -75,7 +75,7 @@ def collect_code(ctx: Context) -> CollectorResult:
     stats.todo_by_kind = dict(todo_by_kind)
     stats.todo_files = len(todo_lines)
     # Возраст TODO по blame — ограниченная выборка (кап по строкам), чтобы не тормозить крупные репо
-    if stats.todo_total and not ctx.clone_shallow or (stats.todo_total and ctx.clone_shallow):
+    if stats.todo_total:
         budget = s.cap_todo_blame_lines
         old = blamed = 0
         cutoff = datetime.now() - timedelta(days=180)

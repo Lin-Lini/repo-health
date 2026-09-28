@@ -109,8 +109,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(json.dumps(rescore_all(), ensure_ascii=False))
         return 0
-    org, slug = args.repo.split("/", 1)
     if args.cmd == "report":
+        org, slug = _repo_arg(p, args)
         from repohealth.db.session import session_scope
         from repohealth.reports.store import get_or_build
         from repohealth.views import build_repo_view
@@ -128,17 +128,20 @@ def main(argv: list[str] | None = None) -> int:
             print(path)
         return 0
     if args.cmd == "score":
+        org, slug = _repo_arg(p, args)
         from repohealth.rescore import score_from_db
 
         print(json.dumps(score_from_db(org, slug), ensure_ascii=False, default=str, indent=1))
         return 0
     if args.cmd == "analyze":
+        org, slug = _repo_arg(p, args)
         from repohealth.pipeline import analyze_repository
 
         out = analyze_repository(org, slug, trigger="cli", force_full=args.full)
         print(json.dumps(out.__dict__, ensure_ascii=False, default=str, indent=1))
         return 0
     if args.cmd == "snapshot":
+        org, slug = _repo_arg(p, args)
         from repohealth.collectors.repo_meta import parse_repo
         from repohealth.config import get_settings
         from repohealth.pipeline import _head_sha, build_snapshot, decide_kind
@@ -154,6 +157,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"# content_hash: {snap.content_hash()}", file=sys.stderr)
         return 0
     return 1
+
+
+def _repo_arg(parser: argparse.ArgumentParser, args: argparse.Namespace) -> tuple[str, str]:
+    value = getattr(args, "repo", None)
+    if not value or "/" not in value:
+        parser.error("ожидается репозиторий в формате org/slug")
+    org, slug = value.split("/", 1)
+    if not org or not slug:
+        parser.error("ожидается репозиторий в формате org/slug")
+    return org, slug
 
 
 if __name__ == "__main__":
