@@ -1,6 +1,6 @@
 # Методика Repo Health Score (версия 1.1)
 
-Документ сгенерирован из `repohealth/methodology/methodology.yaml` и `repohealth/recommend/rules.yaml` — тех же файлов, по которым считает движок.
+Документ сгенерирован из активных конфигураций расчёта и рекомендаций: `repohealth/methodology/methodology.yaml` и `repohealth/recommend/rules.yaml`.
 
 ## Формула
 

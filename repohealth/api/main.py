@@ -26,14 +26,20 @@ configure_logging()
 app = FastAPI(
     title="SourceCraft Repo Health API",
     version=__version__,
-    description="Оценка здоровья открытых репозиториев SourceCraft: Repo Health Score 0–100, объяснение, рекомендации, рейтинг.",
+    description="Оценка состояния репозиториев SourceCraft: Repo Health Score 0–100, факты, рекомендации и рейтинг.",
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
 )
 _settings = get_settings()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[_settings.public_base_url, "http://localhost:3000"],
+    allow_origins=[
+        _settings.public_base_url,
+        "http://localhost:3000",
+        "http://localhost:3001",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:3001",
+    ],
     allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
@@ -144,7 +150,7 @@ def screening_status(session: DB) -> dict:
 
 @app.get("/api/v1/methodology", tags=["Методика"])
 def methodology() -> dict:
-    """Методика расчёта целиком: веса, метрики, нормализаторы, gates. Тот же файл, по которому считает движок."""
+    """Методика расчёта целиком: веса, метрики, нормализаторы и ограничения."""
     from repohealth.methodology.engine import load_methodology
     from repohealth.recommend.engine import load_rules
 
@@ -340,7 +346,7 @@ def repo_report(org: str, slug: str, fmt: Literal["md", "html", "pdf"], session:
     try:
         data, path = get_or_build(view, fmt)
     except PdfUnavailable as exc:
-        raise HTTPException(501, f"PDF недоступен на стенде: {exc}") from exc
+        raise HTTPException(501, f"PDF временно недоступен: {exc}") from exc
     media = {"md": "text/markdown; charset=utf-8", "html": "text/html; charset=utf-8", "pdf": "application/pdf"}[fmt]
     filename = f"repo-health-{org}-{slug}.{fmt}"
     return FileResponse(path, media_type=media, filename=filename)

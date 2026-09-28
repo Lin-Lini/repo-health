@@ -1,4 +1,4 @@
-# Продакшн-стенд: один домен, HTTPS выпускается автоматически.
+# Продакшн-развёртывание: один домен, HTTPS выпускается автоматически.
 # Запуск:  docker compose -f docker-compose.prod.yml up -d --build
 services:
   caddy:
@@ -8,7 +8,7 @@ services:
     cpus: "0.5"
     ports: ["80:80", "443:443"]
     environment:
-      SITE_DOMAIN: ${SITE_DOMAIN:?нужен домен стенда}
+      SITE_DOMAIN: ${SITE_DOMAIN:?нужен домен сервиса}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

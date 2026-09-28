@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon.png", type: "image/png" }] },
 };
 
-const API = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
+const API = process.env.NEXT_PUBLIC_API_BASE ?? "";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -25,7 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <div className="mx-auto max-w-[1240px] px-7 py-5 text-muted text-[12.5px] flex gap-5 flex-wrap items-center">
             <span>Внутренний сервис оценки состояния репозиториев SourceCraft</span>
             <a className="link" href={`${API}/api/docs`}>
-              Публичный API
+              Документация API
             </a>
             <a className="link" href={`${API}/api/v1/methodology.md`}>
               Методика в Markdown

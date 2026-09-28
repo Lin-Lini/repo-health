@@ -7,7 +7,7 @@
 ## Что умеет
 
 - **Score 0–100** по шести категориям: безопасность, состояние кода, активность, документация, CI/CD, issues.
-  Методика описана в `repohealth/methodology/methodology.yaml` — том же файле, по которому считает движок.
+  Методика описана в `repohealth/methodology/methodology.yaml` — активной конфигурации расчёта.
 - **Объяснимость.** Каждая метрика показана с сырым значением, нормализацией, весом и вкладом; от любой цифры
   есть переход к подтверждающему факту со ссылкой в SourceCraft.
 - **«Нет данных» ≠ «плохо».** Недоступный источник исключается из расчёта, вес перераспределяется,
@@ -16,7 +16,7 @@
   несколько рекомендаций и увидеть итоговый Score.
 - **Рейтинг** с фильтрами по языку, наличию CI и статусу безопасности. Оценки сообщества не входят в Score.
 - **Свои репозитории** после входа через Яндекс ID: анализ приватных проектов, загрузка выгрузок AppSec (SARIF/SBOM).
-- **Публичный API и бейдж** для README, отчёты в Markdown, HTML и PDF.
+- **API и бейдж** для README, отчёты в Markdown, HTML и PDF.
 - **Регулярный пересчёт**: обход каталога каждые 6 часов, скрининг недопокрытой выборки каждые 20 минут,
   анализ по tier-ам свежести, отдельная очередь для крупных репозиториев.
 
@@ -36,9 +36,9 @@ make scheduler                  # планировщик (в другом тер
 cd web && npm install && npm run dev   # интерфейс на http://localhost:3000
 ```
 
-Весь стенд в контейнерах: `docker compose up --build` (API :8000, веб :3000, воркеры, планировщик).
+Локальное окружение в контейнерах: `docker compose up --build` (API :8000, веб :3000, воркеры, планировщик).
 
-Боевой стенд с HTTPS на одном домене: `docker compose -f docker-compose.prod.yml up -d --build`,
+Продакшн-развёртывание с HTTPS на одном домене: `docker compose -f docker-compose.prod.yml up -d --build`,
 пошаговая инструкция в [deploy/README.md](deploy/README.md).
 
 ## Команды
@@ -64,8 +64,8 @@ repohealth/
   snapshot/        неизменяемая модель фактов + хеш содержимого
   collectors/      meta, issues, pulls, ci, releases, tree, files, gitstats, code, security
   pipeline.py      Collect → Snapshot → Score → Recommend → Publish
-  methodology/     methodology.yaml, движок, метрики, генератор документации
-  recommend/       rules.yaml, движок рекомендаций, what-if
+  methodology/     methodology.yaml, расчёт Score, метрики, генератор документации
+  recommend/       rules.yaml, рекомендации, what-if
   reports/         шаблоны Markdown/HTML, рендер PDF
   security_import/ разбор выгрузок SARIF и SBOM
   api/             FastAPI: публичный API, кабинет, бейджи
@@ -78,7 +78,7 @@ tests/             юнит-тесты, контрольные сценарии 
 ## Проверки
 
 ```bash
-make test    # 54 теста: клиент, снапшот, методика, отчёты, доступ
+make test    # 71 тест: клиент, снапшот, методика, отчёты, доступ
 make lint    # ruff
 ```
 

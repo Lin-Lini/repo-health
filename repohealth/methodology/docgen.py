@@ -28,7 +28,7 @@ def render_markdown() -> str:
     m = load_methodology()
     r = load_rules()
     out = [f"# Методика Repo Health Score (версия {m['version']})", "",
-           "Документ сгенерирован из `repohealth/methodology/methodology.yaml` и `repohealth/recommend/rules.yaml` — тех же файлов, по которым считает движок.", "",
+           "Документ сгенерирован из активных конфигураций расчёта и рекомендаций: `repohealth/methodology/methodology.yaml` и `repohealth/recommend/rules.yaml`.", "",
            "## Формула", "",
            "```",
            "metric_i ∈ [0,1] — нормализованное значение метрики или «нет данных»",

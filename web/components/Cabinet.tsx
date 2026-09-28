@@ -7,7 +7,6 @@ import { API_BASE, formatDate, relativeDays, scoreColor } from "@/lib/api";
 interface Me {
   authenticated: boolean;
   oauth_configured: boolean;
-  redirect_uri?: string;
   user?: { id: string; login: string; display_name: string; avatar_url: string; sourcecraft_username: string | null };
   token_connected?: boolean;
   token_last_used?: string | null;
@@ -214,8 +213,8 @@ export function CabinetClient() {
             </a>
           ) : (
             <div className="text-[13px] text-muted space-y-2">
-              <p>Авторизация недоступна в текущем окружении.</p>
-              <p>Обратитесь к администратору окружения.</p>
+              <p>Авторизация временно недоступна.</p>
+              <p>Обратитесь к администратору сервиса.</p>
             </div>
           )}
         </div>

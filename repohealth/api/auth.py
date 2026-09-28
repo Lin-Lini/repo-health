@@ -85,7 +85,7 @@ def oauth_configured() -> bool:
 @router.get("/auth/yandex/login")
 def yandex_login(request: Request) -> RedirectResponse:
     if not oauth_configured():
-        raise HTTPException(503, "вход через Яндекс ID не настроен на этом стенде: задайте YANDEX_OAUTH_CLIENT_ID и YANDEX_OAUTH_CLIENT_SECRET")
+        raise HTTPException(503, "вход через Яндекс ID временно недоступен")
     state = secrets.token_urlsafe(24)
     request.session["oauth_state"] = state
     params = {
@@ -149,7 +149,7 @@ class TokenBody(BaseModel):
 def me(request: Request, session: DB) -> dict:
     user = current_user(request, session)
     if user is None:
-        return {"authenticated": False, "oauth_configured": oauth_configured(), "redirect_uri": redirect_uri()}
+        return {"authenticated": False, "oauth_configured": oauth_configured()}
     cred = session.scalar(select(m.UserCredential).where(m.UserCredential.user_id == user.id))
     return {
         "authenticated": True,

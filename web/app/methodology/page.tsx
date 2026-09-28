@@ -36,7 +36,7 @@ export default async function MethodologyPage() {
       <div>
         <h1 className="text-[22px] font-semibold tracking-tight">Методика Repo Health Score</h1>
         <p className="text-muted mt-1">
-          Версия {m.version}. Страница формируется из активной конфигурации расчёта.
+          Версия {m.version}. Активная конфигурация весов, метрик и ограничений.
         </p>
       </div>
 

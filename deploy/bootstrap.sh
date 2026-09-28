@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Подготовка чистого сервера Ubuntu 22.04/24.04 под стенд Repo Health.
+# Подготовка чистого сервера Ubuntu 22.04/24.04 под сервис Repo Health.
 # Запускать от root:  bash deploy/bootstrap.sh
 set -euo pipefail
 

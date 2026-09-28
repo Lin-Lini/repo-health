@@ -1,6 +1,6 @@
-export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
+export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 /** Адрес API для запросов с сервера: внутри контейнера ходим напрямую, минуя публичный домен. */
-const SSR_BASE = process.env.API_INTERNAL_BASE || API_BASE;
+const SSR_BASE = process.env.API_INTERNAL_BASE || process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
 
 export type Categories = Record<string, { score: number | null; status: string; coverage: number; title: string; weight: number }>;
 

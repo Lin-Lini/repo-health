@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Создаёт .env стенда с постоянными секретами.
+# Создаёт .env сервиса с постоянными секретами.
 # Использование:  bash deploy/make-env.sh repo-health.example.com
 set -euo pipefail
 
@@ -16,7 +16,7 @@ fi
 rand() { head -c "$1" /dev/urandom | base64 | tr -d '\n=' | tr '+/' '-_'; }
 
 cat > .env <<ENVEOF
-# --- стенд $DOMAIN ---
+# --- сервис $DOMAIN ---
 SITE_DOMAIN=$DOMAIN
 PUBLIC_BASE_URL=https://$DOMAIN
 API_BASE_URL=https://$DOMAIN
