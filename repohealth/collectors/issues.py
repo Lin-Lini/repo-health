@@ -16,6 +16,10 @@ def collect_issues(ctx: Context) -> CollectorResult:
     for raw in raw_items:
         st = raw.get("status") or {}
         stype = STATUS_MAP.get(st.get("status_type"), "unknown")
+        updated_at = parse_dt(raw.get("updated_at"))
+        closed_at = None
+        if stype in ("completed", "cancelled"):
+            closed_at = parse_dt(raw.get("completed_at")) or updated_at
         rec = IssueRec(
             slug=str(raw.get("slug")),
             status_type=stype,
@@ -24,13 +28,13 @@ def collect_issues(ctx: Context) -> CollectorResult:
             author=(raw.get("author") or {}).get("slug") or "",
             assignee=(raw.get("assignee") or {}).get("slug") or "",
             labels=len(raw.get("labels") or []),
-            created_at=parse_dt(raw.get("created_at")) or parse_dt(raw.get("updated_at")),
-            updated_at=parse_dt(raw.get("updated_at")),
-            closed_at=parse_dt(raw.get("completed_at")) or (parse_dt(raw.get("updated_at")) if stype in ("completed", "cancelled") else None),
+            created_at=parse_dt(raw.get("created_at")) or updated_at,
+            updated_at=updated_at,
+            closed_at=closed_at,
         )
         items.append(rec)
-    # Комментарии: время первого ответа не автора. Сначала открытые, потом свежие закрытые, в пределах капа.
-    ordered = sorted(items, key=lambda r: (r.status_type not in ("initial", "in_progress"), -(r.created_at.timestamp())))
+    # Комментарии: время первого ответа не автора. Сначала открытые, затем свежие закрытые, в пределах капа.
+    ordered = sorted(items, key=lambda r: (r.status_type in ("completed", "cancelled"), -(r.created_at.timestamp())))
     sampled = 0
     for rec in ordered[: s.cap_issue_comments_issues]:
         comments = list(ctx.client.issue_comments(ctx.org, ctx.slug, rec.slug, limit=100))

@@ -2,7 +2,7 @@
 отсутствие данных не считается дефектом, второстепенные показатели не доминируют, расчёт детерминирован."""
 from datetime import timedelta
 
-from repohealth.methodology.engine import score_snapshot
+from repohealth.methodology.engine import _eval, score_snapshot
 from repohealth.snapshot.models import Coverage, SecurityFinding, SecurityStats, SourceStatus
 from tests.scenarios.factory import NOW, healthy, na
 
@@ -134,6 +134,11 @@ def test_malformed_bool_metric_is_treated_as_no_data():
     metric = next(m for m in r.categories["docs"].metrics if m.id == "docs.description")
     assert metric.norm is None
     assert r.total is not None
+
+
+def test_methodology_condition_evaluator_rejects_python_execution():
+    assert _eval("raw.get('docs.license') == 0", {"docs.license": 0}, {}, {})
+    assert not _eval("__import__('os').system('echo nope')", {}, {}, {})
 
 
 def test_partial_large_repo_marks_low_coverage_categories():

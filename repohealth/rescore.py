@@ -21,6 +21,7 @@ def _latest_snapshot(session: Any, repo: m.Repository) -> m.Snapshot | None:
 
 
 def _persist_score(session: Any, repo: m.Repository, snap_row: m.Snapshot) -> m.Score:
+    """Persist a recalculated score. Callers lock the repository row before invoking this."""
     snapshot = Snapshot.model_validate(snap_row.data)
     result = score_snapshot(snapshot, now=datetime.now(UTC))
     score_row = m.Score(repo_id=repo.id, snapshot_id=snap_row.id, **result.as_row())
@@ -35,7 +36,7 @@ def _persist_score(session: Any, repo: m.Repository, snap_row: m.Snapshot) -> m.
 
 def rescore_repo(org: str, slug: str) -> dict[str, Any]:
     with session_scope() as session:
-        repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug))
+        repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug).with_for_update())
         if not repo:
             return {"error": "repository not found"}
         snap = _latest_snapshot(session, repo)
@@ -56,7 +57,10 @@ def rescore_all(batch: int = 200) -> dict[str, int]:
     for i in range(0, len(ids), batch):
         with session_scope() as session:
             for rid in ids[i:i + batch]:
-                repo = session.get(m.Repository, rid)
+                repo = session.scalar(select(m.Repository).where(m.Repository.id == rid).with_for_update())
+                if not repo:
+                    counts["skipped"] += 1
+                    continue
                 snap = _latest_snapshot(session, repo)
                 if not snap:
                     counts["skipped"] += 1

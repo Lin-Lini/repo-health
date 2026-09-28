@@ -27,6 +27,8 @@ def _parse_dt(value: object) -> datetime | None:
 
 def _from_uploads(stats: SecurityStats, uploads: list[dict]) -> str | None:
     """Заполняет stats из последней выгрузки. Возвращает пояснение, если findings не получены."""
+    if not uploads:
+        return None
     latest = max(uploads, key=lambda u: str(u.get("uploaded_at") or ""))
     stats.source = latest.get("source") or latest.get("kind") or "upload"
     stats.scanning_enabled = True

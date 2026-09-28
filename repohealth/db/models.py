@@ -163,7 +163,7 @@ class UserCredential(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     provider: Mapped[str] = mapped_column(String(20), default="sourcecraft_pat")
-    encrypted_token: Mapped[bytes] = mapped_column(Text().with_variant(String, "postgresql"))
+    encrypted_token: Mapped[str] = mapped_column(Text().with_variant(String, "postgresql"))
     scopes: Mapped[str] = mapped_column(String(200), default="")
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

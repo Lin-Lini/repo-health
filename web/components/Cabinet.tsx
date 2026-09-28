@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE, formatDate, relativeDays, scoreColor } from "@/lib/api";
 
 interface Me {
@@ -43,6 +43,7 @@ export function CabinetClient() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const reloadTimer = useRef<number | null>(null);
 
   const loadMe = useCallback(async () => {
     try {
@@ -66,7 +67,10 @@ export function CabinetClient() {
 
   useEffect(() => {
     const id = window.setTimeout(() => void loadMe(), 0);
-    return () => window.clearTimeout(id);
+    return () => {
+      window.clearTimeout(id);
+      if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
+    };
   }, [loadMe]);
 
   useEffect(() => {
@@ -101,7 +105,8 @@ export function CabinetClient() {
     try {
       await call(`/api/v1/me/repos/${repo.org}/${repo.slug}/analyze`, { method: "POST" });
       setNotice(`Анализ ${repo.full_name} поставлен в очередь. Результат появится через несколько секунд.`);
-      setTimeout(() => void loadRepos(), 8000);
+      if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
+      reloadTimer.current = window.setTimeout(() => void loadRepos(), 8000);
     } catch (e) {
       setError(e instanceof Error ? e.message : "ошибка");
     } finally {

@@ -27,3 +27,28 @@ def test_iter_commits_parses_numstat(tmp_path: Path):
     assert not first.is_bot and first.author_key == "dev@example.com"
     files = list(gitmod.iter_archive(repo))
     assert files and files[0].path == "a.py" and b"TODO" in files[0].data
+
+
+def test_clone_bare_keeps_token_out_of_process_args(monkeypatch, tmp_path: Path):
+    token = "sc_secret_token"
+    calls = []
+
+    def fake_run(args, cwd=None, timeout=600, env=None):
+        calls.append({"args": args, "cwd": cwd, "timeout": timeout, "env": env})
+        if args[:2] == ["git", "clone"]:
+            assert Path(env["GIT_ASKPASS"]).exists()
+        if args == ["git", "rev-parse", "HEAD"]:
+            return "abc123\n"
+        return ""
+
+    monkeypatch.setattr(gitmod, "_run", fake_run)
+
+    result = gitmod.clone_bare("org/name", "repo:demo", "main", token, tmp_path, retries=1)
+
+    clone = calls[0]
+    assert token not in " ".join(clone["args"])
+    assert clone["env"]["SOURCECRAFT_GIT_TOKEN"] == token
+    assert not Path(clone["env"]["GIT_ASKPASS"]).is_relative_to(result.path)
+    assert not Path(clone["env"]["GIT_ASKPASS"]).exists()
+    assert result.path.name.startswith("repo__")
+    gitmod.cleanup(result.path)

@@ -148,6 +148,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
   const movement = history.length > 1 ? Math.round(((history.at(-1)?.total ?? 0) - (history[0]?.total ?? 0)) * 10) / 10 : null;
   const facts = (snapshot?.facts ?? []).filter((f: Fact) => f.value !== null && f.value !== undefined);
   const noDataCount = score?.no_data.length ?? 0;
+  const snapshotHash = snapshot?.content_hash ? snapshot.content_hash.slice(0, 16) : "—";
 
   return (
     <div className="space-y-6">
@@ -386,7 +387,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
         <div className="card p-4 text-[12.5px] text-muted space-y-1.5">
           <div className="text-ink font-medium text-[13px]">Воспроизводимость</div>
           <div>
-            Оценка получена детерминированно из снапшота <code className="font-mono">{snapshot?.content_hash.slice(0, 16)}</code> по методике
+            Оценка получена детерминированно из снапшота <code className="font-mono">{snapshotHash}</code> по методике
             версии {score?.methodology_version}. Повторный расчёт на тех же данных даёт тот же результат.
           </div>
           <div>

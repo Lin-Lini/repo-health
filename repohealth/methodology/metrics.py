@@ -27,6 +27,13 @@ def _ok(snap: Snapshot, source: str) -> bool:
     return st in (SourceStatus.OK, SourceStatus.PARTIAL)
 
 
+def _sort_dt(value: datetime | str | None) -> datetime:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=UTC)
+    parsed = _parse(value)
+    return parsed or datetime.min.replace(tzinfo=UTC)
+
+
 def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, Any], dict[str, list[str]]]:
     """Возвращает (raw-метрики, evidence: id метрики → ключи фактов)."""
     now = now or datetime.now(UTC)
@@ -59,7 +66,12 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
             raw["code.todo_old_share"] = (code.todo_old_180d or 0) / code.todo_blamed
         ev["code.todo_old_share"] = ["code.todo_old_180d"]
         test_lines = code.test_lines if code.test_files else 0
-        raw["code.tests_ratio"] = test_lines / code.code_lines if code.test_files else (0.0001 if (tree and tree.test_paths) else 0.0)
+        if code.test_files:
+            raw["code.tests_ratio"] = test_lines / max(code.code_lines, 1)
+        elif tree and tree.test_paths:
+            raw["code.tests_ratio"] = 0.0001
+        else:
+            raw["code.tests_ratio"] = 0.0
         ev["code.tests_ratio"] = ["code.test_files"]
         raw["code.heavy_files_share"] = (code.large_files + code.binary_files) / max(code.files_scanned + code.files_skipped_large, 1)
     if files:
@@ -126,7 +138,7 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
                 statuses.append((run.created_at, run.status))
             if run.started_at and run.finished_at:
                 durations.append((run.finished_at - run.started_at).total_seconds() / 60)
-        raw["ci.pr_trigger"] = any(r.event_type == "pr_update" for r in ci.runs) or ("pull_request" in ci.config_triggers)
+        raw["ci.pr_trigger"] = any(r.event_type == "pr_update" for r in ci.runs) or ("pull_request" in (ci.config_triggers or []))
         ev["ci.success_rate"] = ["ci.runs_seen"]
     elif ci and ci.pr_workflow_statuses:
         for w in ci.pr_workflow_statuses:
@@ -137,7 +149,7 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
     elif ci and ci.config_triggers:
         raw["ci.pr_trigger"] = "pull_request" in ci.config_triggers
     final = [(d, s) for d, s in statuses if s in ("success", "failed", "timeout")]
-    final.sort(key=lambda x: (x[0] or datetime.min.replace(tzinfo=UTC)))
+    final.sort(key=lambda x: _sort_dt(x[0]))
     last = final[-30:]
     if last:
         weights = [0.5 + 0.5 * i / max(len(last) - 1, 1) for i in range(len(last))]  # свежие важнее

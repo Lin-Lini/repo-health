@@ -32,8 +32,11 @@ def enqueue_due(batch: int = 500) -> int:
             ).all()
             for r in due:
                 heavy = (r.counters or {}).get("branches", 0) >= 100
-                (analyze_repo_heavy if heavy else analyze_repo).send(r.org_slug, r.slug, "schedule")
-                enqueued += 1
+                try:
+                    (analyze_repo_heavy if heavy else analyze_repo).send(r.org_slug, r.slug, "schedule")
+                    enqueued += 1
+                except Exception:  # noqa: BLE001
+                    log.exception("scheduler.enqueue_failed", repo=f"{r.org_slug}/{r.slug}", heavy=heavy)
     log.info("scheduler.enqueued", count=enqueued)
     return enqueued
 
@@ -41,16 +44,22 @@ def enqueue_due(batch: int = 500) -> int:
 def run_discovery() -> None:
     from repohealth.worker.tasks import discover_catalog_task
 
-    discover_catalog_task.send()
-    log.info("scheduler.discovery_sent")
+    try:
+        discover_catalog_task.send()
+        log.info("scheduler.discovery_sent")
+    except Exception:  # noqa: BLE001
+        log.exception("scheduler.discovery_send_failed")
 
 
 def run_screening() -> None:
     from repohealth.worker.tasks import screen_catalog_task
 
     s = get_settings()
-    screen_catalog_task.send(s.screening_batch, s.screening_per_tier, s.screening_min_confidence)
-    log.info("scheduler.screening_sent", limit=s.screening_batch, per_tier=s.screening_per_tier)
+    try:
+        screen_catalog_task.send(s.screening_batch, s.screening_per_tier, s.screening_min_confidence)
+        log.info("scheduler.screening_sent", limit=s.screening_batch, per_tier=s.screening_per_tier)
+    except Exception:  # noqa: BLE001
+        log.exception("scheduler.screening_send_failed", limit=s.screening_batch, per_tier=s.screening_per_tier)
 
 
 def run_rank_refresh() -> None:

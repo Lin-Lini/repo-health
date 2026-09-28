@@ -10,6 +10,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   const names = raw.split(",").map((x) => x.trim()).filter(Boolean);
   const data = names.length >= 2 ? await api.compare(names).catch(() => null) : null;
   const suggestions = await api.leaderboard("?page_size=8").catch(() => [] as RepoSummary[]);
+  const baseSuggestion = suggestions[0] ?? null;
 
   return (
     <div className="space-y-5">
@@ -34,10 +35,10 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
         <div className="card p-5">
           <div className="text-[13px] text-muted mb-2">Например, из топа рейтинга:</div>
           <div className="flex flex-wrap gap-2">
-            {suggestions.slice(0, 6).map((r) => (
+            {baseSuggestion && suggestions.slice(1, 7).map((r) => (
               <Link
                 key={r.id}
-                href={`/compare?repos=${suggestions[0].full_name},${r.full_name}`}
+                href={`/compare?repos=${baseSuggestion.full_name},${r.full_name}`}
                 className="chip"
               >
                 {r.full_name}

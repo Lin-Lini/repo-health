@@ -5,6 +5,7 @@ TLS-соединения обрываются, поэтому клон выпо�
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -64,19 +65,50 @@ class GitError(Exception):
     pass
 
 
-def _run(args: list[str], cwd: Path | None = None, timeout: int = 600) -> str:
-    proc = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+def _run(args: list[str], cwd: Path | None = None, timeout: int = 600, env: dict[str, str] | None = None) -> str:
+    proc = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout,
+                          env={**os.environ, "GIT_TERMINAL_PROMPT": "0", **(env or {})})
     if proc.returncode != 0:
         raise GitError(proc.stderr.strip()[:500])
     return proc.stdout
+
+
+def _repo_digest(org: str, slug: str) -> str:
+    return hashlib.sha256(f"{org}/{slug}".encode()).hexdigest()[:12]
+
+
+def _clone_prefix(org: str, slug: str) -> str:
+    return f"repo__{_repo_digest(org, slug)}__"
+
+
+def _auth_prefix(org: str, slug: str) -> str:
+    digest = hashlib.sha256(f"{org}/{slug}".encode()).hexdigest()[:12]
+    return f"auth__{digest}__"
+
+
+def _write_askpass(dst: Path) -> Path:
+    script = dst / ".git-askpass.sh"
+    script.write_text(
+        "#!/bin/sh\n"
+        "case \"$1\" in\n"
+        "*Username*) printf '%s\\n' x-token ;;\n"
+        "*Password*) printf '%s\\n' \"$SOURCECRAFT_GIT_TOKEN\" ;;\n"
+        "*) printf '\\n' ;;\n"
+        "esac\n",
+        encoding="utf-8",
+    )
+    script.chmod(0o700)
+    return script
 
 
 def clone_bare(org: str, slug: str, branch: str, token: str, workdir: Path, host: str = "git.sourcecraft.dev",
                shallow_since: str | None = None, timeout: int = 600, retries: int = 5) -> CloneResult:
     """Bare-клон одной ветки. shallow_since='2.years' даёт усечённую историю для крупных репозиториев."""
     workdir.mkdir(parents=True, exist_ok=True)
-    dst = Path(tempfile.mkdtemp(prefix=f"{org}__{slug}__", dir=workdir))
-    url = f"https://x-token:{token}@{host}/{org}/{slug}.git"
+    dst = Path(tempfile.mkdtemp(prefix=_clone_prefix(org, slug), dir=workdir))
+    auth_dir = Path(tempfile.mkdtemp(prefix=_auth_prefix(org, slug), dir=workdir))
+    auth_env = {"SOURCECRAFT_GIT_TOKEN": token}
+    url = f"https://{host}/{org}/{slug}.git"
     args = ["git", "clone", "--bare", "--single-branch", "--branch", branch, "--quiet"]
     if shallow_since:
         args.append(f"--shallow-since={shallow_since}")
@@ -84,16 +116,23 @@ def clone_bare(org: str, slug: str, branch: str, token: str, workdir: Path, host
     t0 = time.monotonic()
     for attempt in range(retries):
         shutil.rmtree(dst, ignore_errors=True)
+        shutil.rmtree(auth_dir, ignore_errors=True)
+        dst.mkdir(parents=True, exist_ok=True)
+        auth_dir.mkdir(parents=True, exist_ok=True)
+        askpass = _write_askpass(auth_dir)
+        auth_env["GIT_ASKPASS"] = str(askpass)
         try:
-            _run([*args, url, str(dst)], timeout=timeout)
+            _run([*args, url, str(dst)], timeout=timeout, env=auth_env)
             head = _run(["git", "rev-parse", "HEAD"], cwd=dst).strip()
             size = sum(f.stat().st_size for f in dst.rglob("*") if f.is_file())
+            shutil.rmtree(auth_dir, ignore_errors=True)
             return CloneResult(dst, bool(shallow_since), time.monotonic() - t0, size, head, branch)
         except (GitError, subprocess.TimeoutExpired) as exc:
             last = str(exc).replace(token, "***")
             log.warning("git.clone.retry", repo=f"{org}/{slug}", attempt=attempt + 1, error=last[:160])
             time.sleep(min(20, 2**attempt))
     shutil.rmtree(dst, ignore_errors=True)
+    shutil.rmtree(auth_dir, ignore_errors=True)
     raise GitError(f"clone failed after {retries} attempts: {last}")
 
 

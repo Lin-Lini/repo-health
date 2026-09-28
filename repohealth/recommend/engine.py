@@ -72,7 +72,8 @@ def recommend(snap: Snapshot, result: ScoreResult, methodology: dict[str, Any] |
                     + "; ".join(blocking) + ".")
         priority = sev_w[rule["severity"]] * max(delta or 0.0, 0.5) / eff_w[rule["effort"]] + (100 if resolves in active_gates else 0)
         link = rule.get("link") or ""
-        url = snap.meta.web_url + link.replace("{branch}", snap.meta.default_branch) if link else snap.meta.web_url
+        branch = snap.meta.default_branch or "main"
+        url = snap.meta.web_url + link.replace("{branch}", branch) if link else snap.meta.web_url
         evidence = [{"key": k, "url": fact_urls.get(k, url)} for k in rule.get("evidence", [])]
         if link and url not in {e["url"] for e in evidence}:
             evidence.append({"key": "страница в SourceCraft", "url": url})

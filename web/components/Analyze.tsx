@@ -1,13 +1,18 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { API_BASE } from "@/lib/api";
 
 export function AnalyzeButton({ org, slug }: { org: string; slug: string }) {
   const router = useRouter();
   const [state, setState] = useState<"idle" | "busy" | "queued" | "error">("idle");
   const [message, setMessage] = useState("");
+  const refreshTimer = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current);
+  }, []);
 
   async function run() {
     setState("busy");
@@ -21,7 +26,8 @@ export function AnalyzeButton({ org, slug }: { org: string; slug: string }) {
       }
       setState("queued");
       setMessage(body.status === "already_running" ? "анализ уже выполняется" : "в очереди, обновим через несколько секунд");
-      setTimeout(() => router.refresh(), 7000);
+      if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current);
+      refreshTimer.current = window.setTimeout(() => router.refresh(), 7000);
     } catch (e) {
       setState("error");
       setMessage(e instanceof Error ? e.message : "ошибка");

@@ -5,7 +5,9 @@
 """
 from __future__ import annotations
 
+import ast
 import math
+import operator
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import lru_cache
@@ -84,9 +86,84 @@ def _clamp(v: float) -> float:
     return max(0.0, min(1.0, round(v, 4)))
 
 
+_CMP_OPS = {
+    ast.Eq: operator.eq,
+    ast.NotEq: operator.ne,
+    ast.Lt: operator.lt,
+    ast.LtE: operator.le,
+    ast.Gt: operator.gt,
+    ast.GtE: operator.ge,
+    ast.Is: operator.is_,
+    ast.IsNot: operator.is_not,
+}
+
+_BIN_OPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.Mod: operator.mod,
+}
+
+_ALLOWED_NAMES = {"raw", "norm", "cat"}
+
+
+def _safe_expr(node: ast.AST, scope: dict[str, Any]) -> Any:
+    if isinstance(node, ast.Expression):
+        return _safe_expr(node.body, scope)
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, ast.Name):
+        if node.id in _ALLOWED_NAMES:
+            return scope[node.id]
+        if node.id in {"True", "False", "None"}:
+            return {"True": True, "False": False, "None": None}[node.id]
+        raise ValueError(f"name is not allowed: {node.id}")
+    if isinstance(node, ast.BoolOp):
+        values = [_safe_expr(v, scope) for v in node.values]
+        if isinstance(node.op, ast.And):
+            return all(values)
+        if isinstance(node.op, ast.Or):
+            return any(values)
+        raise ValueError("bool op is not allowed")
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return not _safe_expr(node.operand, scope)
+    if isinstance(node, ast.BinOp) and type(node.op) in _BIN_OPS:
+        return _BIN_OPS[type(node.op)](_safe_expr(node.left, scope), _safe_expr(node.right, scope))
+    if isinstance(node, ast.Compare):
+        left = _safe_expr(node.left, scope)
+        for op, comparator in zip(node.ops, node.comparators, strict=True):
+            right = _safe_expr(comparator, scope)
+            fn = _CMP_OPS.get(type(op))
+            if fn is None or not fn(left, right):
+                return False
+            left = right
+        return True
+    if isinstance(node, ast.Subscript):
+        container = _safe_expr(node.value, scope)
+        key = _safe_expr(node.slice, scope)
+        return container[key]
+    if isinstance(node, ast.Call):
+        if isinstance(node.func, ast.Attribute) and node.func.attr == "get":
+            target = _safe_expr(node.func.value, scope)
+            if not isinstance(target, dict):
+                raise ValueError("get target is not a dict")
+            args = [_safe_expr(arg, scope) for arg in node.args]
+            if len(args) not in (1, 2) or node.keywords:
+                raise ValueError("dict.get accepts one or two positional args")
+            return target.get(*args)
+        if isinstance(node.func, ast.Name) and node.func.id in {"min", "max"}:
+            args = [_safe_expr(arg, scope) for arg in node.args]
+            if node.keywords:
+                raise ValueError("keywords are not allowed")
+            return {"min": min, "max": max}[node.func.id](*args)
+    raise ValueError(f"expression node is not allowed: {type(node).__name__}")
+
+
 def _eval(expr: str, raw: dict[str, Any], norm: dict[str, float | None], cat: dict[str, float | None]) -> bool:
     try:
-        return bool(eval(expr, {"__builtins__": {}}, {"raw": raw, "norm": norm, "cat": cat, "min": min, "max": max}))  # noqa: S307
+        tree = ast.parse(expr, mode="eval")
+        return bool(_safe_expr(tree, {"raw": raw, "norm": norm, "cat": cat}))
     except Exception:  # noqa: BLE001
         return False
 
