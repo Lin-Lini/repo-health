@@ -43,9 +43,101 @@ function buildQuery(s: Search, patch: Record<string, string | undefined>): strin
 
 function Chip({ active, href, children }: { active: boolean; href: string; children: React.ReactNode }) {
   return (
-    <Link href={href} className="chip" data-active={active}>
+    <Link href={href} className="chip focus-ring" data-active={active}>
       {children}
     </Link>
+  );
+}
+
+function StatCard({ label, value, note, tone = "ink" }: { label: string; value: React.ReactNode; note?: string; tone?: "ink" | "accent" | "teal" | "warn" }) {
+  const color = tone === "accent" ? "text-accent" : tone === "teal" ? "text-teal" : tone === "warn" ? "text-warn" : "text-ink";
+  return (
+    <div className="metric">
+      <div className={`metric-value ${color}`}>{value}</div>
+      <div className="metric-label">{label}</div>
+      {note && <div className="mt-1 text-[11.5px] text-muted">{note}</div>}
+    </div>
+  );
+}
+
+function ScoreLegend() {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-muted">
+      <span className="font-medium text-ink">Шкала:</span>
+      <span className="inline-flex items-center gap-1.5"><span className="score-dot text-good" />70–100 устойчиво</span>
+      <span className="inline-flex items-center gap-1.5"><span className="score-dot text-warn" />40–69 есть риски</span>
+      <span className="inline-flex items-center gap-1.5"><span className="score-dot text-bad" />0–39 требует внимания</span>
+      <span className="inline-flex items-center gap-1.5"><span className="score-dot text-none" />нет данных не штрафуется</span>
+    </div>
+  );
+}
+
+function JourneyPanel({ stats, repos }: { stats: Awaited<ReturnType<typeof api.stats>> | null; repos: RepoSummary[] }) {
+  const compare = repos.filter((r) => r.total !== null).slice(0, 3).map((r) => r.full_name).join(",");
+  const steps = [
+    {
+      title: "Найти проект",
+      text: "Откройте карточку из рейтинга: там видно факты, источники и рекомендации.",
+      href: "#catalog",
+      action: "К рейтингу",
+    },
+    {
+      title: "Сравнить кандидатов",
+      text: "Поставьте рядом до пяти репозиториев и посмотрите профиль категорий.",
+      href: compare ? `/compare?repos=${compare}` : "/compare",
+      action: "Сравнить",
+    },
+    {
+      title: "Проверить свой репозиторий",
+      text: "Подключите токен SourceCraft, запустите анализ и загрузите SARIF/SBOM для Security.",
+      href: "/cabinet",
+      action: "В кабинет",
+    },
+  ];
+  return (
+    <section className="grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-4 items-stretch">
+      <div className="card p-5">
+        <div className="flex items-start justify-between gap-5 flex-wrap">
+          <div className="max-w-[680px]">
+            <div className="text-[12px] text-accent font-medium">SourceCraft Repo Health</div>
+            <h1 className="text-[26px] font-semibold tracking-tight mt-1">Рейтинг здоровья репозиториев, который объясняет каждую оценку</h1>
+            <p className="text-muted mt-2">
+              Score считает техническое состояние проекта по фактам из SourceCraft: код, активность, документация, CI/CD, issues и AppSec-данные.
+              Популярность показана отдельно и не подменяет качество.
+            </p>
+          </div>
+          {stats && (
+            <div className="grid grid-cols-2 gap-x-6 gap-y-4 min-w-[270px]">
+              <StatCard label="в каталоге" value={stats.repositories.toLocaleString("ru-RU")} />
+              <StatCard label="с рассчитанным Score" value={stats.scored.toLocaleString("ru-RU")} tone="accent" />
+              <StatCard label="покрытие анализа" value={`${stats.score_coverage_pct}%`} tone="teal" />
+              <StatCard label="к скринингу" value={stats.screening.needs_screening.toLocaleString("ru-RU")} tone="warn" />
+            </div>
+          )}
+        </div>
+        <div className="mt-5 pt-4 border-t border-line flex flex-col md:flex-row md:items-center gap-3 md:justify-between">
+          <ScoreLegend />
+          {stats && (
+            <div className="text-[12px] text-muted md:text-right">
+              SourceCraft · каталог {relativeDays(stats.sync.catalog_synced_at)} · анализ {relativeDays(stats.sync.last_analysis_at)}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-3">
+        {steps.map((step, i) => (
+          <Link key={step.title} href={step.href} className="card p-4 hover:border-accent transition-colors focus-ring">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex size-6 items-center justify-center rounded-md bg-accent-soft text-accent text-[12px] font-semibold">{i + 1}</span>
+              <span className="font-medium text-[13.5px]">{step.title}</span>
+            </div>
+            <p className="text-muted text-[12.5px] mt-2">{step.text}</p>
+            <div className="text-accent text-[12.5px] mt-3 font-medium">{step.action} →</div>
+          </Link>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -222,39 +314,17 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-8 flex-wrap">
-        <div className="max-w-[760px]">
-          <h1 className="text-[24px] font-semibold tracking-tight">Рейтинг здоровья открытых репозиториев</h1>
-          <p className="text-muted mt-1.5">
-            Repo Health Score от 0 до 100 по шести категориям. Место определяет здоровье проекта, а не популярность:
-            оценки сообщества показаны отдельной колонкой и не входят в расчёт.
-          </p>
-          {stats && (
-            <p className="text-[12.5px] text-muted mt-2">
-              Источник: {stats.sync.source} · каталог {relativeDays(stats.sync.catalog_synced_at)} · анализ {relativeDays(stats.sync.last_analysis_at)} ·
-              автообновление: каталог {stats.sync.discovery_hours}ч, скрининг {stats.sync.screening_minutes}мин
-            </p>
-          )}
+      <JourneyPanel stats={stats} repos={repos} />
+
+      <div id="catalog" className="flex items-end justify-between gap-4 flex-wrap pt-1">
+        <div>
+          <h2 className="text-[18px] font-semibold tracking-tight">Каталог с оценкой здоровья</h2>
+          <p className="text-muted text-[13px] mt-1">Фильтруйте, сравнивайте и переходите в подробный анализ с фактами.</p>
         </div>
-        {stats && (
-          <div className="flex gap-5 shrink-0 flex-wrap justify-start md:justify-end">
-            {[
-              { label: "в каталоге", value: stats.repositories.toLocaleString("ru-RU") },
-              { label: "с рассчитанным Score", value: stats.scored.toLocaleString("ru-RU") },
-              { label: "покрытие анализа", value: `${stats.score_coverage_pct}%` },
-              { label: "к скринингу", value: stats.screening.needs_screening.toLocaleString("ru-RU") },
-              { label: "средний по оценённым", value: stats.average_score ?? "—" },
-            ].map((x) => (
-              <div key={x.label}>
-                <div className="text-[20px] font-semibold tabular-nums leading-tight">{x.value}</div>
-                <div className="text-[12px] text-muted">{x.label}</div>
-              </div>
-            ))}
-          </div>
-        )}
+        {stats && <StatCard label="средний Score по оценённым" value={stats.average_score ?? "—"} />}
       </div>
 
-      <div className="card p-3.5 space-y-2.5">
+      <div className="card p-3.5 space-y-3 sticky top-[66px] z-20">
         <div className="flex flex-wrap items-center gap-2">
           <form action="/" className="flex flex-wrap items-center gap-2">
             {sort !== "score" && <input type="hidden" name="sort" value={sort} />}
@@ -265,7 +335,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
               name="q"
               defaultValue={one(s, "q") ?? ""}
               placeholder="Поиск: org/slug"
-              className="px-3 py-1.5 rounded-lg border border-line bg-surface text-[13px] w-[210px] outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft"
+              className="px-3 py-1.5 rounded-lg border border-line bg-surface text-[13px] w-[210px] focus-ring"
             />
             <button type="submit" className="btn">
               Найти

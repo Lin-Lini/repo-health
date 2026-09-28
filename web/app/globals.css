@@ -2,34 +2,38 @@
 
 :root {
   /* Поверхности и текст */
-  --bg: #f6f7f9;
+  --bg: #f4f5f7;
   --surface: #ffffff;
-  --surface-2: #fbfcfd;
-  --ink: #0f1729;
-  --ink-2: #344054;
-  --muted: #6b7684;
-  --line: #e6e9ef;
-  --line-strong: #d3d8e0;
+  --surface-2: #fbfbfd;
+  --surface-3: #f2f3f8;
+  --ink: #00081a;
+  --ink-2: #333948;
+  --muted: #666b76;
+  --line: #e6e6e8;
+  --line-strong: #ccced1;
 
   /* Смысловые цвета */
-  --accent: #3355d8;
-  --accent-soft: #eef1fd;
-  --good: #0d9b5b;
+  --accent: #8f52cc;
+  --accent-soft: #eee5f7;
+  --teal: #027bf3;
+  --teal-soft: #e8f2ff;
+  --good: #0f8f4f;
   --good-soft: #e8f6ef;
-  --warn: #c98a00;
-  --warn-soft: #fdf3e0;
+  --warn: #9a6a00;
+  --warn-soft: #fff4cc;
   --bad: #cf3b3b;
   --bad-soft: #fdeded;
-  --none: #98a2b3;
+  --none: #999ca3;
 
-  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04);
-  --shadow-md: 0 4px 14px rgba(16, 24, 40, 0.07);
+  --shadow-sm: 0 1px 2px rgba(0, 8, 26, 0.04);
+  --shadow-md: 0 4px 14px rgba(0, 8, 26, 0.07);
 }
 
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-muted: var(--muted);
@@ -37,6 +41,8 @@
   --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-teal: var(--teal);
+  --color-teal-soft: var(--teal-soft);
   --color-good: var(--good);
   --color-good-soft: var(--good-soft);
   --color-warn: var(--warn);
@@ -65,14 +71,14 @@ body {
 .card {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 8px;
   box-shadow: var(--shadow-sm);
 }
 
 .card-flat {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 8px;
 }
 
 .link {
@@ -89,7 +95,7 @@ body {
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 8px;
+  border-radius: 7px;
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink-2);
@@ -124,7 +130,7 @@ body {
   align-items: center;
   gap: 5px;
   padding: 4.5px 10px;
-  border-radius: 7px;
+  border-radius: 6px;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--muted);
@@ -187,6 +193,68 @@ body {
   font-size: 11.5px;
   line-height: 1.6;
   border: 1px solid transparent;
+}
+
+.metric {
+  min-width: 0;
+}
+.metric-value {
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.metric-label {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.step-tile {
+  position: relative;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.step-tile[data-active="true"] {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--line));
+  background: var(--accent-soft);
+}
+.step-index {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: var(--surface-3);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 650;
+}
+.step-tile[data-active="true"] .step-index {
+  background: var(--accent);
+  color: #fff;
+}
+
+.focus-ring {
+  outline: none;
+}
+.focus-ring:focus-visible {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.score-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: currentColor;
 }
 
 .skeleton {

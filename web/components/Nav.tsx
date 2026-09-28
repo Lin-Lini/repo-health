@@ -17,10 +17,11 @@ export function Nav() {
     <header className="bg-surface/85 backdrop-blur-md border-b border-line sticky top-0 z-30">
       <div className="mx-auto max-w-[1240px] px-4 md:px-7 h-[54px] flex items-center gap-3 md:gap-7 min-w-0">
         <Link href="/" className="font-semibold text-[15px] tracking-tight flex items-center gap-2 shrink-0">
-          <span className="inline-flex items-center justify-center size-[22px] rounded-[6px] bg-ink text-white text-[12px] font-bold">
-            R
+          <span className="inline-flex items-center justify-center size-[24px] rounded-[7px] bg-ink text-white text-[12px] font-bold">
+            RH
           </span>
-          <span className="hidden sm:inline">Repo</span><span className="text-accent">Health</span>
+          <span className="hidden sm:inline">Repo</span>
+          <span className="text-accent">Health</span>
         </Link>
         <nav className="flex items-center gap-1 min-w-0 overflow-x-auto">
           {NAV.map((n) => (
@@ -35,14 +36,19 @@ export function Nav() {
             </Link>
           ))}
         </nav>
-        <a
-          href="https://sourcecraft.dev/find/repositories"
-          className="ml-auto hidden md:inline text-[13px] text-muted hover:text-ink transition-colors shrink-0"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Каталог SourceCraft ↗
-        </a>
+        <div className="ml-auto hidden md:flex items-center gap-2 shrink-0">
+          <a
+            href="https://sourcecraft.dev/find/repositories"
+            className="text-[13px] text-muted hover:text-ink transition-colors"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Каталог SourceCraft ↗
+          </a>
+          <Link href="/cabinet" className="btn btn-primary !py-1.5">
+            Проверить свой репозиторий
+          </Link>
+        </div>
       </div>
     </header>
   );

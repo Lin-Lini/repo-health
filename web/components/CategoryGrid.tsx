@@ -10,8 +10,8 @@ export function CategoryGrid({ categories }: { categories: Category[] }) {
         const gates = c.gates.filter((g) => g.applied);
         return (
           <div key={c.id} className={`card p-4 ${ok ? "" : "bg-surface-2"}`}>
-            <div className="flex items-baseline justify-between gap-2">
-              <span className={`text-[13px] font-medium ${ok ? "text-ink" : "text-none"}`}>{c.title}</span>
+            <div className="flex items-start justify-between gap-2">
+              <span className={`text-[13px] font-medium leading-snug min-w-0 ${ok ? "text-ink" : "text-none"}`}>{c.title}</span>
               <span className="text-[11.5px] text-muted shrink-0">вес {Math.round(c.weight)}%</span>
             </div>
             {ok ? (

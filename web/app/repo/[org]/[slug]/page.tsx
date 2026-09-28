@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { API_BASE, api, CATEGORY_SHORT, formatDate, relativeDays, scoreColor, type Category, type Fact, type HistoryImpact } from "@/lib/api";
+import { API_BASE, api, CATEGORY_SHORT, formatDate, relativeDays, scoreColor, type Category, type Fact, type HistoryImpact, type RepoView } from "@/lib/api";
 import { NoDataIcon, ScoreRing } from "@/components/ScoreRing";
 import { CategoryGrid } from "@/components/CategoryGrid";
 import { Recommendations } from "@/components/WhatIf";
@@ -140,6 +140,101 @@ function FactValue({ value }: { value: unknown }) {
   return <>{String(value)}</>;
 }
 
+function StatusDot({ tone }: { tone: "good" | "warn" | "bad" | "none" }) {
+  const color = tone === "good" ? "text-good" : tone === "warn" ? "text-warn" : tone === "bad" ? "text-bad" : "text-none";
+  return <span className={`score-dot ${color} mt-[5px] shrink-0`} />;
+}
+
+function coverageText(status: string | undefined): string {
+  if (!status) return "—";
+  return COVERAGE_LABEL[status]?.text ?? status;
+}
+
+function DecisionPanel({
+  repo,
+  score,
+  categories,
+  recommendations,
+  snapshot,
+  org,
+  slug,
+}: {
+  repo: RepoView["repository"];
+  score: RepoView["score"];
+  categories: Category[];
+  recommendations: RepoView["recommendations"];
+  snapshot: RepoView["snapshot"];
+  org: string;
+  slug: string;
+}) {
+  const known = categories.filter((c) => c.status === "ok" && c.score !== null);
+  const weakest = [...known].sort((a, b) => (a.score ?? 101) - (b.score ?? 101))[0] ?? null;
+  const missing = categories.filter((c) => c.status !== "ok" || c.score === null);
+  const primary = recommendations[0] ?? null;
+  const security = snapshot?.coverage.security?.status;
+  const ci = snapshot?.coverage.ci?.status;
+  const confidence = score ? Math.round(score.confidence * 100) : null;
+
+  return (
+    <section className="grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-4">
+      <div className="card p-4">
+        <div className="flex items-start gap-2.5">
+          <StatusDot tone={primary ? (primary.severity === "high" || primary.severity === "critical" ? "bad" : "warn") : score ? "good" : "none"} />
+          <div className="min-w-0">
+            <div className="text-[12px] text-muted">Следующий фокус</div>
+            <h2 className="text-[16px] font-semibold mt-0.5">
+              {primary ? primary.title : score ? "Критичных рекомендаций нет" : "Нужен первый анализ"}
+            </h2>
+            <p className="text-muted text-[13px] mt-1.5">
+              {primary ? primary.action : score ? "Проверьте источники данных и сравните проект с соседями по рейтингу." : "После сбора снапшота появятся категории, факты и воспроизводимый Score."}
+            </p>
+            {primary && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px]">
+                <span className="pill bg-warn-soft text-warn border-warn/25">{primary.severity_title}</span>
+                <span className="pill bg-surface-2 border-line text-muted">{primary.effort_title}</span>
+                {primary.expected_delta !== null && <span className="pill bg-good-soft text-good border-good/20">+{primary.expected_delta} к Score</span>}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="card p-4">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <div className="text-[11.5px] text-muted">Слабая категория</div>
+            <div className="font-semibold mt-0.5" style={{ color: scoreColor(weakest?.score) }}>
+              {weakest ? `${weakest.title} · ${weakest.score}` : "—"}
+            </div>
+          </div>
+          <div>
+            <div className="text-[11.5px] text-muted">Достоверность</div>
+            <div className="font-semibold mt-0.5">{confidence !== null ? `${confidence}%` : "—"}</div>
+          </div>
+          <div>
+            <div className="text-[11.5px] text-muted">Нет данных</div>
+            <div className="font-semibold mt-0.5">{missing.length ? missing.map((c) => CATEGORY_SHORT[c.id]).slice(0, 2).join(", ") : "нет"}</div>
+          </div>
+          <div>
+            <div className="text-[11.5px] text-muted">Security / CI</div>
+            <div className="font-semibold mt-0.5">{coverageText(security)} / {coverageText(ci)}</div>
+          </div>
+        </div>
+        <div className="mt-3 pt-3 border-t border-line flex flex-wrap gap-2">
+          <Link href={`/compare?repos=${repo.full_name}`} className="btn">
+            Сравнить
+          </Link>
+          <a href={`${API_BASE}/api/v1/repos/${org}/${slug}/report.md`} className="btn">
+            Markdown
+          </a>
+          <a href={repo.web_url} target="_blank" rel="noreferrer" className="btn">
+            SourceCraft ↗
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default async function RepoPage({ params }: { params: Promise<{ org: string; slug: string }> }) {
   const { org, slug } = await params;
   const view = await api.repo(org, slug).catch(() => null);
@@ -231,6 +326,8 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
       </div>
 
       <ImpactPanel impact={view.impact} />
+
+      <DecisionPanel repo={repo} score={score} categories={categories} recommendations={recommendations} snapshot={snapshot} org={org} slug={slug} />
 
       <section className="space-y-3">
         <h2 className="text-[17px] font-semibold">Оценки по категориям</h2>

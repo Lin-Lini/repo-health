@@ -36,6 +36,39 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+function FlowSteps({ me, repos }: { me: Me; repos: MyRepo[] | null }) {
+  const steps = [
+    {
+      title: "Вход",
+      state: me.authenticated ? "готово" : "нужно войти",
+      active: !me.authenticated,
+    },
+    {
+      title: "Доступ SourceCraft",
+      state: me.token_connected ? "токен подключён" : "нужен токен",
+      active: me.authenticated && !me.token_connected,
+    },
+    {
+      title: "Анализ",
+      state: repos ? `${repos.length} реп.` : "список появится здесь",
+      active: Boolean(me.authenticated && me.token_connected),
+    },
+  ];
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      {steps.map((step, i) => (
+        <div key={step.title} className="step-tile" data-active={step.active}>
+          <div className="flex items-center gap-2">
+            <span className="step-index">{i + 1}</span>
+            <span className="font-medium text-[13px]">{step.title}</span>
+          </div>
+          <div className="text-muted text-[12.5px] mt-2">{step.state}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function CabinetClient() {
   const [me, setMe] = useState<Me | null>(null);
   const [repos, setRepos] = useState<MyRepo[] | null>(null);
@@ -144,6 +177,8 @@ export function CabinetClient() {
         </p>
       </div>
 
+      <FlowSteps me={me} repos={repos} />
+
       {error && <div className="card p-3 text-bad text-[13px]">Ошибка: {error}</div>}
       {notice && <div className="card p-3 text-[13px]">{notice}</div>}
 
@@ -205,10 +240,15 @@ export function CabinetClient() {
           </div>
 
           <div className="card p-4 space-y-3">
-            <h2 className="text-[15px] font-semibold">Шаг 2. Персональный токен SourceCraft</h2>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-[15px] font-semibold">Персональный токен SourceCraft</h2>
+                <p className="text-muted text-[12.5px] mt-1">Нужен только для репозиториев, доступных вашему аккаунту.</p>
+              </div>
+              {me.token_connected && <span className="pill bg-good-soft text-good border-good/20">подключён</span>}
+            </div>
             {me.token_connected ? (
               <div className="flex items-center gap-3 text-[13px]">
-                <span className="text-good">✓ Токен подключён</span>
                 {me.token_last_used && <span className="text-muted">последнее использование: {formatDate(me.token_last_used, true)}</span>}
                 <button
                   type="button"
@@ -235,7 +275,7 @@ export function CabinetClient() {
                     value={token}
                     onChange={(e) => setToken(e.target.value)}
                     placeholder="Вставьте токен"
-                    className="flex-1 px-2.5 py-1.5 rounded-md border border-line bg-surface text-[13px] font-mono outline-none focus:border-accent"
+                    className="flex-1 px-2.5 py-1.5 rounded-md border border-line bg-surface text-[13px] font-mono focus-ring"
                   />
                   <button
                     type="button"
@@ -254,7 +294,7 @@ export function CabinetClient() {
             <div className="card overflow-hidden">
               <div className="px-4 py-3 bg-surface-2 border-b border-line flex items-center gap-3">
                 <span className="font-medium text-[14px]">Доступные репозитории</span>
-                <button type="button" onClick={loadRepos} className="text-[12.5px] text-muted hover:text-ink underline">
+                <button type="button" onClick={loadRepos} className="btn !text-[12.5px] !py-1 ml-auto">
                   обновить
                 </button>
                 {busy === "repos" && <span className="text-muted text-[12.5px]">загружаем…</span>}
