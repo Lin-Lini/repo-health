@@ -63,6 +63,17 @@ def _short(value: Any, limit: int = 90) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def _reactions(value: Any) -> str:
+    count = int(value or 0)
+    if count % 10 == 1 and count % 100 != 11:
+        noun = "реакция"
+    elif count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14):
+        noun = "реакции"
+    else:
+        noun = "реакций"
+    return f"{count} {noun}"
+
+
 @lru_cache
 def _env() -> Environment:
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=False, undefined=StrictUndefined,
@@ -73,6 +84,7 @@ def _env() -> Environment:
     env.filters["score_class"] = _score_class
     env.filters["cov"] = lambda s: COVERAGE_TITLES.get(s, s)
     env.filters["cat_comment"] = _category_comment
+    env.filters["reactions"] = _reactions
     return env
 
 

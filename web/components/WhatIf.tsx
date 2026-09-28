@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { API_BASE, CATEGORY_SHORT, scoreColor, type Recommendation } from "@/lib/api";
 
-type Simulated = { base: { total: number | null }; simulated: { total: number | null; categories: Record<string, number | null> }; delta: number | null };
+type Simulated = { base: { total: number | null }; simulated: { total: number | null; categories: Record<string, number | null> }; delta: number | null; comparable: boolean; reason: string | null };
 
 const SEVERITY: Record<string, { color: string; pill: string }> = {
   critical: { color: "var(--bad)", pill: "bg-bad-soft text-bad border-bad/20" },
@@ -53,7 +53,7 @@ export function Recommendations({ org, slug, items, total }: { org: string; slug
     );
   }
 
-  const simulatedTotal = sim?.simulated.total ?? null;
+  const simulatedTotal = sim?.comparable ? sim.simulated.total : null;
 
   return (
     <div className="space-y-3">
@@ -74,13 +74,13 @@ export function Recommendations({ org, slug, items, total }: { org: string; slug
           <div className="text-none text-[16px]">→</div>
           <div className="text-right">
             <div className="text-[11.5px] text-muted">
-              {busy ? "считаем…" : selected.length ? `после ${selected.length} исправлений` : "станет"}
+              {busy ? "считаем…" : sim && !sim.comparable ? "нужны новые данные" : selected.length ? `после ${selected.length} исправлений` : "станет"}
             </div>
-            <div className="text-[22px] font-bold tabular-nums leading-tight" style={{ color: scoreColor(simulatedTotal ?? total) }}>
-              {simulatedTotal ?? total ?? "—"}
+            <div className="text-[22px] font-bold tabular-nums leading-tight" style={{ color: scoreColor(simulatedTotal) }}>
+              {selected.length ? simulatedTotal ?? "—" : total ?? "—"}
             </div>
           </div>
-          {sim?.delta ? <div className="pill bg-good-soft text-good border-good/20 text-[13px] font-semibold">+{sim.delta}</div> : null}
+          {sim?.delta !== null && sim?.delta !== undefined ? <div className="pill bg-good-soft text-good border-good/20 text-[13px] font-semibold">{sim.delta > 0 ? "+" : ""}{sim.delta}</div> : null}
           {selected.length > 0 && (
             <button
               type="button"
@@ -95,6 +95,7 @@ export function Recommendations({ org, slug, items, total }: { org: string; slug
           )}
         </div>
       </div>
+      {sim?.reason && <p className="text-muted text-[12.5px] px-1">{sim.reason}</p>}
       {error && <div className="text-bad text-[12.5px]">Не удалось пересчитать: {error}</div>}
 
       {items.map((r, i) => {

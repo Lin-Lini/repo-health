@@ -30,6 +30,12 @@ def test_markdown_has_required_sections(view):
     assert view["repository"]["web_url"] in md
 
 
+def test_report_uses_correct_reaction_plural(view):
+    view["repository"]["likes"] = 1
+    assert "1 реакция" in render_markdown(view)
+    assert "1 реакция" in render_html(view)
+
+
 def test_markdown_tables_are_well_formed(view):
     md = render_markdown(view)
     lines = md.splitlines()
@@ -52,7 +58,7 @@ def test_no_data_block_explains_reason(view):
     v = view_from_score(snap, score_snapshot(snap, now=NOW))
     md = render_markdown(v)
     assert "## Нет данных" in md and "Нет данных" in md
-    assert "не снижает Score" in md
+    assert "не подменялись нулями" in md
 
 
 def test_html_renders_and_marks_no_data(view):
@@ -96,6 +102,17 @@ def test_history_impact_highlights_total_and_top_categories():
     }
 
 
+def test_history_impact_ignores_methodology_change():
+    old = {"day": date(2026, 1, 1), "total": 85.0, "categories": {"ci": None},
+           "methodology_version": "1.1"}
+    new = {"day": date(2026, 1, 2), "total": 68.0, "categories": {"ci": 0.0},
+           "methodology_version": "1.2"}
+    assert history_impact([old, new]) is None
+    later = {"day": date(2026, 1, 3), "total": 76.0, "categories": {"ci": 60.0},
+             "methodology_version": "1.2"}
+    assert history_impact([old, new, later])["delta"] == 8.0
+
+
 def test_reports_include_history_impact(view):
     view["history"] = [
         {"day": date(2026, 1, 1), "total": 28.8, "rank": None, "categories": {"docs": 20.0}},
@@ -133,3 +150,16 @@ def test_verdict_qualifies_high_score_with_low_confidence():
     assert "недостаточно" in verdict(86.1, [], 0.56)
     assert verdict(86.1, [], 0.6) == "Отличное состояние"
     assert verdict(None, [], 0.2) == "Недостаточно данных для оценки"
+
+
+def test_report_explains_confirmed_absence_of_ci():
+    snap = healthy()
+    snap.files.ci_config = False
+    snap.ci.config_present = False
+    snap.ci.runs = []
+    snap.ci.pr_workflow_statuses = []
+    view = view_from_score(snap, score_snapshot(snap, now=NOW))
+    md = render_markdown(view)
+    assert "Отсутствие SourceCraft CI подтверждено" in md
+    assert "Эффект пока нельзя оценить" in md
+    assert "Отсутствие SourceCraft CI подтверждено" in render_html(view)

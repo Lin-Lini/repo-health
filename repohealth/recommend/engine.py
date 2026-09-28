@@ -40,7 +40,7 @@ def _render(template: str, raw: dict[str, Any]) -> str:
 
 
 def recommend(snap: Snapshot, result: ScoreResult, methodology: dict[str, Any] | None = None, now: datetime | None = None) -> list[dict[str, Any]]:
-    from repohealth.methodology.engine import _eval, score_snapshot
+    from repohealth.methodology.engine import _eval, comparable_score_delta, score_snapshot
 
     rules = load_rules()
     sev_w, eff_w = rules["severity_weight"], rules["effort_weight"]
@@ -48,7 +48,6 @@ def recommend(snap: Snapshot, result: ScoreResult, methodology: dict[str, Any] |
     raw["code.todo_total_int"] = snap.code.todo_total if snap.code else 0
     norm = {m.id: m.norm for c in result.categories.values() for m in c.metrics}
     cat = {k: v.score for k, v in result.categories.items()}
-    base_total = result.total or 0.0
     out: list[dict[str, Any]] = []
     fact_urls = {f.key: f.url for f in snap.facts}
     for rule in rules["rules"]:
@@ -58,15 +57,17 @@ def recommend(snap: Snapshot, result: ScoreResult, methodology: dict[str, Any] |
         if not _eval(rule["when"], raw, norm, cat):
             continue
         delta = None
+        data_note = ""
         if rule.get("whatif"):
             what = score_snapshot(snap, overrides=rule["whatif"], methodology=methodology, now=now, with_recommendations=False)
-            if what.total is not None:
-                delta = round(what.total - base_total, 1)
+            delta = comparable_score_delta(result, what)
+            if delta is None and result.total is not None and what.total is not None:
+                data_note = "Эффект пока нельзя оценить: после изменения нужны новые данные для сопоставимого расчёта."
         active_gates = {g["id"]: g for c in result.categories.values() for g in c.gates if g.get("applied")}
         resolves = rule.get("resolves_gate")
         category_gates = {g["id"] for g in result.categories[rule["category"]].gates if g.get("applied")}
         blocking = [active_gates[gid]["title"] for gid in category_gates if gid != resolves]
-        note = ""
+        note = data_note
         if delta is not None and delta <= 0.05 and blocking:
             note = ("Эффект проявится только вместе с устранением другого ограничения категории: "
                     + "; ".join(blocking) + ".")

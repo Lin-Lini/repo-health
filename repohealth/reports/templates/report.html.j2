@@ -81,7 +81,7 @@
         активность {{ v.repository.last_updated | dt(true) }} ·
         анализ {{ v.repository.last_analyzed_at | dt }} ({{ kind_title }})
       </div>
-      <div class="meta">Методика v{{ v.score.methodology_version if v.score else '—' }} · снапшот <code>{{ v.snapshot.content_hash[:12] if v.snapshot else '—' }}</code> · реакций {{ v.repository.likes }}{% if v.repository.rating_percentile %} · топ-{{ v.repository.rating_percentile }}% каталога{% endif %}</div>
+      <div class="meta">Методика v{{ v.score.methodology_version if v.score else '—' }} · снапшот <code>{{ v.snapshot.content_hash[:12] if v.snapshot else '—' }}</code> · {{ v.repository.likes | reactions }}{% if v.repository.rating_percentile %} · топ-{{ v.repository.rating_percentile }}% каталога{% endif %}</div>
       {% if v.score and v.score.flags %}<div class="flags">{% for f in v.score.flags %}<span class="flag">{{ f.title }}</span>{% endfor %}</div>{% endif %}
     </div>
   </div>
@@ -115,6 +115,7 @@
       <div class="val {{ c.score | score_class }}">{{ c.score }}</div>
       <div class="bar"><i class="bg-{{ c.score | score_class }}" style="width:{{ c.score }}%"></i></div>
       <div class="w">вес {{ c.weight | int }}%{% if c.gates %} · ограничение: {{ c.gates | map(attribute='title') | join(', ') }}{% endif %}{% if c.modifiers %} · {{ c.modifiers | map(attribute='title') | join(', ') }}{% endif %}</div>
+      {% if c.reason %}<div class="reason">{{ c.reason }}</div>{% endif %}
     </div>
     {% else %}
     <div class="cat nodata">
@@ -184,6 +185,7 @@
 
   {% if v.score and v.score.no_data %}
   <h2>Нет данных</h2>
+  <p class="meta">Неизвестные значения не подменяются нулями. Подтверждённое отсутствие компонента, например конфигурации CI, оценивается отдельно.</p>
   <table>
     <tr><th>Показатель</th><th>Почему нет данных</th></tr>
     {% for n in v.score.no_data %}<tr><td>{{ n.title }}</td><td>{{ n.reason }}</td></tr>{% endfor %}

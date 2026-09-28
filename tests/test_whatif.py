@@ -1,5 +1,5 @@
 """What-if: ожидаемый эффект рекомендации — это честный пересчёт методики."""
-from repohealth.methodology.engine import score_snapshot
+from repohealth.methodology.engine import comparable_score_delta, score_snapshot
 from repohealth.recommend.engine import known_rule_ids, overrides_for_rules
 from tests.scenarios.factory import NOW, healthy
 
@@ -48,3 +48,20 @@ def test_no_recommendations_for_categories_without_data():
     snap.coverage.pop("security", None)
     res = score_snapshot(snap, now=NOW)
     assert all(r["category"] != "security" for r in res.recommendations)
+
+
+def test_adding_ci_config_does_not_fake_score_gain_without_runs():
+    snap = healthy()
+    snap.files.ci_config = False
+    snap.ci.config_present = False
+    snap.ci.runs = []
+    snap.ci.pr_workflow_statuses = []
+    base = score_snapshot(snap, now=NOW)
+    rec = next(r for r in base.recommendations if r["rule_id"] == "ci.no_config")
+    simulated = score_snapshot(snap, overrides=overrides_for_rules(["ci.no_config"]), now=NOW,
+                               with_recommendations=False)
+    assert base.categories["ci"].score == 0
+    assert simulated.categories["ci"].status == "no_data"
+    assert comparable_score_delta(base, simulated) is None
+    assert rec["expected_delta"] is None
+    assert "нужны новые данные" in rec["delta_note"]

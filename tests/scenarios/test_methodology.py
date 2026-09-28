@@ -183,3 +183,43 @@ def test_ci_access_restricted_uses_pr_workflows():
     snap.coverage["ci"] = Coverage(status=SourceStatus.ACCESS_RESTRICTED)
     r = score(snap)
     assert r.categories["ci"].status == "ok" and r.categories["ci"].score >= 70
+
+
+def test_confirmed_absence_of_ci_config_is_scored_without_inventing_run_metrics():
+    snap = healthy()
+    snap.files.ci_config = False
+    snap.ci.config_present = False
+    snap.ci.runs = []
+    snap.ci.pr_workflow_statuses = []
+    snap.coverage["ci"] = Coverage(status=SourceStatus.ACCESS_RESTRICTED)
+    result = score(snap)
+    assert result.categories["ci"].status == "ok"
+    assert result.categories["ci"].score == 0
+    assert result.categories["ci"].coverage < 0.5
+    assert result.confidence == 1.0
+    assert "ci_access_restricted" not in result.flags
+    assert next(m for m in result.categories["ci"].metrics if m.id == "ci.success_rate").norm is None
+
+
+def test_missing_ci_config_is_not_proof_when_file_inventory_failed():
+    snap = healthy()
+    snap.files.ci_config = False
+    snap.ci.config_present = False
+    snap.ci.runs = []
+    snap.ci.pr_workflow_statuses = []
+    snap.coverage["files"] = Coverage(status=SourceStatus.UNAVAILABLE)
+    snap.coverage["ci"] = Coverage(status=SourceStatus.ACCESS_RESTRICTED)
+    result = score(snap)
+    assert result.categories["ci"].status == "no_data"
+    assert result.confidence == 0.70  # CI и документация без подтверждённого файла не участвуют
+
+
+def test_truncated_tree_cannot_prove_absence_of_ci():
+    snap = healthy()
+    snap.files.ci_config = False
+    snap.ci.config_present = False
+    snap.ci.runs = []
+    snap.ci.pr_workflow_statuses = []
+    snap.coverage["tree"] = Coverage(status=SourceStatus.PARTIAL)
+    result = score(snap)
+    assert result.categories["ci"].status == "no_data"

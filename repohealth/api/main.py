@@ -237,8 +237,13 @@ def _leaderboard_statement(language: str | None, include_unscored: bool, min_con
     if q:
         stmt = stmt.where((m.Repository.org_slug + "/" + m.Repository.slug).ilike(f"%{q}%"))
     if with_ci is not None:
-        ci_status = m.Repository.current_categories["ci"]["status"].as_string()
-        stmt = stmt.where(ci_status == "ok") if with_ci else stmt.where(ci_status.is_distinct_from("ok"))
+        stmt = stmt.join(m.Score, m.Score.id == m.Repository.current_score_id)
+        configured = m.Score.explanation["raw"]["ci.config_present"].as_boolean()
+        if with_ci:
+            stmt = stmt.where(configured.is_(True))
+        else:
+            stmt = stmt.join(m.Snapshot, m.Snapshot.id == m.Score.snapshot_id).where(
+                configured.is_(False), m.Snapshot.coverage["tree"]["status"].as_string() == "ok")
     if security_status:
         sec_status = m.Repository.current_categories["security"]["status"].as_string()
         sec_score = m.Repository.current_categories["security"]["score"].as_float()
@@ -291,10 +296,20 @@ def leaderboard(
     out = [_summary(r, base + i + 1 if sort == "score" and r.current_total is not None else None)
            for i, r in enumerate(rows)]
     if rows:
-        points = {h.repo_id: h for h in session.scalars(
+        point_rows = session.scalars(
             select(m.ScoreHistory).where(m.ScoreHistory.repo_id.in_([r.id for r in rows]),
                                          m.ScoreHistory.day >= datetime.now(UTC) - timedelta(days=31))
-            .order_by(m.ScoreHistory.day.asc()))}
+            .order_by(m.ScoreHistory.day.asc())).all()
+        versions = {score_id: version for score_id, version in session.execute(
+            select(m.Score.id, m.Score.methodology_version).where(
+                m.Score.id.in_([r.current_score_id for r in rows if r.current_score_id]))
+        )}
+        repo_versions = {r.id: versions.get(r.current_score_id) for r in rows}
+        points = {}
+        today = datetime.now(UTC).date()
+        for point in point_rows:
+            if point.day.date() < today and point.methodology_version == repo_versions.get(point.repo_id):
+                points.setdefault(point.repo_id, point)
         for item in out:
             old = points.get(item.id)
             if old and old.rank and item.rank:
@@ -380,7 +395,7 @@ class WhatIfRequest(BaseModel):
 @app.post("/api/v1/repos/{org}/{slug}/whatif", tags=["Репозиторий"])
 def whatif(org: str, slug: str, session: DB, request: Request, body: Annotated[WhatIfRequest, Body()]) -> dict:
     """Пересчёт Score по той же методике, как если бы выбранные рекомендации были выполнены."""
-    from repohealth.methodology.engine import score_snapshot
+    from repohealth.methodology.engine import comparable_score_delta, score_snapshot
     from repohealth.recommend.engine import known_rule_ids, overrides_for_rules
     from repohealth.snapshot.models import Snapshot as SnapModel
 
@@ -412,10 +427,13 @@ def whatif(org: str, slug: str, session: DB, request: Request, body: Annotated[W
     snapshot = SnapModel.model_validate(snap_row.data)
     base = score_snapshot(snapshot, with_recommendations=False)
     simulated = score_snapshot(snapshot, overrides=overrides, with_recommendations=False)
+    delta = comparable_score_delta(base, simulated)
     return {
         "base": {"total": base.total, "categories": {k: v.score for k, v in base.categories.items()}},
         "simulated": {"total": simulated.total, "categories": {k: v.score for k, v in simulated.categories.items()}},
-        "delta": None if base.total is None or simulated.total is None else round(simulated.total - base.total, 1),
+        "delta": delta,
+        "comparable": delta is not None,
+        "reason": None if delta is not None else "Набор категорий с данными изменился; общий Score пока нельзя сравнить.",
         "applied_rules": rule_ids, "overrides": overrides,
     }
 

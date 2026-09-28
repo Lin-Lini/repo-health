@@ -64,11 +64,15 @@ def series(session: Session, repo_id: str, days: int = 90, now: datetime | None 
     rows = session.scalars(
         select(m.ScoreHistory).where(m.ScoreHistory.repo_id == repo_id, m.ScoreHistory.day >= since).order_by(m.ScoreHistory.day.asc())
     ).all()
-    return [{"day": r.day.date().isoformat(), "total": r.total, "rank": r.rank, "categories": r.categories} for r in rows]
+    return [{"day": r.day.date().isoformat(), "total": r.total, "rank": r.rank,
+             "categories": r.categories, "methodology_version": r.methodology_version} for r in rows]
 
 
 def movement(points: list[dict[str, Any]], days: int) -> dict[str, Any]:
     """Изменение Score и позиции за период: сравниваем последнюю точку с ближайшей к началу периода."""
+    if points and points[-1].get("methodology_version"):
+        version = points[-1]["methodology_version"]
+        points = [p for p in points if p.get("methodology_version") == version]
     if len(points) < 2:
         return {"days": days, "score_delta": None, "rank_delta": None}
     last, first = points[-1], points[0]

@@ -18,7 +18,7 @@ import yaml
 
 from repohealth.format import fmt_value
 from repohealth.methodology.metrics import compute_raw
-from repohealth.snapshot.models import Snapshot
+from repohealth.snapshot.models import Snapshot, SourceStatus
 
 METHODOLOGY_PATH = Path(__file__).with_name("methodology.yaml")
 
@@ -230,6 +230,15 @@ class ScoreResult:
         }
 
 
+def comparable_score_delta(base: ScoreResult, simulated: ScoreResult) -> float | None:
+    """Разница Score имеет смысл только при неизменном наборе оценённых категорий."""
+    if base.total is None or simulated.total is None or base.methodology_version != simulated.methodology_version:
+        return None
+    if any(base.categories[cid].status != simulated.categories[cid].status for cid in base.categories):
+        return None
+    return round(simulated.total - base.total, 1)
+
+
 def _jsonable(d: dict[str, Any]) -> dict[str, Any]:
     return {k: (round(v, 4) if isinstance(v, float) else v) for k, v in d.items()}
 
@@ -265,6 +274,26 @@ def score_snapshot(snap: Snapshot, overrides: dict[str, Any] | None = None, meth
         if "empty_repository" in flags:
             categories[cid] = CategoryResult(cid, cspec["title"], float(cspec["weight"]), "empty", None, None, 0.0, ms, reason="пустой репозиторий")
             cat_scores[cid] = None
+            continue
+        # SourceCraft CI lives in .sourcecraft/ci.yaml. If the complete file
+        # inventory proves that this config is absent, there can be no CI runs
+        # for the current revision. Do not invent values for run metrics: the
+        # category is zero on the structural fact alone, with its low metric
+        # coverage still visible in the explanation.
+        ci_absent = (cid == "ci" and snap.source_status("files") == SourceStatus.OK
+                     and snap.source_status("tree") == SourceStatus.OK
+                     and snap.files is not None and not snap.files.ci_config
+                     and raw.get("ci.config_present") is False
+                     and not (snap.ci and (snap.ci.runs or snap.ci.pr_workflow_statuses)))
+        if ci_absent:
+            for metric in avail:
+                metric.contribution = 0.0
+            categories[cid] = CategoryResult(
+                cid, cspec["title"], float(cspec["weight"]), "ok", 0.0, 0.0,
+                round(cov, 3), ms,
+                reason="Отсутствие SourceCraft CI подтверждено: .sourcecraft/ci.yaml не найден в полном дереве файлов",
+            )
+            cat_scores[cid] = 0.0
             continue
         if cov < min_cov or not avail:
             reason = _no_data_reason(snap, cid, raw)
@@ -327,6 +356,10 @@ def _no_data_reason(snap: Snapshot, cid: str, raw: dict[str, Any]) -> str:
     cov = snap.coverage.get(src)
     if cid == "ci" and raw.get("ci.access_restricted"):
         return "запуски CI видны только участникам репозитория, а в merge-checks PR нет данных о workflow"
+    if cid == "security" and snap.security and snap.security.source == "pr_comments":
+        return "комментарии AppSec в PR не содержат проверяемых статусов и критичности уязвимостей"
+    if cid == "security" and cov and (cov.note or "").startswith("данные AppSec недоступны через API"):
+        return "подтверждённые результаты AppSec недоступны; отсутствие записей не означает отсутствие уязвимостей"
     if cov is None:
         return "источник не собирался"
     if cov.status == "not_applicable":
@@ -336,7 +369,7 @@ def _no_data_reason(snap: Snapshot, cid: str, raw: dict[str, Any]) -> str:
     if cov.status == "unavailable":
         return f"источник временно недоступен: {cov.error[:120]}" if cov.error else "источник временно недоступен"
     if cid == "security":
-        return "нет данных AppSec SourceCraft: включите сканирование безопасности или загрузите SARIF/SBOM"
+        return "подтверждённые результаты AppSec недоступны; отсутствие записей не означает отсутствие уязвимостей"
     if cid == "code_health":
         return "в репозитории не найден код на поддерживаемых языках"
     return "недостаточно данных для расчёта категории"

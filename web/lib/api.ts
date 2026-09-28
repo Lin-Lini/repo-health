@@ -140,7 +140,7 @@ export interface RepoView {
     unchanged: boolean;
     error: string | null;
   } | null;
-  history: { day: string; total: number | null; rank: number | null; categories: Record<string, number | null> }[];
+  history: { day: string; total: number | null; rank: number | null; categories: Record<string, number | null>; methodology_version?: string }[];
   impact: HistoryImpact | null;
 }
 

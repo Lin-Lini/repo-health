@@ -25,7 +25,7 @@ export function CategoryGrid({ categories }: { categories: Category[] }) {
               </div>
             )}
             <ScoreBar value={c.score} status={c.status} />
-            {!ok && c.reason && <div className="text-[11.5px] text-muted mt-2 leading-snug">{c.reason}</div>}
+            {c.reason && <div className="text-[11.5px] text-muted mt-2 leading-snug">{c.reason}</div>}
             {ok && gates.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1">
                 {gates.map((g) => (

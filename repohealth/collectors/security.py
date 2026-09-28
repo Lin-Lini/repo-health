@@ -1,8 +1,4 @@
-"""Security только из данных AppSec SourceCraft.
-
-Доступные каналы: комментарии Security Bot в pull request (`type=appsec`) и выгрузки SARIF/SBOM,
-загруженные владельцем репозитория. Собственное сканирование не выполняется (ограничение ТЗ).
-"""
+"""Security из проверяемых выгрузок AppSec; счётчики комментариев PR — лишь наблюдение."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -10,8 +6,8 @@ from datetime import datetime
 from repohealth.collectors.base import CollectorResult, Context, fact
 from repohealth.snapshot.models import PullsStats, SecurityFinding, SecurityStats, SourceStatus
 
-NO_DATA_NOTE = ("данные AppSec недоступны через API: включите сканирование безопасности в репозитории "
-                "или загрузите выгрузку SARIF/SBOM")
+NO_DATA_NOTE = ("подтверждённые результаты AppSec недоступны; отсутствие записей не означает "
+                "отсутствие уязвимостей")
 
 
 def _parse_dt(value: object) -> datetime | None:
@@ -43,19 +39,6 @@ def _from_uploads(stats: SecurityStats, uploads: list[dict]) -> str | None:
     return None
 
 
-def _from_pr_comments(stats: SecurityStats, pulls: PullsStats) -> None:
-    """Комментарии SourceCraft Security Bot: критичность в них не указана, поэтому severity = unknown."""
-    stats.source = "pr_comments"
-    for pull in pulls.items:
-        for _ in range(pull.appsec_comments or 0):
-            stats.findings.append(SecurityFinding(
-                kind="unknown", severity="unknown",
-                status="open" if pull.status in ("open", "draft") else "resolved",
-                title="Замечание SourceCraft Security Bot в pull request",
-                location=f"PR {pull.slug}",
-            ))
-
-
 def collect_security(ctx: Context) -> CollectorResult:
     pulls: PullsStats | None = ctx.extra.get("pulls_stats")
     uploads: list[dict] = ctx.extra.get("security_uploads") or []
@@ -63,8 +46,16 @@ def collect_security(ctx: Context) -> CollectorResult:
     note: str | None = None
     if uploads:
         note = _from_uploads(stats, uploads)
-    elif pulls and any((p.appsec_comments or 0) > 0 for p in pulls.items):
-        _from_pr_comments(stats, pulls)
+    elif pulls:
+        comment_count = sum(p.appsec_comments or 0 for p in pulls.items)
+        if comment_count:
+            stats.source = "pr_comments"
+            return CollectorResult(
+                "security", SourceStatus.NOT_APPLICABLE, stats,
+                facts=[fact("security.appsec_comment_count", comment_count, "pulls", ctx.url("/pull-requests"))],
+                note=(f"в PR найдено {comment_count} комментариев AppSec, но критичность и статус "
+                      "уязвимостей неизвестны; комментарии не входят в Security Score"),
+            )
     if not stats.findings:
         if stats.scanning_enabled and stats.source != "sbom":
             facts = [

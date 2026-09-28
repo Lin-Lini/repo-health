@@ -11,7 +11,7 @@
 | Обход публичного каталога | `discover_catalog` обновляет метаданные, scheduler ставит новые/изменившиеся в ограниченную очередь через `analysis_claims` | `tests/test_screening.py`, `tests/test_queueing.py`, `/api/v1/stats`, `/api/v1/screening` |
 | 6 категорий анализа | `methodology.yaml`: security, code_health, activity, docs, ci, issues | `docs/methodology.md`, `tests/scenarios/test_methodology.py` |
 | Score 0-100, детерминированность, no-data отдельно | `score_snapshot`, `Snapshot.content_hash`, confidence, category status `no_data` | `tests/test_snapshot.py`, `tests/scenarios/test_methodology.py` |
-| Security только из AppSec SourceCraft/SARIF/SBOM | PR comments `type=appsec`, `security_import.py`, кабинетная загрузка SARIF/SBOM для закрытых репозиториев; пользовательские выгрузки исключены из публичного Score | `tests/test_security_collector.py`, `tests/test_cabinet_integration.py` |
+| Security только из проверяемых AppSec/SARIF | `security_import.py`, кабинетная загрузка SARIF/SBOM для закрытых репозиториев; комментарии AppSec в PR без статусов/критичности не входят в Score, пользовательские выгрузки исключены из публичного Score | `tests/test_security_collector.py`, `tests/test_cabinet_integration.py` |
 | Рекомендации с причиной, фактами, приоритетом и эффектом | `recommend/rules.yaml`, `recommend/engine.py`, what-if пересчёт | `tests/test_whatif.py`, страница репозитория |
 | Страница анализа репозитория | `web/app/repo/[org]/[slug]/page.tsx`: score, категории, факты, история, отчёты, what-if | HTML smoke, API `/api/v1/repos/{org}/{slug}` |
 | Публичный рейтинг | `web/app/page.tsx`, `/api/v1/leaderboard`: score, лайки, язык, активность, фильтры | API smoke, `/api/v1/languages` |
@@ -39,7 +39,8 @@
 
 - каталог SourceCraft загружен: 27 847 публичных репозиториев;
 - рассчитан Score для 259 репозиториев (0,9% каталога); ранги обновлялись командой `python -m repohealth refresh-ranks`;
-- основной демо-репозиторий `repo-health-team/repo-health-demo` пересчитан по методике v1.1;
+- 259 публичных результатов пересчитаны по методике v1.3; подтверждённое отсутствие `.sourcecraft/ci.yaml` учитывается как CI/CD = 0, а неизвестные источники остаются `no_data`;
+- динамика Score и позиции сравнивается только внутри одной версии методики;
 - живые API-проверки прошли для `/api/v1/stats`, `/api/v1/leaderboard`, `/api/v1/compare`, `/report.md`, `/report.pdf`, `/badge/...svg`;
 - интерфейс вручную открыт в браузере: рейтинг, страница репозитория, сравнение, методика, кабинет и подсказка входа;
 - оставшаяся внешняя проверка перед публичным запуском: задать отдельный служебный SourceCraft PAT и Yandex OAuth keys на HTTPS-сервере, выполнить `doctor --production --network`, `verify-cli` и сквозной анализ закрытого репозитория с отзывом прав. Локальный Yandex ID работает, но production OAuth пока не проверен.

@@ -18,7 +18,7 @@
 | Последняя активность | {{ v.repository.last_updated | dt(true) }} |
 | Дата анализа | {{ v.repository.last_analyzed_at | dt }} |
 | Вид анализа | {{ kind_title }} |
-| Оценки сообщества | {{ v.repository.likes }} реакций{% if v.repository.rating_percentile %}, топ-{{ v.repository.rating_percentile }}% каталога{% endif %} |
+| Оценки сообщества | {{ v.repository.likes | reactions }}{% if v.repository.rating_percentile %}, топ-{{ v.repository.rating_percentile }}% каталога{% endif %} |
 | Воспроизводимость | методика v{{ v.score.methodology_version if v.score else '—' }}, снапшот `{{ v.snapshot.content_hash[:12] if v.snapshot else '—' }}` |
 
 {% if v.score and v.score.flags %}
@@ -32,7 +32,7 @@
 | Категория | Оценка | Вес | Ключевой факт |
 |---|---|---|---|
 {% for c in v.categories %}
-| {{ c.title }} | {% if c.status == 'ok' %}{{ c.score }}/100{% else %}**Нет данных**{% endif %} | {{ c.weight | int }}% | {% if c.status == 'ok' %}{{ c | cat_comment }}{% else %}{{ c.reason }}{% endif %} |
+| {{ c.title }} | {% if c.status == 'ok' %}{{ c.score }}/100{% else %}**Нет данных**{% endif %} | {{ c.weight | int }}% | {% if c.reason %}{{ c.reason }}{% elif c.status == 'ok' %}{{ c | cat_comment }}{% else %}{{ c.reason }}{% endif %} |
 {% endfor %}
 
 {% if v.score and v.score.formula %}
@@ -83,7 +83,11 @@ Repo Health Score: **{{ v.impact.before }} → {{ v.impact.after }}** ({{ '+' if
 - **Почему это важно:** {{ r.why }}
 - **Что сделать:** {{ r.action }}
 {% if r.expected_delta is not none %}
-- **Ожидаемый эффект:** {{ '+' if r.expected_delta > 0 else '' }}{{ r.expected_delta }} к Repo Health Score{% if r.delta_note %} ({{ r.delta_note }}){% endif %}
+- **Ожидаемый эффект:** {{ '+' if r.expected_delta > 0 else '' }}{{ r.expected_delta }} к Repo Health Score
+
+{% endif %}
+{% if r.delta_note %}
+- **Уточнение:** {{ r.delta_note }}
 
 {% endif %}
 {% if r.evidence %}
@@ -96,7 +100,7 @@ Repo Health Score: **{{ v.impact.before }} → {{ v.impact.after }}** ({{ '+' if
 {% if v.score and v.score.no_data %}
 ## Нет данных
 
-Эти показатели не участвовали в расчёте. Отсутствие данных не снижает Score.
+Эти показатели не участвовали в расчёте и не подменялись нулями. Подтверждённое отсутствие компонента, например файла конфигурации CI, оценивается отдельно.
 
 | Показатель | Почему нет данных |
 |---|---|

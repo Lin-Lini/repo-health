@@ -56,6 +56,9 @@ def _round_score(value: float) -> float:
 def history_impact(history: list[dict[str, Any]], min_delta: float = 5.0) -> dict[str, Any] | None:
     """Выделяет заметное изменение Score и категорий между первой и последней точкой истории."""
     points = [p for p in history if p.get("total") is not None]
+    if points and points[-1].get("methodology_version"):
+        version = points[-1]["methodology_version"]
+        points = [p for p in points if p.get("methodology_version") == version]
     if len(points) < 2:
         return None
     first, last = points[0], points[-1]
@@ -140,6 +143,7 @@ def personal_history(session: Session, repo_id: str, user_id: str, days: int = 7
     for run, score in rows:
         day = run.finished_at.date().isoformat()
         by_day[day] = {"day": day, "total": score.total, "rank": None,
+                       "methodology_version": score.methodology_version,
                        "categories": {k: v.get("score") for k, v in (score.categories or {}).items()}}
     return list(by_day.values())
 
@@ -202,7 +206,8 @@ def build_repo_view(session: Session, org: str, slug: str, user_id: str | None =
         "analysis_kind": run.kind if use_personal and run else repo.analysis_kind, "has_signals": repo.has_signals, "tier": repo.tier,
         "analysis_scope": "personal" if use_personal else "public",
     }
-    history = hist if use_personal else [{"day": h.day, "total": h.total, "rank": h.rank, "categories": h.categories} for h in hist]
+    history = hist if use_personal else [{"day": h.day, "total": h.total, "rank": h.rank,
+                                          "categories": h.categories, "methodology_version": h.methodology_version} for h in hist]
     return _assemble(repo_dict, score, snapshot, recommendations, last_run, history)
 
 

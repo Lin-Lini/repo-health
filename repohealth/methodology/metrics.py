@@ -41,7 +41,7 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
     ev: dict[str, list[str]] = {}
 
     # ---------- Security ----------
-    sec = snap.security if _ok(snap, "security") else None
+    sec = snap.security if _ok(snap, "security") and snap.security and snap.security.source != "pr_comments" else None
     if sec and (sec.findings or sec.scanning_enabled):
         open_f = [f for f in sec.findings if f.status == "open"]
         raw["security.open_weighted"] = sum(SEVERITY_WEIGHT.get(f.severity, 1.0) for f in open_f)
@@ -162,7 +162,7 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
         raw["ci.success_rate"] = None
     if durations:
         raw["ci.duration_median_min"] = round(median(durations), 1)
-    if ci_status == SourceStatus.ACCESS_RESTRICTED and not last:
+    if ci_status == SourceStatus.ACCESS_RESTRICTED and not last and config_present is not False:
         raw["ci.access_restricted"] = True
 
     # ---------- Issues ----------

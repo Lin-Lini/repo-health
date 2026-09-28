@@ -90,7 +90,7 @@ function MetricsTable({ category }: { category: Category }) {
           {ok ? `${category.score} / 100` : "нет данных"}
         </span>
         <span className="text-muted text-[12.5px]">вес {Math.round(category.weight)}%</span>
-        {!ok && <span className="text-muted text-[12.5px] ml-auto max-w-[540px] text-right">{category.reason}</span>}
+        {category.reason && <span className="text-muted text-[12.5px] ml-auto max-w-[540px] text-right">{category.reason}</span>}
       </div>
       <table className="tbl">
         <thead>
@@ -174,6 +174,8 @@ function DecisionPanel({
   const primary = recommendations[0] ?? null;
   const security = snapshot?.coverage.security?.status;
   const ci = snapshot?.coverage.ci?.status;
+  const ciCategory = categories.find((category) => category.id === "ci");
+  const ciSummary = ciCategory?.status === "ok" && ciCategory.reason ? "не настроен" : coverageText(ci);
   const confidence = score ? Math.round(score.confidence * 100) : null;
 
   return (
@@ -216,8 +218,8 @@ function DecisionPanel({
             <div className="font-semibold mt-0.5">{missing.length ? missing.map((c) => CATEGORY_SHORT[c.id]).slice(0, 2).join(", ") : "нет"}</div>
           </div>
           <div>
-            <div className="text-[11.5px] text-muted">Security / CI</div>
-            <div className="font-semibold mt-0.5">{coverageText(security)} / {coverageText(ci)}</div>
+            <div className="text-[11.5px] text-muted">AppSec / CI</div>
+            <div className="font-semibold mt-0.5">{coverageText(security)} / {ciSummary}</div>
           </div>
         </div>
         <div className="mt-3 pt-3 border-t border-line flex flex-wrap gap-2">
@@ -242,7 +244,12 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
   const view = await api.repo(org, slug, sessionCookie).catch(() => null);
   if (!view) notFound();
   const { repository: repo, score, categories, recommendations, snapshot, last_run: run, history } = view;
-  const movement = history.length > 1 ? Math.round(((history.at(-1)?.total ?? 0) - (history[0]?.total ?? 0)) * 10) / 10 : null;
+  const comparableHistory = score?.methodology_version
+    ? history.filter((point) => point.methodology_version === score.methodology_version)
+    : history;
+  const movement = comparableHistory.length > 1
+    ? Math.round(((comparableHistory.at(-1)?.total ?? 0) - (comparableHistory[0]?.total ?? 0)) * 10) / 10
+    : null;
   const facts = (snapshot?.facts ?? []).filter((f: Fact) => f.value !== null && f.value !== undefined);
   const noDataCount = score?.no_data.length ?? 0;
   const snapshotHash = snapshot?.content_hash ? snapshot.content_hash.slice(0, 16) : "—";
@@ -317,13 +324,18 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
             </div>
           )}
         </div>
-        {history.length > 1 && (
+        {comparableHistory.length > 1 && (
           <div className="w-full lg:w-auto text-left sm:text-right shrink-0">
             <div className="text-[11.5px] text-muted mb-1">Динамика Score</div>
-            <Sparkline points={history} />
+            <Sparkline points={comparableHistory} />
             <div className="text-[12px] mt-1.5">
               за период: <Delta value={movement} />
             </div>
+          </div>
+        )}
+        {history.length > 1 && comparableHistory.length < 2 && score && (
+          <div className="text-[12px] text-muted max-w-[190px]">
+            После обновления методики v{score.methodology_version} динамика начнётся со следующего анализа.
           </div>
         )}
       </div>
