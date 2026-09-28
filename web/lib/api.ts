@@ -206,7 +206,7 @@ export const CATEGORY_ABBR: Record<string, string> = {
   activity: "Актив.",
   docs: "Докум.",
   ci: "CI/CD",
-  issues: "Issues",
+  issues: "Задачи",
 };
 
 export const CATEGORY_SHORT: Record<string, string> = {
@@ -215,7 +215,7 @@ export const CATEGORY_SHORT: Record<string, string> = {
   activity: "Активность",
   docs: "Документация",
   ci: "CI/CD",
-  issues: "Issues",
+  issues: "Задачи",
 };
 
 export function scoreColor(v: number | null | undefined): string {

@@ -145,17 +145,11 @@ function StatusDot({ tone }: { tone: "good" | "warn" | "bad" | "none" }) {
   return <span className={`score-dot ${color} mt-[5px] shrink-0`} />;
 }
 
-function coverageText(status: string | undefined): string {
-  if (!status) return "—";
-  return COVERAGE_LABEL[status]?.text ?? status;
-}
-
 function DecisionPanel({
   repo,
   score,
   categories,
   recommendations,
-  snapshot,
   org,
   slug,
 }: {
@@ -163,7 +157,6 @@ function DecisionPanel({
   score: RepoView["score"];
   categories: Category[];
   recommendations: RepoView["recommendations"];
-  snapshot: RepoView["snapshot"];
   org: string;
   slug: string;
 }) {
@@ -171,10 +164,6 @@ function DecisionPanel({
   const weakest = [...known].sort((a, b) => (a.score ?? 101) - (b.score ?? 101))[0] ?? null;
   const missing = categories.filter((c) => c.status !== "ok" || c.score === null);
   const primary = recommendations[0] ?? null;
-  const security = snapshot?.coverage.security?.status;
-  const ci = snapshot?.coverage.ci?.status;
-  const ciCategory = categories.find((category) => category.id === "ci");
-  const ciSummary = ciCategory?.status === "ok" && ciCategory.reason ? "не настроен" : coverageText(ci);
   const confidence = score ? Math.round(score.confidence * 100) : null;
 
   return (
@@ -217,8 +206,8 @@ function DecisionPanel({
             <div className="font-semibold mt-0.5">{missing.length ? missing.map((c) => CATEGORY_SHORT[c.id]).slice(0, 2).join(", ") : "нет"}</div>
           </div>
           <div>
-            <div className="text-[11.5px] text-muted">AppSec / CI</div>
-            <div className="font-semibold mt-0.5">{coverageText(security)} / {ciSummary}</div>
+            <div className="text-[11.5px] text-muted">Рекомендаций</div>
+            <div className="font-semibold mt-0.5">{score ? recommendations.length : "—"}</div>
           </div>
         </div>
         <div className="mt-3 pt-3 border-t border-line flex flex-wrap gap-2">
@@ -269,7 +258,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
               Открыть в SourceCraft ↗
             </a>
             {repo.language && <span className="pill bg-surface-2 border-line text-muted">{repo.language}</span>}
-          {repo.visibility !== "public" && <span className="pill bg-warn-soft text-warn border-warn/20">{repo.visibility}</span>}
+          {repo.visibility !== "public" && <span className="pill bg-warn-soft text-warn border-warn/20">Закрытый репозиторий</span>}
           {repo.analysis_scope === "personal" && <span className="pill bg-surface-2 border-line text-muted">Персональный анализ</span>}
           </div>
           {repo.description && <p className="text-muted mt-2 max-w-[740px]">{repo.description}</p>}
@@ -340,7 +329,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
 
       <ImpactPanel impact={view.impact} />
 
-      <DecisionPanel repo={repo} score={score} categories={categories} recommendations={recommendations} snapshot={snapshot} org={org} slug={slug} />
+      <DecisionPanel repo={repo} score={score} categories={categories} recommendations={recommendations} org={org} slug={slug} />
 
       <section className="space-y-3">
         <h2 className="text-[17px] font-semibold">Оценки по категориям</h2>
