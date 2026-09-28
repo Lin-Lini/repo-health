@@ -1,6 +1,6 @@
 import { CATEGORY_ORDER, CATEGORY_SHORT, type RepoSummary } from "@/lib/api";
 
-export const SERIES_COLORS = ["#3b5bdb", "#0ca05a", "#d99400", "#d13d3d", "#7048e8"];
+export const SERIES_COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)"];
 
 const RINGS = [20, 40, 60, 80, 100];
 

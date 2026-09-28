@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { api, CATEGORY_ABBR, CATEGORY_ORDER, CATEGORY_SHORT, formatDate, relativeDays, scoreColor, type RepoSummary } from "@/lib/api";
 import { Delta } from "@/components/Delta";
+import { CollapsibleFilters } from "@/components/CollapsibleFilters";
 
 export const dynamic = "force-dynamic";
 
@@ -119,7 +120,7 @@ function CategoryStrip({ repo }: { repo: RepoSummary }) {
             className="flex-1 h-[22px] rounded-[3px] relative group/cell"
             style={{ background: ok ? scoreColor(c.score) : "var(--line)", opacity: ok ? 0.9 : 1 }}
           >
-            <span className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-[11px] text-white opacity-0 group-hover/cell:opacity-100 transition-opacity z-20">
+            <span className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-[11px] text-bg opacity-0 group-hover/cell:opacity-100 transition-opacity z-20">
               {CATEGORY_SHORT[id]}: {ok ? c.score : "нет данных"}
             </span>
           </div>
@@ -270,6 +271,8 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
   const s = await searchParams;
   const page = Number(one(s, "page") ?? 1);
   const sort = one(s, "sort") ?? "score";
+  const activeFilters = [one(s, "q"), one(s, "language"), one(s, "with_ci"), one(s, "security_status")].filter(Boolean).length;
+  const sortLabel = SORTS.find((item) => item.key === sort)?.label ?? SORTS[0].label;
   const query = buildQuery(s, { page: String(page), page_size: "50" });
   const [repos, languages, stats] = await Promise.all([
     api.leaderboard(query.startsWith("?") ? query : "").catch(() => [] as RepoSummary[]),
@@ -289,7 +292,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
         {stats && <StatCard label="средний Score по оценённым" value={stats.average_score ?? "—"} />}
       </div>
 
-      <div className="card p-4 space-y-3 sticky top-[66px] z-20">
+      <CollapsibleFilters activeFilters={activeFilters} sortLabel={sortLabel}>
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(280px,360px)_1fr] gap-3 xl:items-start">
           <form action="/" className="flex items-center gap-2">
             {sort !== "score" && <input type="hidden" name="sort" value={sort} />}
@@ -348,7 +351,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
             </Chip>
           ))}
         </div>
-      </div>
+      </CollapsibleFilters>
 
       <QualitySnapshot repos={repos} />
 

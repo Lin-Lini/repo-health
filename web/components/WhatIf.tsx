@@ -7,7 +7,7 @@ type Simulated = { base: { total: number | null }; simulated: { total: number | 
 
 const SEVERITY: Record<string, { color: string; pill: string }> = {
   critical: { color: "var(--bad)", pill: "bg-bad-soft text-bad border-bad/20" },
-  high: { color: "#e8720c", pill: "bg-warn-soft text-[#b26205] border-warn/25" },
+  high: { color: "var(--warn)", pill: "bg-warn-soft text-warn border-warn/25" },
   medium: { color: "var(--warn)", pill: "bg-warn-soft text-warn border-warn/20" },
   low: { color: "var(--accent)", pill: "bg-accent-soft text-accent border-accent/15" },
 };
