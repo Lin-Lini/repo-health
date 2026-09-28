@@ -31,7 +31,7 @@ from repohealth.logging import get_logger
 from repohealth.runtime_settings import sourcecraft_service_token
 from repohealth.snapshot.models import Coverage, RepoMeta, Snapshot, SourceStatus, TreeStats
 from repohealth.sourcecraft import git as gitmod
-from repohealth.sourcecraft.client import SourceCraftClient
+from repohealth.sourcecraft.client import ApiError, SourceCraftClient
 
 log = get_logger(__name__)
 
@@ -276,11 +276,13 @@ def analyze_repository(org: str, slug: str, trigger: str = "cli", requested_by: 
 
 
 def discover_catalog(limit: int | None = None, enqueue: Any | None = None) -> dict[str, int]:
-    """Обход GET /repos: upsert репозиториев, отметка исчезнувших, постановка изменившихся в очередь."""
+    """Обход каталога и приоритетных организаций; учёт исчезнувших только после полного цикла."""
     settings = get_settings()
     seen_ids: set[str] = set()
-    counts = {"seen": 0, "new": 0, "changed": 0, "enqueued": 0}
+    counts = {"seen": 0, "new": 0, "changed": 0, "enqueued": 0, "org_added": 0}
     started = datetime.now(UTC)
+    priority_orgs = tuple(dict.fromkeys(org.strip() for org in settings.discovery_priority_orgs.split(",") if org.strip()))
+    failed_orgs: set[str] = set()
     with SourceCraftClient(sourcecraft_service_token(settings=settings), settings.sc_api_base, settings.sc_rate_limit_rps) as client:
         batch: list[RepoMeta] = []
         for raw in client.discover_public_repos(limit=limit):
@@ -290,10 +292,32 @@ def discover_catalog(limit: int | None = None, enqueue: Any | None = None) -> di
                 batch = []
         if batch:
             _flush_discovery(batch, seen_ids, counts, enqueue)
+        if limit is None:
+            for org in priority_orgs:
+                batch = []
+                try:
+                    for raw in client.org_repos(org):
+                        meta = parse_repo(raw)
+                        if meta.id in seen_ids:
+                            continue
+                        batch.append(meta)
+                        if len(batch) >= 200:
+                            counts["org_added"] += len(batch)
+                            _flush_discovery(batch, seen_ids, counts, enqueue)
+                            batch = []
+                    if batch:
+                        counts["org_added"] += len(batch)
+                        _flush_discovery(batch, seen_ids, counts, enqueue)
+                except ApiError as exc:
+                    failed_orgs.add(org)
+                    log.warning("discovery.org_failed", org=org, status=exc.status)
     if limit is None:
         with session_scope() as session:
-            stale = session.scalars(select(m.Repository).where(m.Repository.seen_at < started,
-                m.Repository.is_active.is_(True), m.Repository.visibility == "public")).all()
+            stmt = select(m.Repository).where(m.Repository.seen_at < started,
+                m.Repository.is_active.is_(True), m.Repository.visibility == "public")
+            if failed_orgs:
+                stmt = stmt.where(m.Repository.org_slug.not_in(failed_orgs))
+            stale = session.scalars(stmt).all()
             for r in stale:
                 r.is_active = False
             counts["deactivated"] = len(stale)

@@ -1,12 +1,14 @@
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from repohealth.db import models as m
-from repohealth.pipeline import _flush_discovery
+from repohealth.pipeline import _flush_discovery, discover_catalog
 from repohealth.snapshot.models import RepoMeta
+from repohealth.sourcecraft.client import ApiError
 
 
 def _session() -> Session:
@@ -130,3 +132,88 @@ def test_discovery_enqueues_existing_repo_without_snapshot(monkeypatch):
 
     assert counts == {"seen": 1, "new": 0, "changed": 1, "enqueued": 1}
     assert enqueued == ["org/repo-missing-score"]
+
+
+def test_full_discovery_supplements_global_list_with_priority_organization(monkeypatch):
+    session = _session()
+
+    @contextmanager
+    def scope():
+        yield session
+        session.commit()
+
+    class Client:
+        def __init__(self, *_args):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            pass
+
+        def discover_public_repos(self, limit=None):
+            assert limit is None
+            yield _meta("global")
+
+        def org_repos(self, org):
+            assert org == "org"
+            yield _meta("global")  # Дубликат из общего списка не должен учитываться дважды.
+            yield _meta("missing")
+
+    monkeypatch.setattr("repohealth.pipeline.session_scope", scope)
+    monkeypatch.setattr("repohealth.pipeline.SourceCraftClient", Client)
+    monkeypatch.setattr("repohealth.pipeline.sourcecraft_service_token", lambda **_kwargs: "test")
+    monkeypatch.setattr("repohealth.pipeline.get_settings", lambda: SimpleNamespace(
+        discovery_priority_orgs="org", sc_api_base="https://example.invalid", sc_rate_limit_rps=1))
+    monkeypatch.setattr("repohealth.pipeline.parse_repo", lambda raw: raw)
+    monkeypatch.setattr("repohealth.pipeline.compute_tier", lambda _meta: "hot")
+
+    counts = discover_catalog()
+    assert counts["seen"] == 2
+    assert counts["org_added"] == 1
+    assert session.get(m.Repository, "missing").is_active is True
+
+
+def test_priority_organization_failure_does_not_hide_its_existing_repositories(monkeypatch):
+    session = _session()
+    old = datetime(2026, 9, 27)
+    session.add_all([
+        m.Repository(id="keep", org_slug="org", slug="keep", web_url="https://example.invalid/keep",
+                     visibility="public", is_active=True, seen_at=old),
+        m.Repository(id="retire", org_slug="other", slug="retire", web_url="https://example.invalid/retire",
+                     visibility="public", is_active=True, seen_at=old),
+    ])
+    session.commit()
+
+    @contextmanager
+    def scope():
+        yield session
+        session.commit()
+
+    class Client:
+        def __init__(self, *_args):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            pass
+
+        def discover_public_repos(self, limit=None):
+            return iter(())
+
+        def org_repos(self, _org):
+            raise ApiError(429)
+
+    monkeypatch.setattr("repohealth.pipeline.session_scope", scope)
+    monkeypatch.setattr("repohealth.pipeline.SourceCraftClient", Client)
+    monkeypatch.setattr("repohealth.pipeline.sourcecraft_service_token", lambda **_kwargs: "test")
+    monkeypatch.setattr("repohealth.pipeline.get_settings", lambda: SimpleNamespace(
+        discovery_priority_orgs="org", sc_api_base="https://example.invalid", sc_rate_limit_rps=1))
+
+    counts = discover_catalog()
+    assert counts["deactivated"] == 1
+    assert session.get(m.Repository, "keep").is_active is True
+    assert session.get(m.Repository, "retire").is_active is False
