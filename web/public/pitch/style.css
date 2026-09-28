@@ -77,7 +77,6 @@ body[data-tone="light"] .deck-controls { color: #262035; }
 .serif-italic { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 400; letter-spacing: -.075em; }
 .body-large { max-width: 640px; margin: 28px 0 0; color: #55576a; font-size: clamp(15px, 1.35vw, 20px); line-height: 1.62; font-weight: 500; letter-spacing: -.02em; }
 .tone-dark .body-large { color: #c7c5d5; }
-.pink-stop { color: var(--pink); }
 .js .scene .reveal { opacity: 0; transform: translateY(22px); }
 .js .scene.is-active .reveal { animation: reveal-up .72s cubic-bezier(.2,.8,.2,1) forwards; }
 .js .scene.is-active .reveal:nth-child(2) { animation-delay: .1s; }
