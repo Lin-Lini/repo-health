@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { api, CATEGORY_ABBR, CATEGORY_ORDER, CATEGORY_SHORT, formatDate, relativeDays, scoreColor, type RepoSummary } from "@/lib/api";
 import { Delta } from "@/components/Delta";
 import { CollapsibleFilters } from "@/components/CollapsibleFilters";
@@ -27,6 +28,7 @@ const CATEGORY_TINY: Record<string, string> = {
   ci: "CI/CD",
   issues: "issues",
 };
+const PAGE_SIZE = 50;
 
 function buildQuery(s: Search, patch: Record<string, string | undefined>): string {
   const params = new URLSearchParams();
@@ -42,6 +44,45 @@ function buildQuery(s: Search, patch: Record<string, string | undefined>): strin
   if (merged.q) params.set("include_unscored", "true");
   const qs = params.toString();
   return qs ? `?${qs}` : "/";
+}
+
+function pageHref(s: Search, page: number): string {
+  return `${buildQuery(s, { page: page === 1 ? undefined : String(page) })}#catalog-results`;
+}
+
+function visiblePages(page: number, totalPages: number): (number | "…")[] {
+  const numbers = totalPages <= 7
+    ? Array.from({ length: totalPages }, (_, index) => index + 1)
+    : [...new Set([1, totalPages, page - 1, page, page + 1]
+      .filter((value) => value >= 1 && value <= totalPages))].sort((a, b) => a - b);
+  return numbers.flatMap((value, index) => {
+    const gap = index > 0 ? value - numbers[index - 1] : 1;
+    if (gap === 2) return [value - 1, value];
+    if (gap > 2) return ["…" as const, value];
+    return [value];
+  });
+}
+
+function Pagination({ search, page, totalPages }: { search: Search; page: number; totalPages: number }) {
+  return (
+    <nav aria-label="Страницы рейтинга" className="grid grid-cols-2 items-center gap-2 sm:flex sm:justify-center">
+      {page > 1
+        ? <Link className="btn order-2 justify-self-start sm:order-1" href={pageHref(search, page - 1)}>← Назад</Link>
+        : <span className="btn order-2 justify-self-start opacity-45 cursor-not-allowed sm:order-1" aria-disabled="true">← Назад</span>}
+      <div className="col-span-2 order-1 flex flex-wrap items-center justify-center gap-1.5 sm:order-2">
+        {visiblePages(page, totalPages).map((item, index) => item === "…"
+          ? <span key={`gap-${index}`} className="px-1.5 text-muted" aria-hidden="true">…</span>
+          : item === page
+            ? <span key={item} className="btn btn-primary min-w-10 justify-center tabular-nums" aria-current="page">{item}</span>
+            : <Link key={item} className="btn min-w-10 justify-center tabular-nums" href={pageHref(search, item)} aria-label={`Страница ${item}`}>
+                {item}
+              </Link>)}
+      </div>
+      {page < totalPages
+        ? <Link className="btn order-3 justify-self-end" href={pageHref(search, page + 1)}>Далее →</Link>
+        : <span className="btn order-3 justify-self-end opacity-45 cursor-not-allowed" aria-disabled="true">Далее →</span>}
+    </nav>
+  );
 }
 
 function Chip({ active, href, children }: { active: boolean; href: string; children: React.ReactNode }) {
@@ -101,7 +142,7 @@ function JourneyPanel({ stats, repos }: { stats: Awaited<ReturnType<typeof api.s
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href={compareHref} className="btn">Сравнить выбранные</Link>
+          <Link href={compareHref} className="btn">Сравнить лидеров</Link>
           <Link href="/cabinet" className="btn btn-primary">Проверить свой репозиторий</Link>
         </div>
       </div>
@@ -161,9 +202,9 @@ function QualitySnapshot({ repos }: { repos: RepoSummary[] }) {
   const attentionMeta = `${Math.round((attention.confidence ?? 0) * 100)}% достоверность${missing.length ? ` · нет данных: ${missing.slice(0, 3).join(", ")}` : ""}`;
   const compare = scored.slice(0, 3).map((r) => r.full_name);
   const items = [
-    { label: "Лучший Score", repo: leader, value: leader.total, meta: `${Math.round((leader.confidence ?? 0) * 100)}% достоверность` },
-    { label: "Самый свежий анализ", repo: latest, value: latest.total, meta: relativeDays(latest.last_analyzed_at) },
-    { label: "Низкая достоверность", repo: attention, value: attention.total, meta: attentionMeta },
+    { label: "Лучший на странице", repo: leader, value: leader.total, meta: `${Math.round((leader.confidence ?? 0) * 100)}% достоверность` },
+    { label: "Свежий анализ на странице", repo: latest, value: latest.total, meta: relativeDays(latest.last_analyzed_at) },
+    { label: "Данные требуют внимания", repo: attention, value: attention.total, meta: attentionMeta },
   ];
   return (
     <section className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -181,7 +222,7 @@ function QualitySnapshot({ repos }: { repos: RepoSummary[] }) {
       ))}
       {scored.length >= 2 && (
         <Link href={`/compare?${new URLSearchParams({ repos: compare.join(", ") }).toString()}`} className="btn md:col-span-3 justify-center">
-          Сравнить первые {Math.min(scored.length, 3)} репозитория из текущей выдачи
+          Сравнить первые {Math.min(scored.length, 3)} репозитория на странице
         </Link>
       )}
     </section>
@@ -285,16 +326,35 @@ function MobileRepoCard({ repo, showRank }: { repo: RepoSummary; showRank: boole
 
 export default async function LeaderboardPage({ searchParams }: { searchParams: Promise<Search> }) {
   const s = await searchParams;
-  const page = Number(one(s, "page") ?? 1);
+  const rawPage = Number(one(s, "page") ?? 1);
+  const requestedPage = Number.isSafeInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
+  if (one(s, "page") && requestedPage !== rawPage) redirect(buildQuery(s, { page: undefined }));
   const sort = one(s, "sort") ?? "score";
   const activeFilters = [one(s, "q"), one(s, "language"), one(s, "with_ci"), one(s, "security_status")].filter(Boolean).length;
   const sortLabel = SORTS.find((item) => item.key === sort)?.label ?? SORTS[0].label;
-  const query = buildQuery(s, { page: String(page), page_size: "50" });
-  const [repos, languages, stats] = await Promise.all([
-    api.leaderboard(query.startsWith("?") ? query : "").catch(() => [] as RepoSummary[]),
-    api.languages().catch(() => []),
-    api.stats().catch(() => null),
+  const countQuery = buildQuery(s, { page: undefined });
+  const [countResult, languagesResult, statsResult] = await Promise.allSettled([
+    api.leaderboardCount(countQuery.startsWith("?") ? countQuery : ""),
+    api.languages(),
+    api.stats(),
   ]);
+  const count = countResult.status === "fulfilled" ? countResult.value.total : 0;
+  const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
+  if (countResult.status === "fulfilled" && requestedPage > totalPages) {
+    redirect(buildQuery(s, { page: totalPages === 1 ? undefined : String(totalPages) }));
+  }
+  const page = requestedPage;
+  const query = buildQuery(s, { page: String(page), page_size: String(PAGE_SIZE) });
+  const reposResult = await api.leaderboard(query.startsWith("?") ? query : "").then(
+    (value) => ({ value, error: false }),
+    () => ({ value: [] as RepoSummary[], error: true }),
+  );
+  const repos = reposResult.value;
+  const loadError = countResult.status === "rejected" || reposResult.error;
+  const languages = languagesResult.status === "fulfilled" ? languagesResult.value : [];
+  const stats = statsResult.status === "fulfilled" ? statsResult.value : null;
+  const firstShown = count > 0 ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const lastShown = Math.min(page * PAGE_SIZE, count);
 
   return (
     <div className="space-y-5">
@@ -367,11 +427,23 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
             </Chip>
           ))}
         </div>
+        {(activeFilters > 0 || sort !== "score") && (
+          <div className="pt-2 border-t border-line">
+            <Link href="/" className="text-[12.5px] link">Сбросить поиск, фильтры и сортировку</Link>
+          </div>
+        )}
       </CollapsibleFilters>
 
-      <QualitySnapshot repos={repos} />
+      {!loadError && page === 1 && <QualitySnapshot repos={repos} />}
 
-      {repos.length > 0 && <div className="card overflow-hidden hidden lg:block">
+      <div id="catalog-results" className="scroll-mt-24 flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted">
+        <span>{loadError ? "Результаты временно недоступны" : count > 0
+          ? `Показаны ${firstShown.toLocaleString("ru-RU")}–${lastShown.toLocaleString("ru-RU")} из ${count.toLocaleString("ru-RU")}`
+          : "По этим условиям совпадений нет"}</span>
+        {!loadError && count > 0 && <span>Страница {page} из {totalPages}</span>}
+      </div>
+
+      {!loadError && repos.length > 0 && <div className="card overflow-hidden hidden lg:block">
         <table className="tbl">
           <thead>
             <tr>
@@ -401,15 +473,24 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
         </table>
       </div>}
 
-      {repos.length === 0 && (
+      {loadError && (
+        <div className="card p-6 md:p-10 text-center" role="alert">
+          <div className="text-[15px] font-medium">Не удалось загрузить рейтинг</div>
+          <p className="text-muted mt-1.5 text-[13px]">Проверьте соединение и попробуйте ещё раз.</p>
+          <a className="btn mt-4" href={query}>Повторить</a>
+        </div>
+      )}
+
+      {!loadError && repos.length === 0 && (
         <div className="card p-6 md:p-10 text-center">
           <div className="text-[15px] font-medium">Нет репозиториев по этим условиям</div>
           <p className="text-muted mt-1.5 text-[13px]">Измените фильтры или поисковый запрос.</p>
+          {activeFilters > 0 && <Link className="btn mt-4" href="/">Сбросить условия</Link>}
           {one(s, "q") && stats?.can_request_repository && <RequestPublicRepo initialRef={one(s, "q") ?? ""} />}
         </div>
       )}
 
-      {repos.length > 0 && (
+      {!loadError && repos.length > 0 && (
         <div className="lg:hidden space-y-3">
           {repos.map((r) => (
             <MobileRepoCard key={r.id} repo={r} showRank={sort === "score"} />
@@ -417,21 +498,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
         </div>
       )}
 
-      {repos.length > 0 && (
-        <div className="flex items-center gap-4 text-[13px]">
-          {page > 1 && (
-            <Link className="btn" href={buildQuery(s, { page: page - 1 === 1 ? undefined : String(page - 1) })}>
-              ← Предыдущая
-            </Link>
-          )}
-          <span className="text-muted">Страница {page}</span>
-          {repos.length === 50 && (
-            <Link className="btn" href={buildQuery(s, { page: String(page + 1) })}>
-              Следующая →
-            </Link>
-          )}
-        </div>
-      )}
+      {!loadError && count > 0 && <Pagination search={s} page={page} totalPages={totalPages} />}
     </div>
   );
 }

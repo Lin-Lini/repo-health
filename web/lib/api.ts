@@ -154,6 +154,7 @@ async function get<T>(path: string, revalidate = 0, sessionCookie?: string): Pro
 
 export const api = {
   leaderboard: (query: string) => get<RepoSummary[]>(`/api/v1/leaderboard${query}`),
+  leaderboardCount: (query: string) => get<{ total: number }>(`/api/v1/leaderboard/count${query}`),
   languages: () => get<{ language: string; count: number }[]>("/api/v1/languages", 60),
   stats: () =>
     get<{

@@ -224,6 +224,47 @@ def methodology_markdown() -> str:
 
 
 # ----------------------------------------------------------------- рейтинг
+def _leaderboard_statement(language: str | None, include_unscored: bool, min_confidence: float,
+                           with_ci: bool | None, security_status: str | None, q: str | None):
+    """Keep the list and its pagination count on exactly the same filters."""
+    stmt = select(m.Repository).where(m.Repository.is_active.is_(True), m.Repository.visibility == "public")
+    if not include_unscored:
+        stmt = stmt.where(m.Repository.current_total.is_not(None))
+    if min_confidence > 0:
+        stmt = stmt.where(m.Repository.current_confidence >= min_confidence)
+    if language:
+        stmt = stmt.where(m.Repository.language.is_(None)) if language == "none" else stmt.where(m.Repository.language == language)
+    if q:
+        stmt = stmt.where((m.Repository.org_slug + "/" + m.Repository.slug).ilike(f"%{q}%"))
+    if with_ci is not None:
+        ci_status = m.Repository.current_categories["ci"]["status"].as_string()
+        stmt = stmt.where(ci_status == "ok") if with_ci else stmt.where(ci_status.is_distinct_from("ok"))
+    if security_status:
+        sec_status = m.Repository.current_categories["security"]["status"].as_string()
+        sec_score = m.Repository.current_categories["security"]["score"].as_float()
+        if security_status == "no_data":
+            stmt = stmt.where(sec_status.is_distinct_from("ok"))
+        elif security_status == "issues":
+            stmt = stmt.where(sec_status == "ok", sec_score < 60)
+        else:
+            stmt = stmt.where(sec_status == "ok", sec_score >= 60)
+    return stmt
+
+
+@app.get("/api/v1/leaderboard/count", tags=["Рейтинг"])
+def leaderboard_count(
+    session: DB,
+    language: str | None = Query(None, description="Фильтр по языку; `none` — язык не определён"),
+    include_unscored: bool = Query(False),
+    min_confidence: float = Query(0.0, ge=0, le=1),
+    with_ci: bool | None = Query(None),
+    security_status: Literal["ok", "issues", "no_data"] | None = None,
+    q: str | None = Query(None),
+) -> dict[str, int]:
+    stmt = _leaderboard_statement(language, include_unscored, min_confidence, with_ci, security_status, q)
+    return {"total": session.scalar(select(func.count()).select_from(stmt.subquery())) or 0}
+
+
 @app.get("/api/v1/leaderboard", response_model=list[RepoSummary], tags=["Рейтинг"])
 def leaderboard(
     session: DB,
@@ -238,27 +279,7 @@ def leaderboard(
     page_size: int = Query(50, ge=1, le=200),
 ) -> list[RepoSummary]:
     """Рейтинг здоровья. Здоровье — главный фактор: лайки только вторичная сортировка и отдельная колонка."""
-    stmt = select(m.Repository).where(m.Repository.is_active.is_(True), m.Repository.visibility == "public")
-    if not include_unscored:
-        stmt = stmt.where(m.Repository.current_total.is_not(None))
-    if min_confidence > 0:
-        stmt = stmt.where(m.Repository.current_confidence >= min_confidence)
-    if language:
-        stmt = stmt.where(m.Repository.language.is_(None)) if language == "none" else stmt.where(m.Repository.language == language)
-    if q:
-        stmt = stmt.where(func.concat(m.Repository.org_slug, "/", m.Repository.slug).ilike(f"%{q}%"))
-    if with_ci is not None:
-        ci_status = m.Repository.current_categories["ci"]["status"].as_string()
-        stmt = stmt.where(ci_status == "ok") if with_ci else stmt.where(ci_status.is_distinct_from("ok"))
-    if security_status:
-        sec_status = m.Repository.current_categories["security"]["status"].as_string()
-        sec_score = m.Repository.current_categories["security"]["score"].as_float()
-        if security_status == "no_data":
-            stmt = stmt.where(sec_status.is_distinct_from("ok"))
-        elif security_status == "issues":
-            stmt = stmt.where(sec_status == "ok", sec_score < 60)
-        else:
-            stmt = stmt.where(sec_status == "ok", sec_score >= 60)
+    stmt = _leaderboard_statement(language, include_unscored, min_confidence, with_ci, security_status, q)
     order = {
         "score": (m.Repository.current_total.desc().nullslast(), m.Repository.current_confidence.desc().nullslast(),
                   m.Repository.last_updated.desc().nullslast(), m.Repository.likes_total.desc()),
