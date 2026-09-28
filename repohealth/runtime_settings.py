@@ -1,4 +1,4 @@
-"""Runtime settings managed by the service UI."""
+"""Read legacy runtime settings; server environment takes precedence for service secrets."""
 from __future__ import annotations
 
 from sqlalchemy.orm import Session

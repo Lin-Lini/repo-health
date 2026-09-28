@@ -16,20 +16,26 @@ from repohealth.format import fmt_value
 CATEGORY_ORDER = ["security", "code_health", "activity", "docs", "ci", "issues"]
 
 
-def verdict(total: float | None, flags: list[str]) -> str:
+def verdict(total: float | None, flags: list[str], confidence: float | None = None) -> str:
     if "empty_repository" in flags:
         return "Репозиторий пуст: оценивать нечего"
     if total is None:
         return "Недостаточно данных для оценки"
     if total >= 85:
-        return "Отличное состояние"
-    if total >= 70:
-        return "Хорошее состояние, есть что улучшить"
-    if total >= 50:
-        return "Среднее состояние: заметные проблемы"
-    if total >= 30:
-        return "Слабое состояние: нужны системные улучшения"
-    return "Критическое состояние"
+        label = "Отличное состояние"
+    elif total >= 70:
+        label = "Хорошее состояние, есть что улучшить"
+    elif total >= 50:
+        label = "Среднее состояние: заметные проблемы"
+    elif total >= 30:
+        label = "Слабое состояние: нужны системные улучшения"
+    else:
+        label = "Критическое состояние"
+    if confidence is not None and confidence < 0.6:
+        if total >= 70:
+            return "Высокий Score, но данных недостаточно для оценки общего состояния"
+        return f"Предварительная оценка: {label.lower()} (данных недостаточно для уверенного вывода)"
+    return label
 
 
 FLAG_TITLES = {
@@ -100,7 +106,8 @@ def _assemble(repo: dict[str, Any], score: dict[str, Any] | None, snapshot: dict
         "score": None if score is None else {
             "id": score.get("id"), "total": score["total"], "confidence": score["confidence"],
             "coverage_pct": score["coverage_pct"], "methodology_version": score["methodology_version"],
-            "computed_at": score.get("computed_at"), "verdict": verdict(score["total"], score.get("flags") or []),
+            "computed_at": score.get("computed_at"),
+            "verdict": verdict(score["total"], score.get("flags") or [], score.get("confidence")),
             "flags": [{"id": f, "title": FLAG_TITLES.get(f, f)} for f in (score.get("flags") or [])],
             "formula": explanation.get("formula", ""),
             "strengths": score.get("strengths") or [], "weaknesses": score.get("weaknesses") or [],

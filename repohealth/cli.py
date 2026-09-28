@@ -41,6 +41,8 @@ def main(argv: list[str] | None = None) -> int:
     doc.add_argument("--production", action="store_true", help="строгий режим для публичного сервера")
     doc.add_argument("--network", action="store_true", help="проверить SourceCraft API реальным запросом")
     doc.add_argument("--json", action="store_true", help="вывести машинно-читаемый JSON")
+    cli_probe = sub.add_parser("verify-cli", help="проверить доступ к репозиторию через SourceCraft CLI")
+    cli_probe.add_argument("repo", help="публичный или доступный оператору репозиторий org/slug")
     s = sub.add_parser("snapshot", help="собрать снапшот без записи в БД и вывести JSON")
     s.add_argument("repo")
     s.add_argument("--full", action="store_true")
@@ -110,6 +112,15 @@ def main(argv: list[str] | None = None) -> int:
         out = run_doctor(production=args.production, network=args.network)
         print(json.dumps(out, ensure_ascii=False, indent=1) if args.json else format_doctor(out))
         return 0 if out["status"] != "fail" else 2
+    if args.cmd == "verify-cli":
+        from repohealth.sourcecraft.cli_probe import probe_cli
+
+        try:
+            result = probe_cli(args.repo)
+        except ValueError as exc:
+            p.error(str(exc))
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["status"] == "ok" else 2
     if args.cmd == "rescore":
         from repohealth.rescore import rescore_all, rescore_repo
 

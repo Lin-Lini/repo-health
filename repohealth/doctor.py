@@ -40,12 +40,12 @@ def run_doctor(
     s = settings or get_settings()
     checks: list[Check] = []
 
-    checks.append(_service_token_check(s))
+    checks.append(_service_token_check(s, production))
     checks.append(_stable_secret("session_secret", "Секрет сессий", bool(s.session_secret), "SESSION_SECRET", production))
     checks.append(_stable_secret("token_encryption_key", "Ключ шифрования токенов", bool(s.token_encryption_key), "TOKEN_ENCRYPTION_KEY", production))
     checks.append(_url_check("public_base_url", "Публичный URL", s.public_base_url, production))
     checks.append(_url_check("api_base_url", "API URL", s.api_base_url, production))
-    checks.append(_oauth_check(s))
+    checks.append(_oauth_check(s, production))
     checks.append(_workdir_check(Path(s.workdir)))
     checks.append(_methodology_check())
     checks.append(_pdf_check())
@@ -83,10 +83,11 @@ def _required_secret(check_id: str, title: str, present: bool, env_name: str) ->
     return Check(check_id, title, "fail", "не задан", f"заполните {env_name}")
 
 
-def _service_token_check(s: Settings) -> Check:
-    if sourcecraft_pat_configured(settings=s):
+def _service_token_check(s: Settings, production: bool = False) -> Check:
+    if s.sourcecraft_pat or (not production and sourcecraft_pat_configured(settings=s)):
         return Check("sourcecraft_pat", "SourceCraft PAT", "ok", "подключён")
-    return Check("sourcecraft_pat", "SourceCraft PAT", "warn", "не подключён", "администратор должен задать SOURCECRAFT_PAT в окружении сервера")
+    return Check("sourcecraft_pat", "SourceCraft PAT", "fail" if production else "warn", "не подключён",
+                 "администратор должен задать SOURCECRAFT_PAT в окружении сервера")
 
 
 def _stable_secret(check_id: str, title: str, present: bool, env_name: str, production: bool) -> Check:
@@ -108,9 +109,9 @@ def _url_check(check_id: str, title: str, value: str, production: bool) -> Check
     return Check(check_id, title, "ok", value)
 
 
-def _oauth_check(s: Settings) -> Check:
+def _oauth_check(s: Settings, production: bool = False) -> Check:
     configured = bool(s.yandex_oauth_client_id and s.yandex_oauth_client_secret)
-    if not configured:
+    if not configured and not production:
         try:
             session = get_sessionmaker()()
             try:
@@ -121,7 +122,8 @@ def _oauth_check(s: Settings) -> Check:
             configured = False
     if configured:
         return Check("yandex_oauth", "Яндекс ID", "ok", "настроен")
-    return Check("yandex_oauth", "Яндекс ID", "warn", "не настроен", "настройте вход в кабинете сервиса")
+    return Check("yandex_oauth", "Яндекс ID", "fail" if production else "warn", "не настроен",
+                 "администратор должен задать YANDEX_OAUTH_CLIENT_ID и YANDEX_OAUTH_CLIENT_SECRET на сервере")
 
 
 def _workdir_check(path: Path) -> Check:
@@ -182,7 +184,7 @@ def _redis_check(redis_url: str) -> Check:
 def _sourcecraft_check(s: Settings) -> Check:
     token = sourcecraft_service_token(settings=s)
     if not token:
-        return Check("sourcecraft_api", "SourceCraft API", "fail", "токен не подключён", "подключите служебный токен в сервисе")
+        return Check("sourcecraft_api", "SourceCraft API", "fail", "токен не подключён", "задайте SOURCECRAFT_PAT на сервере")
     try:
         from repohealth.sourcecraft.client import SourceCraftClient
 

@@ -57,6 +57,18 @@ docker compose -f docker-compose.prod.yml exec api python -m repohealth screen -
 docker compose -f docker-compose.prod.yml exec api python -m repohealth refresh-ranks
 ```
 
+Для отдельной проверки SourceCraft CLI установите и настройте `src` на машине оператора по
+[официальной инструкции](https://sourcecraft.dev/portal/docs/ru/sourcecraft/operations/cli-quickstart),
+затем выполните из каталога проекта с установленными Python-зависимостями:
+
+```bash
+python -m repohealth verify-cli repo-health-team/repo-health-demo
+```
+
+Команда делает два запроса через `src api`: к профилю и к указанному репозиторию. Она не выводит
+ответы CLI и токены. Этот smoke подтверждает CLI отдельно от серверного REST-коллектора;
+проверка должна пройти на целевом окружении перед сдачей.
+
 Первичное наполнение и все последующие проверки выполняют серверные контейнеры. Планировщик подтягивает каталог
 SourceCraft каждые 6 часов, ставит новые/изменившиеся репозитории в ограниченную очередь каждые 5 минут
 и пересчитывает устаревшие каждые 30 минут. `screen --limit 400` заполняет только свободные слоты очереди,
@@ -69,7 +81,7 @@ SourceCraft каждые 6 часов, ставит новые/изменивш�
 2. Платформа «Веб-сервисы», права `login:info` и `login:email`.
 3. **Redirect URI**: `https://<ваш-домен>/auth/yandex/callback`
 4. Хост для кнопки или виджета (если поле обязательное): `<ваш-домен>`
-5. Вставьте Client ID и Client secret в первичную настройку на странице `/cabinet`.
+5. Вставьте Client ID и Client secret в серверный `.env` как `YANDEX_OAUTH_CLIENT_ID` и `YANDEX_OAUTH_CLIENT_SECRET`, затем перезапустите контейнеры. Пользователю эти настройки недоступны.
 
 ## 6. Обслуживание
 
@@ -90,6 +102,6 @@ docker compose -f docker-compose.prod.yml exec postgres pg_dump -U repohealth re
 |---|---|
 | Caddy не выпускает сертификат | домен не указывает на сервер или закрыты порты 80 и 443; проверьте `dig <домен>` и `ufw status` |
 | Нужно понять, готов ли сервис | выполните `docker compose -f docker-compose.prod.yml exec api python -m repohealth doctor --production --network` |
-| Интерфейс пустой, рейтинг без строк | не подключён служебный SourceCraft PAT или каталог ещё не проанализирован; проверьте `/cabinet` и `logs -f scheduler worker` |
+| Интерфейс пустой, рейтинг без строк | не подключён служебный SourceCraft PAT или каталог ещё не проанализирован; проверьте серверный `.env`, `/api/v1/readiness?production=true` и `logs -f scheduler worker` |
 | Вход через Яндекс ID отдаёт `bad_state` | Redirect URI в приложении не совпадает с `https://<домен>/auth/yandex/callback` |
 | Отчёт PDF отдаёт 501 | образ собран без Chromium: пересоберите `docker compose -f docker-compose.prod.yml build api` |

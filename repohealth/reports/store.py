@@ -10,7 +10,8 @@ EXT = {"md": "md", "html": "html", "pdf": "pdf"}
 
 def _sources_mtime() -> float:
     template_dir = Path(__file__).with_name("templates")
-    sources = [Path(__file__).with_name("render.py"), *template_dir.glob("*.j2")]
+    sources = [Path(__file__).with_name("render.py"), Path(__file__).parent.parent / "views.py",
+               *template_dir.glob("*.j2")]
     return max(p.stat().st_mtime for p in sources)
 
 

@@ -7,6 +7,7 @@
 | Требование | Реализация | Проверка |
 |---|---|---|
 | Данные берутся из SourceCraft, а не из локальной папки | `SourceCraftClient`, REST-коллекторы, RAW-файлы по commit sha, git-клон во временную директорию; исходники не сохраняются | `tests/test_client.py`, `tests/test_files_collector.py`, `tests/test_gitlog.py` |
+| SourceCraft CLI | Отдельный read-only `verify-cli` проверяет профиль и доступ к репозиторию через `src api`; регулярный коллектор остаётся на REST | `tests/test_cli_probe.py`; реальный запуск после настройки CLI на целевом окружении |
 | Обход публичного каталога | `discover_catalog` обновляет метаданные, scheduler ставит новые/изменившиеся в ограниченную очередь через `analysis_claims` | `tests/test_screening.py`, `tests/test_queueing.py`, `/api/v1/stats`, `/api/v1/screening` |
 | 6 категорий анализа | `methodology.yaml`: security, code_health, activity, docs, ci, issues | `docs/methodology.md`, `tests/scenarios/test_methodology.py` |
 | Score 0-100, детерминированность, no-data отдельно | `score_snapshot`, `Snapshot.content_hash`, confidence, category status `no_data` | `tests/test_snapshot.py`, `tests/scenarios/test_methodology.py` |
@@ -17,7 +18,7 @@
 | Сравнение и история | `/compare`, `/api/v1/compare`, `/api/v1/repos/{org}/{slug}/history` | `Sparkline`, `Radar`, leaderboard deltas |
 | Свой репозиторий после Яндекс ID | `/auth/yandex/*`, `/api/v1/me/repos`, user queue, visibility guard; служебные ключи задаются только на сервере | `tests/test_cabinet_integration.py`, `tests/test_access.py` |
 | Персональные результаты видит только запросивший пользователь | `PrivateAnalysis`, `visibility_guard`, текущая проверка прав SourceCraft, персональные снапшоты/история/отчёты | `tests/test_access.py`, `tests/test_private_results.py`, `tests/test_cabinet_integration.py` |
-| Markdown/PDF отчёты | `reports/render.py`, `reports/store.py`, `/report.md`, `/report.pdf` | `tests/test_reports.py` |
+| Markdown/PDF отчёты | `reports/render.py`, `reports/store.py`, `/report.md`, `/report.pdf` | `tests/test_reports.py`, `docs/examples/lucx-ui-report.md` и `.pdf` |
 | Публичный API и badge | `/api/docs`, `/api/v1/repos/...`, `/badge/{org}/{slug}.svg` | `tests/test_badge.py`, API smoke |
 | Периодический пересчёт и крупные репозитории | scheduler, ограничение очереди, постоянное резервирование задач, default/user/heavy queues, size_class, shallow clone for large repos | `repohealth/scheduler/main.py`, `repohealth/queueing.py`, `tests/test_queueing.py`, `tests/test_gitlog.py` |
 | Воспроизводимый запуск и деплой | Docker Compose, prod compose, Caddy, `repohealth doctor` | `deploy/README.md`, `/api/v1/readiness` |
@@ -34,14 +35,14 @@
 
 ## Текущий smoke-статус
 
-Проверка от 28.09.2026:
+Проверка от 29.09.2026:
 
-- каталог SourceCraft загружен: 27 849 публичных репозиториев;
-- рассчитан Score для 261 репозитория, ранги обновлены командой `python -m repohealth refresh-ranks`;
+- каталог SourceCraft загружен: 27 847 публичных репозиториев;
+- рассчитан Score для 259 репозиториев (0,9% каталога); ранги обновлялись командой `python -m repohealth refresh-ranks`;
 - основной демо-репозиторий `repo-health-team/repo-health-demo` пересчитан по методике v1.1;
 - живые API-проверки прошли для `/api/v1/stats`, `/api/v1/leaderboard`, `/api/v1/compare`, `/report.md`, `/report.pdf`, `/badge/...svg`;
 - интерфейс вручную открыт в браузере: рейтинг, страница репозитория, сравнение, методика, кабинет и подсказка входа;
-- оставшаяся внешняя проверка перед публичным запуском: ввести реальные Yandex OAuth keys и SourceCraft PAT на сервере, затем выполнить `doctor --production --network` на HTTPS-домене.
+- оставшаяся внешняя проверка перед публичным запуском: задать отдельный служебный SourceCraft PAT и Yandex OAuth keys на HTTPS-сервере, выполнить `doctor --production --network`, `verify-cli` и сквозной анализ закрытого репозитория с отзывом прав. Локальный Yandex ID работает, но production OAuth пока не проверен.
 
 ## Команды контрольного прогона
 

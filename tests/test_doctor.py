@@ -44,6 +44,18 @@ def test_doctor_production_rejects_localhost_and_generated_secrets():
     assert result["status"] == "fail"
 
 
+def test_production_readiness_requires_server_pat_and_oauth():
+    result = run_doctor(
+        production=True,
+        settings=settings(sourcecraft_pat="", yandex_oauth_client_id="", yandex_oauth_client_secret=""),
+        include_db=False,
+        include_redis=False,
+    )
+    failed = {check["id"] for check in result["checks"] if check["status"] == "fail"}
+    assert {"sourcecraft_pat", "yandex_oauth"}.issubset(failed)
+    assert result["status"] == "fail"
+
+
 def test_format_doctor_is_human_readable():
     text = format_doctor({"status": "ready", "mode": "development", "checks": [
         {"title": "Методика", "status": "ok", "message": "v1.1", "action": ""},

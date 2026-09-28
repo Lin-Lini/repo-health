@@ -10,7 +10,7 @@ from repohealth.methodology.engine import score_snapshot
 from repohealth.reports.render import render_html, render_markdown
 from repohealth.reports.store import get_or_build
 from repohealth.snapshot.models import SecurityFinding, SecurityStats
-from repohealth.views import history_impact, view_from_score
+from repohealth.views import history_impact, verdict, view_from_score
 from tests.scenarios.factory import NOW, healthy, na
 
 
@@ -126,3 +126,10 @@ def test_report_cache_rebuilds_when_template_is_newer(view, tmp_path, monkeypatc
     assert same_path == path
     assert rebuilt != b"stale"
     assert b"Repo Health" in rebuilt
+
+
+def test_verdict_qualifies_high_score_with_low_confidence():
+    assert verdict(86.1, [], 0.56).startswith("Высокий Score, но")
+    assert "недостаточно" in verdict(86.1, [], 0.56)
+    assert verdict(86.1, [], 0.6) == "Отличное состояние"
+    assert verdict(None, [], 0.2) == "Недостаточно данных для оценки"
