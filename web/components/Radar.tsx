@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
-import { CATEGORY_ORDER, CATEGORY_SHORT, type RepoSummary } from "@/lib/api";
+import { CATEGORY_ORDER, CATEGORY_SHORT, scoreColor, type RepoSummary } from "@/lib/api";
 import { SERIES_COLORS } from "@/lib/chartColors";
 
 const RINGS = [20, 40, 60, 80, 100];
@@ -14,7 +15,22 @@ const RINGS = [20, 40, 60, 80, 100];
  * перекинутый через пропуск, рисуется пунктиром. Сама ось при этом помечается серым.
  */
 export function Radar({ items, size = 380 }: { items: RepoSummary[]; size?: number }) {
-  const [active, setActive] = useState<{ repoId: string; categoryIndex: number } | null>(null);
+  const [hoveredPoint, setHoveredPoint] = useState<{ repoId: string; categoryIndex: number } | null>(null);
+  const [hoveredRepoId, setHoveredRepoId] = useState<string | null>(null);
+  const [selectedRepoId, setSelectedRepoId] = useState<string | null>(null);
+  const focusedRepoId = hoveredRepoId ?? selectedRepoId;
+
+  const focusPoint = (repoId: string, categoryIndex: number) => {
+    setHoveredRepoId(repoId);
+    setHoveredPoint({ repoId, categoryIndex });
+  };
+  const clearHover = () => {
+    setHoveredRepoId(null);
+    setHoveredPoint(null);
+  };
+  const toggleSelection = (repoId: string) => {
+    setSelectedRepoId((current) => (current === repoId ? null : repoId));
+  };
   // Поля вокруг сетки нужны, чтобы подписи осей не обрезались краем svg
   const padX = 62;
   const padY = 16;
@@ -40,9 +56,9 @@ export function Radar({ items, size = 380 }: { items: RepoSummary[]; size?: numb
   });
 
   const missingEverywhere = axes.map((_, i) => series.every((s) => s.values[i] === null));
-  const hoveredSeries = active ? series.find((s) => s.repo.id === active.repoId) : null;
-  const hoveredValue = active && hoveredSeries ? hoveredSeries.values[active.categoryIndex] : null;
-  const categoryBest = active ? Math.max(...series.map((s) => s.values[active.categoryIndex] ?? -1)) : null;
+  const hoveredSeries = hoveredPoint ? series.find((s) => s.repo.id === hoveredPoint.repoId) : null;
+  const hoveredValue = hoveredPoint && hoveredSeries ? hoveredSeries.values[hoveredPoint.categoryIndex] : null;
+  const categoryBest = hoveredPoint ? Math.max(...series.map((s) => s.values[hoveredPoint.categoryIndex] ?? -1)) : null;
   const gapToBest = hoveredValue !== null && categoryBest !== null ? Math.max(0, categoryBest - hoveredValue) : null;
   const comparison = gapToBest !== null && gapToBest < 0.05 ? "Лидер этой категории" : `До лидера: ${gapToBest?.toFixed(1)}`;
 
@@ -79,8 +95,8 @@ export function Radar({ items, size = 380 }: { items: RepoSummary[]; size?: numb
             y1={cy}
             x2={x}
             y2={y}
-            stroke={active?.categoryIndex === i ? "var(--accent)" : "var(--line)"}
-            strokeWidth={active?.categoryIndex === i ? 1.5 : 0.8}
+            stroke={hoveredPoint?.categoryIndex === i ? "var(--accent)" : "var(--line)"}
+            strokeWidth={hoveredPoint?.categoryIndex === i ? 1.5 : 0.8}
             strokeDasharray={missingEverywhere[i] ? "3 3" : undefined}
           />
         );
@@ -99,8 +115,14 @@ export function Radar({ items, size = 380 }: { items: RepoSummary[]; size?: numb
         const pts = present.map((p) => at(p.i, p.v));
         const area = pts.map((p, k) => `${k === 0 ? "M" : "L"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ") + " Z";
         return (
-          <g key={repo.id} className="radar-series" opacity={active && active.repoId !== repo.id ? 0.23 : 1}>
-            {present.length >= 3 && <path d={area} fill={color} fillOpacity={active?.repoId === repo.id ? 0.2 : 0.1} pointerEvents="none" />}
+          <g
+            key={repo.id}
+            className="radar-series"
+            data-focused={focusedRepoId === repo.id}
+            opacity={focusedRepoId && focusedRepoId !== repo.id ? 0.18 : 1}
+            style={{ filter: focusedRepoId === repo.id ? `drop-shadow(0 0 5px ${color})` : "none" }}
+          >
+            {present.length >= 3 && <path d={area} fill={color} fillOpacity={focusedRepoId === repo.id ? 0.24 : 0.1} pointerEvents="none" />}
             {present.map((p, k) => {
               const next = present[(k + 1) % present.length];
               if (present.length < 2) return null;
@@ -114,8 +136,8 @@ export function Radar({ items, size = 380 }: { items: RepoSummary[]; size?: numb
                   <line
                     x1={x1} y1={y1} x2={x2} y2={y2}
                     stroke="transparent" strokeWidth="13" pointerEvents="stroke"
-                    onPointerEnter={() => setActive({ repoId: repo.id, categoryIndex: p.i })}
-                    onPointerLeave={(event) => { if (event.pointerType !== "touch") setActive(null); }}
+                    onPointerEnter={() => focusPoint(repo.id, p.i)}
+                    onPointerLeave={(event) => { if (event.pointerType !== "touch") clearHover(); }}
                   />
                 <line
                   x1={x1}
@@ -123,7 +145,7 @@ export function Radar({ items, size = 380 }: { items: RepoSummary[]; size?: numb
                   x2={x2}
                   y2={y2}
                   stroke={color}
-                  strokeWidth={active?.repoId === repo.id ? 3.5 : 2}
+                  strokeWidth={focusedRepoId === repo.id ? 3.5 : 2}
                   strokeLinecap="round"
                   strokeDasharray={bridged ? "4 4" : undefined}
                   opacity={bridged ? 0.5 : 1}
@@ -136,24 +158,25 @@ export function Radar({ items, size = 380 }: { items: RepoSummary[]; size?: numb
               const [x, y] = at(p.i, p.v);
               return (
                 <g key={`${repo.id}-dot-${p.i}`}>
-                  {active?.repoId === repo.id && active.categoryIndex === p.i && (
+                  {hoveredPoint?.repoId === repo.id && hoveredPoint.categoryIndex === p.i && (
                     <circle cx={x} cy={y} r="9" fill="none" stroke={color} strokeWidth="1.5" opacity="0.8" pointerEvents="none" />
                   )}
-                  <circle cx={x} cy={y} r={active?.repoId === repo.id ? 4.6 : 3.2} fill={color} stroke="var(--surface)" strokeWidth="1.2" pointerEvents="none" />
+                  <circle cx={x} cy={y} r={focusedRepoId === repo.id ? 4.6 : 3.2} fill={color} stroke="var(--surface)" strokeWidth="1.2" pointerEvents="none" />
                   <circle
                     cx={x} cy={y} r="11" fill="transparent" className="cursor-pointer"
-                    role="button" tabIndex={0} aria-label={describePoint(repo, p.i, p.v)}
-                    onPointerEnter={() => setActive({ repoId: repo.id, categoryIndex: p.i })}
-                    onPointerLeave={(event) => { if (event.pointerType !== "touch") setActive(null); }}
-                    onFocus={() => setActive({ repoId: repo.id, categoryIndex: p.i })}
-                    onBlur={() => setActive(null)}
-                    onClick={() => setActive({ repoId: repo.id, categoryIndex: p.i })}
+                    role="button" tabIndex={0} aria-label={describePoint(repo, p.i, p.v)} aria-pressed={selectedRepoId === repo.id}
+                    onPointerEnter={() => focusPoint(repo.id, p.i)}
+                    onPointerLeave={(event) => { if (event.pointerType !== "touch") clearHover(); }}
+                    onFocus={() => focusPoint(repo.id, p.i)}
+                    onBlur={clearHover}
+                    onClick={() => toggleSelection(repo.id)}
                     onKeyDown={(event) => {
                       if (event.key === "Enter" || event.key === " ") {
                         event.preventDefault();
-                        setActive({ repoId: repo.id, categoryIndex: p.i });
+                        toggleSelection(repo.id);
                       } else if (event.key === "Escape") {
-                        setActive(null);
+                        setSelectedRepoId(null);
+                        clearHover();
                       }
                     }}
                   />
@@ -190,16 +213,41 @@ export function Radar({ items, size = 380 }: { items: RepoSummary[]; size?: numb
         );
       })}
     </svg>
-    {active && hoveredSeries && hoveredValue !== null && (
+    {hoveredPoint && hoveredSeries && hoveredValue !== null && (
       <div className="radar-tooltip" aria-hidden="true">
         <div className="flex items-center gap-1.5 font-medium truncate">
           <span className="h-2 w-2 rounded-full shrink-0" style={{ background: hoveredSeries.color }} />
           <span className="truncate">{hoveredSeries.repo.full_name}</span>
         </div>
-        <div className="mt-1 text-muted">{CATEGORY_SHORT[axes[active.categoryIndex]]}: <span className="font-semibold text-ink">{hoveredValue}/100</span></div>
+        <div className="mt-1 text-muted">{CATEGORY_SHORT[axes[hoveredPoint.categoryIndex]]}: <span className="font-semibold text-ink">{hoveredValue}/100</span></div>
         <div className="text-accent">{comparison}</div>
       </div>
     )}
+    <div className="radar-legend" aria-label="Выбор репозитория на диаграмме">
+      {series.map(({ repo, color }) => (
+        <div className="radar-legend-row" key={repo.id}>
+          <button
+            type="button"
+            className="radar-legend-button focus-ring"
+            data-focused={focusedRepoId === repo.id}
+            data-muted={Boolean(focusedRepoId && focusedRepoId !== repo.id)}
+            aria-pressed={selectedRepoId === repo.id}
+            aria-label={`${selectedRepoId === repo.id ? "Снять выделение" : "Выделить"} ${repo.full_name} на диаграмме`}
+            onPointerEnter={() => { setHoveredRepoId(repo.id); setHoveredPoint(null); }}
+            onPointerLeave={(event) => { if (event.pointerType !== "touch") clearHover(); }}
+            onFocus={() => setHoveredRepoId(repo.id)}
+            onBlur={clearHover}
+            onClick={() => toggleSelection(repo.id)}
+            onKeyDown={(event) => { if (event.key === "Escape") { setSelectedRepoId(null); clearHover(); } }}
+          >
+            <span className="radar-legend-swatch" style={{ background: color }} />
+            <span className="radar-legend-name">{repo.full_name}</span>
+            <strong className="radar-legend-score" style={{ color: scoreColor(repo.total) }}>{repo.total ?? "—"}</strong>
+          </button>
+          <Link className="radar-legend-open focus-ring" href={`/repo/${repo.org}/${repo.slug}`} aria-label={`Открыть анализ ${repo.full_name}`} title="Открыть анализ">↗</Link>
+        </div>
+      ))}
+    </div>
     </div>
   );
 }

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { api, CATEGORY_ORDER, CATEGORY_SHORT, relativeDays, scoreColor, type RepoSummary } from "@/lib/api";
 import { Radar } from "@/components/Radar";
-import { SERIES_COLORS } from "@/lib/chartColors";
 
 export const dynamic = "force-dynamic";
 
@@ -113,19 +112,6 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
               <p className="text-[11.5px] text-muted mb-2">Оси без данных отображаются пунктиром и не входят в расчёт.</p>
               <div className="overflow-hidden">
                 <Radar items={data.repositories} size={360} />
-              </div>
-              <div className="space-y-1.5 mt-3 pt-3 border-t border-line">
-                {data.repositories.map((r, i) => (
-                  <div key={r.id} className="flex items-center gap-2 text-[12.5px]">
-                    <span className="inline-block w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: SERIES_COLORS[i] }} />
-                    <Link href={`/repo/${r.org}/${r.slug}`} className="link truncate">
-                      {r.full_name}
-                    </Link>
-                    <span className="ml-auto tabular-nums font-semibold shrink-0" style={{ color: scoreColor(r.total) }}>
-                      {r.total ?? "—"}
-                    </span>
-                  </div>
-                ))}
               </div>
             </div>
             <div className="card overflow-x-auto min-w-0">

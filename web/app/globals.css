@@ -195,7 +195,86 @@ body {
   transition: opacity 250ms ease, transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
 }
 .radar-series {
-  transition: opacity 180ms ease;
+  transform-box: view-box;
+  transform-origin: center;
+  transition: opacity 320ms ease, filter 320ms ease, transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.radar-series[data-focused="true"] {
+  transform: scale(1.012);
+}
+.radar-series line,
+.radar-series path {
+  transition: stroke-width 320ms ease, fill-opacity 320ms ease;
+}
+.radar-legend {
+  display: grid;
+  gap: 5px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.radar-legend-row {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 0;
+}
+.radar-legend-button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--ink-2);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  transition: opacity 300ms ease, background 300ms ease, border-color 300ms ease, transform 300ms ease;
+}
+.radar-legend-button:hover,
+.radar-legend-button[data-focused="true"] {
+  border-color: var(--line-strong);
+  background: var(--accent-soft);
+  transform: translateX(2px);
+}
+.radar-legend-button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.radar-legend-button[data-muted="true"] {
+  opacity: .38;
+}
+.radar-legend-swatch {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  border-radius: 4px;
+}
+.radar-legend-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.radar-legend-score {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.radar-legend-open {
+  display: grid;
+  width: 31px;
+  flex: 0 0 31px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.radar-legend-open:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 .radar-tooltip {
   position: absolute;
@@ -229,7 +308,11 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .filter-toggle,
-  .filter-panel {
+  .filter-panel,
+  .radar-series,
+  .radar-series line,
+  .radar-series path,
+  .radar-legend-button {
     transition-duration: 0.01ms;
   }
 }

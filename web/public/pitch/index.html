@@ -33,11 +33,12 @@
       <a href="#s05" aria-label="5. Разбор репозитория"><span></span></a>
       <a href="#s06" aria-label="6. Из оценки в действие"><span></span></a>
       <a href="#s07" aria-label="7. Сравнение"><span></span></a>
-      <a href="#s08" aria-label="8. Автоматическое обновление"><span></span></a>
-      <a href="#s09" aria-label="9. Следующий этап"><span></span></a>
+      <a href="#s08" aria-label="8. Личный контур"><span></span></a>
+      <a href="#s09" aria-label="9. Автоматическое обновление"><span></span></a>
+      <a href="#s10" aria-label="10. Итог"><span></span></a>
     </nav>
     <div class="deck-controls" aria-label="Управление презентацией">
-      <span class="deck-count"><strong id="current-index">01</strong><span>/</span>09</span>
+      <span class="deck-count"><strong id="current-index">01</strong><span>/</span>10</span>
       <button id="prev-slide" type="button" aria-label="Предыдущий экран">↑</button>
       <button id="next-slide" type="button" aria-label="Следующий экран">↓</button>
     </div>
@@ -54,24 +55,23 @@
               <span>6 категорий</span><span>Проверяемые факты</span><span>Персональный доступ</span>
             </div>
           </div>
-          <div class="hero-mark reveal" aria-hidden="true"><span class="hero-mark-line"></span><span>01—09</span><span>Пролистайте вниз</span></div>
+          <div class="hero-mark reveal" aria-hidden="true"><span class="hero-mark-line"></span><span>01—10</span><span>Пролистайте вниз</span></div>
         </div>
       </section>
 
       <section class="scene scene-scale tone-light" id="s02" data-index="1" data-tone="light" aria-labelledby="scale-title">
         <div class="scene-inner">
-          <div class="section-head reveal"><span class="overline">01 / Масштаб задачи</span><span class="section-meta">Срез локального сервиса · 29.09.2026</span></div>
+          <div class="section-head reveal"><span class="overline">01 / Задача</span><span class="section-meta">Каталог SourceCraft</span></div>
           <div class="scale-layout">
             <div class="scale-copy">
-              <h2 class="display-title reveal" id="scale-title">Каталог большой.<br /><span class="serif-italic">Ответа</span> пока мало.</h2>
-              <p class="body-large reveal">Репозитории доступны в SourceCraft, но решение о качестве требует не списка, а подтверждённых сигналов.</p>
-              <div class="note-line reveal"><span class="note-dot"></span>Оценка не подменяет отсутствующие данные нулём.</div>
+              <h2 class="display-title reveal" id="scale-title">Каталог есть<br /><span class="serif-italic">Ясности</span> не хватает</h2>
+              <p class="body-large reveal">Активность, код, безопасность, CI и документация видны по отдельности. Для выбора проекта нужен единый профиль с объяснением каждого вывода.</p>
+              <div class="note-line reveal"><span class="note-dot"></span>Неизвестное состояние не выдаётся за плохой результат.</div>
             </div>
-            <div class="scale-figure reveal" role="img" aria-label="В каталоге 27 847 репозиториев; у 259 рассчитан Score; охват анализа составляет 0,9 процента">
+            <div class="scale-figure reveal" aria-label="Контекст задачи: в каталоге SourceCraft 27 847 репозиториев">
               <div class="scale-number"><span class="data-count" data-value="27847">27 847</span><small>репозиториев в каталоге</small></div>
-              <div class="scale-track"><span></span></div>
-              <div class="scale-bottom"><div><strong>259</strong><small>с рассчитанным Score</small></div><div class="scale-percentage"><strong>0,9%</strong><small>текущий охват анализа</small></div></div>
-              <p class="figure-caption">Следующая продуктовая задача — расширять охват без потери достоверности.</p>
+              <div class="decision-questions"><span>Как сравнить проекты?</span><span>Где скрыт риск?</span><span>Что исправить первым?</span></div>
+              <p class="figure-caption">Repo Health собирает сигналы в понятный пользовательский путь.</p>
             </div>
           </div>
         </div>
@@ -82,7 +82,7 @@
           <div class="section-head reveal"><span class="overline">02 / Принцип оценки</span><span class="section-meta">Методика + источники</span></div>
           <div class="principle-layout">
             <div class="principle-copy">
-              <h2 class="display-title reveal" id="principle-title">Одного числа<br /><span class="serif-italic">недостаточно.</span></h2>
+              <h2 class="display-title reveal" id="principle-title">Одного числа<br /><span class="serif-italic">недостаточно</span></h2>
               <p class="body-large reveal">Каждый Score сопровождают достоверность, оценки по категориям и доказательства. Если сигнала нет — интерфейс так и говорит.</p>
               <div class="principle-tags reveal"><span>Score 0–100</span><span>Достоверность</span><span>Факты</span></div>
             </div>
@@ -98,7 +98,7 @@
 
       <section class="scene scene-screen tone-light" id="s04" data-index="3" data-tone="light" aria-labelledby="ranking-title">
         <div class="scene-inner screen-layout">
-          <div class="screen-heading reveal"><span class="overline">03 / Рейтинг</span><h2 id="ranking-title">От списка —<br /><span class="serif-italic">к выбору.</span></h2><p>Поиск, фильтры и сравнение помогают найти нужный проект. Рядом со Score всегда виден охват данных.</p></div>
+          <div class="screen-heading reveal"><span class="overline">03 / Рейтинг</span><h2 id="ranking-title">От списка —<br /><span class="serif-italic">к выбору</span></h2><p>Поиск, фильтры и сравнение помогают найти нужный проект. Рядом со Score всегда виден охват данных.</p></div>
           <figure class="browser-shot ranking-shot reveal"><div class="browser-top"><i></i><i></i><i></i><span>repo-health / рейтинг</span></div><img src="assets/ranking-dark.png" alt="Реальный экран рейтинга Repo Health: число репозиториев, охват анализа и таблица оценок" loading="lazy" /><figcaption>Реальный интерфейс локального демо</figcaption></figure>
           <div class="screen-stamp reveal"><span>01</span><strong>Найти</strong><small>проект и контекст</small></div>
         </div>
@@ -115,7 +115,7 @@
       <section class="scene scene-action tone-light" id="s06" data-index="5" data-tone="light" aria-labelledby="action-title">
         <div class="scene-inner action-layout">
           <div class="section-head reveal"><span class="overline">05 / Из оценки в действие</span><span class="section-meta">Симуляция ≠ обещанный результат</span></div>
-          <div class="action-copy"><h2 class="display-title reveal" id="action-title">Понятно,<br /><span class="serif-italic">что делать дальше.</span></h2><p class="body-large reveal">Для typing-trainer сервис предлагает дополнить README. Симуляция показывает возможный прирост <strong>+2,7</strong> к Score.</p><div class="action-disclaimer reveal"><span class="asterisk">✳</span>Добавление CI само по себе не обещает баллов: сначала нужны реальные успешные запуски.</div></div>
+          <div class="action-copy"><h2 class="display-title reveal" id="action-title">Понятно,<br /><span class="serif-italic">что делать дальше</span></h2><p class="body-large reveal">Для typing-trainer сервис предлагает дополнить README. Симуляция показывает возможный прирост <strong>+2,7</strong> к Score.</p><div class="action-disclaimer reveal"><span class="asterisk">✳</span>Добавление CI само по себе не обещает баллов: сначала нужны реальные успешные запуски.</div></div>
           <figure class="browser-shot action-shot reveal"><div class="browser-top"><i></i><i></i><i></i><span>repo-health / сценарий «что если»</span></div><img src="assets/what-if-dark.png" alt="Экран симуляции улучшений Repo Health для реального репозитория" loading="lazy" /></figure>
           <div class="action-delta reveal" aria-label="Возможное изменение Score на 2,7 балла"><span>Сейчас <b>62,3</b></span><div class="delta-line"><span></span></div><span>Сценарий <b>65,0</b></span><strong>+2,7</strong></div>
         </div>
@@ -124,35 +124,57 @@
       <section class="scene scene-compare tone-dark" id="s07" data-index="6" data-tone="dark" aria-labelledby="compare-title">
         <div class="scene-inner compare-layout">
           <div class="section-head reveal"><span class="overline">06 / Сравнение</span><span class="section-meta">Два проекта · две степени определённости</span></div>
-          <div class="compare-copy reveal"><h2 id="compare-title">Выше Score —<br /><span class="serif-italic">не всегда яснее картина.</span></h2><p>Сравниваем результат вместе с качеством данных.</p></div>
-          <figure class="browser-shot compare-shot reveal"><div class="browser-top"><i></i><i></i><i></i><span>repo-health / сравнение</span></div><img src="assets/compare-dark.png" alt="Реальный экран сравнения двух репозиториев: профиль категорий, Score и достоверность" loading="lazy" /></figure>
+          <div class="compare-copy reveal"><h2 id="compare-title">Выше Score —<br /><span class="serif-italic">не всегда яснее картина</span></h2><p>Выберите проект на диаграмме: его профиль выйдет вперёд, второй отступит. Пропуски данных остаются видимыми.</p></div>
+          <div class="pitch-radar reveal" id="pitch-radar">
+            <div class="pitch-radar-heading"><strong>Профиль категорий</strong><span>Оси без данных — пунктир</span></div>
+            <img class="pitch-radar-fallback" src="assets/compare-dark.png" alt="Сравнение профилей категорий двух репозиториев" loading="lazy" />
+            <svg class="pitch-radar-graphic" id="pitch-radar-graphic" viewBox="0 0 520 425" role="img" aria-label="Сравнение категорий репозиториев lucx-ui и typing-trainer"></svg>
+            <div class="pitch-radar-legend" aria-label="Выберите репозиторий на диаграмме">
+              <button type="button" data-pitch-series="lucx" aria-pressed="false"><i style="--series-color:#94a9ff"></i><span>alexeylcp/lucx-ui</span><b>86,0</b></button>
+              <button type="button" data-pitch-series="typing" aria-pressed="false"><i style="--series-color:#65d49b"></i><span>mezentsevs/typing-trainer</span><b>62,3</b></button>
+            </div>
+            <p class="pitch-radar-hint" id="pitch-radar-hint">Наведите или нажмите на репозиторий</p>
+          </div>
           <div class="compare-values reveal"><div><small>alexeylcp/lucx-ui</small><strong>86,0 <em>/ 56%</em></strong></div><div><small>mezentsevs/typing-trainer</small><strong>62,3 <em>/ 69%</em></strong></div><p>Score <span>/</span> достоверность</p></div>
         </div>
       </section>
 
-      <section class="scene scene-system tone-light" id="s08" data-index="7" data-tone="light" aria-labelledby="system-title">
+      <section class="scene scene-personal tone-light" id="s08" data-index="7" data-tone="light" aria-labelledby="personal-title">
+        <div class="scene-inner personal-layout">
+          <div class="section-head reveal"><span class="overline">07 / Личный контур</span><span class="section-meta">Доступ определяется правами пользователя</span></div>
+          <div class="personal-copy"><h2 class="display-title reveal" id="personal-title">Открытый рейтинг<br /><span class="serif-italic">Личные проекты</span></h2><p class="body-large reveal">Пользователь входит через Яндекс ID, подключает SourceCraft с правом чтения и анализирует доступные ему репозитории. Результаты закрытых проектов остаются в личном контуре.</p></div>
+          <div class="personal-journey reveal" aria-label="Путь пользователя: вход, подключение SourceCraft, личный анализ">
+            <div class="personal-step"><span>01</span><strong>Яндекс ID</strong><small>вход в личный кабинет</small></div>
+            <div class="personal-step"><span>02</span><strong>SourceCraft</strong><small>доступ с правом чтения</small></div>
+            <div class="personal-step"><span>03</span><strong>Мои репозитории</strong><small>анализ в рамках своих прав</small></div>
+            <div class="personal-lock"><span aria-hidden="true">◈</span>Права проверяются при обращении к данным</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="scene scene-system tone-light" id="s09" data-index="8" data-tone="light" aria-labelledby="system-title">
         <div class="scene-inner system-layout">
-          <div class="section-head reveal"><span class="overline">07 / Автоматическое обновление</span><span class="section-meta">Механизм реализован · массовый прогон впереди</span></div>
-          <h2 class="display-title reveal" id="system-title">Каталог меняется.<br /><span class="serif-italic">Анализ должен успевать.</span></h2>
-          <p class="body-large reveal">Сервис обнаруживает новые и изменённые репозитории, сохраняет снимок фактов и ставит расчёт в очередь. Методика версионируется.</p>
+          <div class="section-head reveal"><span class="overline">08 / Обновление без ручной работы</span><span class="section-meta">Серверный контур анализа</span></div>
+          <h2 class="display-title reveal" id="system-title">Рост каталога —<br /><span class="serif-italic">часть сценария</span></h2>
+          <p class="body-large reveal">В архитектуре Repo Health новые и изменённые проекты проходят от обнаружения до снимка фактов и пересчёта Score. Версия методики сохраняется вместе с результатом.</p>
           <div class="pipeline reveal" aria-label="Этапы автоматического анализа">
             <div class="pipeline-step"><b>01</b><span>SourceCraft</span><small>новые и изменённые репозитории</small></div>
             <div class="pipeline-step"><b>02</b><span>Снимок фактов</span><small>проверяемые источники</small></div>
             <div class="pipeline-step"><b>03</b><span>Очередь анализа</span><small>фоновый пересчёт</small></div>
             <div class="pipeline-step"><b>04</b><span>Score + история</span><small>версия методики и отчёт</small></div>
           </div>
-          <div class="system-bottom reveal"><div><strong>6 ч</strong><span>настроенный интервал поиска</span></div><div><strong>5 мин</strong><span>настроенный интервал отбора</span></div><p>Для подтверждения полного цикла и роста охвата нужен служебный SourceCraft PAT и массовый прогон.</p></div>
+          <div class="system-bottom reveal"><div><strong>6 ч</strong><span>интервал поиска</span></div><div><strong>5 мин</strong><span>интервал отбора</span></div><p>Параметры пилотной конфигурации; полный массовый прогон запускается после выдачи служебного доступа SourceCraft.</p></div>
         </div>
       </section>
 
-      <section class="scene scene-final tone-dark" id="s09" data-index="8" data-tone="dark" aria-labelledby="final-title">
+      <section class="scene scene-final tone-dark" id="s10" data-index="9" data-tone="dark" aria-labelledby="final-title">
         <div class="final-glow" aria-hidden="true"></div>
         <div class="scene-inner final-layout">
-          <div class="section-head reveal"><span class="overline">08 / Следующий этап</span><span class="section-meta">Работающий локальный продукт</span></div>
-          <h2 class="final-title reveal" id="final-title">Рейтинг уже<br /><em>объясняет.</em><br />Теперь — масштаб.</h2>
-          <div class="final-roadmap reveal"><div><span>01</span><strong>Увеличить охват</strong><small>служебный токен и массовый анализ</small></div><div><span>02</span><strong>Закрыть приватный сценарий</strong><small>права, отзыв доступа, повторная проверка</small></div><div><span>03</span><strong>Развернуть сервис</strong><small>HTTPS и production OAuth</small></div></div>
-          <div class="final-links reveal"><a href="/" target="_blank" rel="noopener">Открыть продукт <span>↗</span></a><a href="https://git.sourcecraft.dev/repo-health-team/repo-health-demo" target="_blank" rel="noopener">Демо репозиторий <span>↗</span></a></div>
-          <p class="final-footnote reveal">Данные на 29.09.2026 · Лидеры цифровой трансформации 2026</p>
+          <div class="final-kicker reveal">Repo Health для SourceCraft</div>
+          <h2 class="final-title reveal" id="final-title">Понять<br /><em>Объяснить</em><br />Улучшить</h2>
+          <div class="final-roadmap reveal"><div><span>01</span><strong>Понять состояние</strong><small>Score и достоверность рядом</small></div><div><span>02</span><strong>Увидеть основания</strong><small>факты и честные пробелы в данных</small></div><div><span>03</span><strong>Выбрать действие</strong><small>рекомендации и симуляция изменений</small></div></div>
+          <div class="final-links reveal"><a href="/" target="_blank" rel="noopener">Открыть продукт <span>↗</span></a><a href="/methodology" target="_blank" rel="noopener">Посмотреть методику <span>↗</span></a></div>
+          <p class="final-footnote reveal">Пилотный срез на 29.09.2026: 259 репозиториев со Score из 27 847 в каталоге. <a href="https://git.sourcecraft.dev/repo-health-team/repo-health-demo" target="_blank" rel="noopener">Исходники демо ↗</a></p>
         </div>
       </section>
     </main>
