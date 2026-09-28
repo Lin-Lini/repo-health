@@ -416,7 +416,7 @@ def badge(org: str, slug: str, session: DB, label: str = "repo health") -> Respo
                                               m.Repository.visibility == "public", m.Repository.is_active.is_(True)))
     svg = score_badge(repo.current_total if repo else None, label=label,
                       link=f"{get_settings().public_base_url}/repo/{org}/{slug}")
-    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "max-age=900, public"})
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/badge/{org}/{slug}/{category}.svg", tags=["Отчёты"])
@@ -428,4 +428,4 @@ def badge_category(org: str, slug: str, category: str, session: DB) -> Response:
     cat = ((repo.current_categories or {}).get(category) or {}) if repo else {}
     svg = category_badge(category, cat.get("score"), cat.get("status", "no_data"),
                          link=f"{get_settings().public_base_url}/repo/{org}/{slug}")
-    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "max-age=900, public"})
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})

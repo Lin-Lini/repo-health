@@ -77,8 +77,12 @@ def test_inactive_public_repository_is_hidden_from_comparison_and_badges(session
     with pytest.raises(HTTPException) as exc:
         compare(session, repos="org/stale,org/stale")
     assert exc.value.status_code == 404
-    assert b"88" not in badge("org", "stale", session).body
-    assert b"90" not in badge_category("org", "stale", "security", session).body
+    score_image = badge("org", "stale", session)
+    category_image = badge_category("org", "stale", "security", session)
+    assert b"88" not in score_image.body
+    assert b"90" not in category_image.body
+    assert score_image.headers["cache-control"] == "no-store"
+    assert category_image.headers["cache-control"] == "no-store"
 
 
 def test_public_view_keeps_personal_analysis_separate(session):
