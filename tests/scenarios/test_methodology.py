@@ -96,7 +96,7 @@ def test_missing_security_data_is_not_penalized():
     snap.coverage["security"] = na("сканирование выключено")
     r = score(snap)
     assert r.categories["security"].status == "no_data"
-    assert r.confidence == 0.8
+    assert r.confidence == 0.82
     assert r.total >= score(healthy()).total - 3  # без данных не хуже, чем с хорошими данными (в пределах округления)
 
 

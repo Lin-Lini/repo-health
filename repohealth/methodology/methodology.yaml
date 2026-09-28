@@ -1,17 +1,17 @@
 # Методика Repo Health Score. Единственный источник правды для весов, порогов и правил.
 # Объяснение расчёта в интерфейсе и документации генерируется из этого файла.
-version: "1.0"
+version: "1.1"
 scale: 100
 min_category_coverage: 0.5      # категория участвует, если доступно >= 50% веса её метрик
 low_confidence_categories: 3    # меньше трёх доступных категорий → «низкая достоверность»
 
 categories:
-  security:      { weight: 20, title: "Безопасность",               short: "Security" }
-  code_health:   { weight: 20, title: "Состояние кода и техдолг",   short: "Code health" }
-  activity:      { weight: 15, title: "Активность проекта",         short: "Activity" }
-  docs:          { weight: 15, title: "Документация и практики",    short: "Docs" }
-  ci:            { weight: 15, title: "CI/CD",                      short: "CI/CD" }
-  issues:        { weight: 15, title: "Работа с issues",            short: "Issues" }
+  security:      { weight: 18, title: "Безопасность",               short: "Security" }
+  code_health:   { weight: 21, title: "Состояние кода и техдолг",   short: "Code health" }
+  activity:      { weight: 18, title: "Активность проекта",         short: "Activity" }
+  docs:          { weight: 17, title: "Документация и практики",    short: "Docs" }
+  ci:            { weight: 13, title: "CI/CD",                      short: "CI/CD" }
+  issues:        { weight: 13, title: "Работа с issues",            short: "Issues" }
 
 # normalize.fn: linear(lo,hi) — lo→0, hi→1 (если lo>hi, шкала инвертирована);
 # log_saturate(k) — 1-exp(-x/k); recency(tau) — exp(-days/tau); ratio — как есть (0..1);
