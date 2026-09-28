@@ -63,10 +63,12 @@ class Settings(BaseSettings):
     tier_warm_hours: int = 24
     tier_cold_hours: int = 168
     discovery_hours: int = 6
-    screening_minutes: int = 20
+    screening_minutes: int = 5
     screening_batch: int = 200
     screening_per_tier: int = 40
     screening_min_confidence: float = 0.6
+    max_pending_default: int = Field(default=24, alias="MAX_PENDING_DEFAULT")
+    max_pending_heavy: int = Field(default=4, alias="MAX_PENDING_HEAVY")
     manual_cooldown_minutes: int = 10
 
 

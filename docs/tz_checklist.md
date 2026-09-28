@@ -7,19 +7,19 @@
 | Требование | Реализация | Проверка |
 |---|---|---|
 | Данные берутся из SourceCraft, а не из локальной папки | `SourceCraftClient`, REST-коллекторы, RAW-файлы по commit sha, git-клон во временную директорию; исходники не сохраняются | `tests/test_client.py`, `tests/test_files_collector.py`, `tests/test_gitlog.py` |
-| Обход публичного каталога | `discover_catalog`, `screening`, scheduler discovery/screening jobs | `tests/test_screening.py`, `/api/v1/stats`, `/api/v1/screening` |
+| Обход публичного каталога | `discover_catalog` обновляет метаданные, scheduler ставит новые/изменившиеся в ограниченную очередь через `analysis_claims` | `tests/test_screening.py`, `tests/test_queueing.py`, `/api/v1/stats`, `/api/v1/screening` |
 | 6 категорий анализа | `methodology.yaml`: security, code_health, activity, docs, ci, issues | `docs/methodology.md`, `tests/scenarios/test_methodology.py` |
 | Score 0-100, детерминированность, no-data отдельно | `score_snapshot`, `Snapshot.content_hash`, confidence, category status `no_data` | `tests/test_snapshot.py`, `tests/scenarios/test_methodology.py` |
-| Security только из AppSec SourceCraft/SARIF/SBOM | PR comments `type=appsec`, `security_import.py`, кабинетная загрузка SARIF/SBOM | `tests/test_security_collector.py`, `tests/test_cabinet_integration.py` |
+| Security только из AppSec SourceCraft/SARIF/SBOM | PR comments `type=appsec`, `security_import.py`, кабинетная загрузка SARIF/SBOM для закрытых репозиториев; пользовательские выгрузки исключены из публичного Score | `tests/test_security_collector.py`, `tests/test_cabinet_integration.py` |
 | Рекомендации с причиной, фактами, приоритетом и эффектом | `recommend/rules.yaml`, `recommend/engine.py`, what-if пересчёт | `tests/test_whatif.py`, страница репозитория |
 | Страница анализа репозитория | `web/app/repo/[org]/[slug]/page.tsx`: score, категории, факты, история, отчёты, what-if | HTML smoke, API `/api/v1/repos/{org}/{slug}` |
 | Публичный рейтинг | `web/app/page.tsx`, `/api/v1/leaderboard`: score, лайки, язык, активность, фильтры | API smoke, `/api/v1/languages` |
 | Сравнение и история | `/compare`, `/api/v1/compare`, `/api/v1/repos/{org}/{slug}/history` | `Sparkline`, `Radar`, leaderboard deltas |
-| Свой репозиторий после Яндекс ID | `/auth/yandex/*`, `/api/v1/me/repos`, user queue, visibility guard | `tests/test_cabinet_integration.py`, `tests/test_access.py` |
-| Приватные результаты видит только владелец | `PrivateAnalysis`, `visibility_guard` | `tests/test_access.py`, `tests/test_cabinet_integration.py` |
+| Свой репозиторий после Яндекс ID | `/auth/yandex/*`, `/api/v1/me/repos`, user queue, visibility guard; служебные ключи задаются только на сервере | `tests/test_cabinet_integration.py`, `tests/test_access.py` |
+| Персональные результаты видит только запросивший пользователь | `PrivateAnalysis`, `visibility_guard`, текущая проверка прав SourceCraft, персональные снапшоты/история/отчёты | `tests/test_access.py`, `tests/test_private_results.py`, `tests/test_cabinet_integration.py` |
 | Markdown/PDF отчёты | `reports/render.py`, `reports/store.py`, `/report.md`, `/report.pdf` | `tests/test_reports.py` |
 | Публичный API и badge | `/api/docs`, `/api/v1/repos/...`, `/badge/{org}/{slug}.svg` | `tests/test_badge.py`, API smoke |
-| Периодический пересчёт и крупные репозитории | scheduler, default/user/heavy queues, size_class, shallow clone for large repos | `repohealth/scheduler/main.py`, `repohealth/worker/tasks.py`, `tests/test_gitlog.py` |
+| Периодический пересчёт и крупные репозитории | scheduler, ограничение очереди, постоянное резервирование задач, default/user/heavy queues, size_class, shallow clone for large repos | `repohealth/scheduler/main.py`, `repohealth/queueing.py`, `tests/test_queueing.py`, `tests/test_gitlog.py` |
 | Воспроизводимый запуск и деплой | Docker Compose, prod compose, Caddy, `repohealth doctor` | `deploy/README.md`, `/api/v1/readiness` |
 
 ## Дополнительные направления

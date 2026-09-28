@@ -40,7 +40,7 @@ def refresh_ranks(now: datetime | None = None) -> int:
     day = _today(now)
     with session_scope() as session:
         repos = session.scalars(
-            select(m.Repository).where(m.Repository.is_active.is_(True), m.Repository.current_total.is_not(None))
+            select(m.Repository).where(m.Repository.is_active.is_(True), m.Repository.visibility == "public", m.Repository.current_total.is_not(None))
             .order_by(m.Repository.current_total.desc(), m.Repository.current_confidence.desc().nullslast(),
                       m.Repository.last_updated.desc().nullslast())
         ).all()

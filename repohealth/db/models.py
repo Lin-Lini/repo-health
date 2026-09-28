@@ -79,6 +79,18 @@ class AnalysisRun(Base):
     repository: Mapped[Repository] = relationship(back_populates="runs")
 
 
+class AnalysisClaim(Base):
+    """Persistent reservation before a public repository is sent to Redis."""
+
+    __tablename__ = "analysis_claims"
+
+    repo_id: Mapped[str] = mapped_column(ForeignKey("repositories.id"), primary_key=True)
+    queue_name: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Snapshot(Base):
     __tablename__ = "snapshots"
     __table_args__ = (Index("ix_snapshot_repo_time", "repo_id", "collected_at"),)
@@ -171,7 +183,7 @@ class UserCredential(Base):
 
 
 class PrivateAnalysis(Base):
-    """Связь приватного результата с пользователем: видит только он."""
+    """Связь персонального результата с пользователем: видит только он."""
 
     __tablename__ = "private_analyses"
 

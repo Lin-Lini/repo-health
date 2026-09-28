@@ -12,6 +12,7 @@ data/
 workdir/
 reports_out/
 graphify-out/
+.playwright-cli/
 web/node_modules/
 web/.next/
 .DS_Store

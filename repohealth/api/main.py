@@ -6,21 +6,21 @@ from typing import Annotated, Any, Literal
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
 from repohealth import __version__, history
+from repohealth.api.auth import _current_sourcecraft_access, current_user, visibility_guard
 from repohealth.api.auth import router as auth_router
-from repohealth.api.auth import visibility_guard
 from repohealth.api.badge import category_badge, score_badge
 from repohealth.config import get_settings
 from repohealth.db import models as m
 from repohealth.db.session import get_sessionmaker
 from repohealth.logging import configure_logging
-from repohealth.views import CATEGORY_ORDER, build_repo_view
+from repohealth.views import CATEGORY_ORDER, build_repo_view, personal_history
 
 configure_logging()
 app = FastAPI(
@@ -31,21 +31,18 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
 )
 _settings = get_settings()
+allowed_origins = [_settings.public_base_url]
+if _settings.public_base_url.startswith("http://localhost") or _settings.public_base_url.startswith("http://127.0.0.1"):
+    allowed_origins.extend(["http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000", "http://127.0.0.1:3001"])
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        _settings.public_base_url,
-        "http://localhost:3000",
-        "http://localhost:3001",
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:3001",
-    ],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
 )
 app.add_middleware(SessionMiddleware, secret_key=_settings.session_secret, session_cookie="repohealth_session",
-                   https_only=False, same_site="lax", max_age=14 * 24 * 3600)
+                   https_only=_settings.api_base_url.startswith("https://"), same_site="lax", max_age=14 * 24 * 3600)
 app.include_router(auth_router)
 
 
@@ -103,8 +100,18 @@ def _repo_or_404(session: Session, org: str, slug: str, request: Request | None 
 
 
 def _view_or_404(session: Session, org: str, slug: str, request: Request | None = None) -> dict[str, Any]:
-    _repo_or_404(session, org, slug, request)
-    view = build_repo_view(session, org, slug)
+    repo = _repo_or_404(session, org, slug, request)
+    user = current_user(request, session) if request is not None else None
+    if user is not None and repo.visibility == "public":
+        has_personal = session.scalar(select(m.PrivateAnalysis).where(
+            m.PrivateAnalysis.repo_id == repo.id, m.PrivateAnalysis.user_id == user.id))
+        if has_personal:
+            try:
+                if not _current_sourcecraft_access(session, user, repo):
+                    user = None
+            except HTTPException:
+                user = None
+    view = build_repo_view(session, org, slug, user_id=user.id if user else None)
     if view is None:
         raise HTTPException(404, "репозиторий не найден в индексе сервиса")
     return view
@@ -123,15 +130,20 @@ def stats(session: DB) -> dict:
     from repohealth.screening import screening_summary
 
     settings = get_settings()
-    total = session.scalar(select(func.count()).select_from(m.Repository).where(m.Repository.is_active.is_(True)))
-    scored = session.scalar(select(func.count()).select_from(m.Repository).where(m.Repository.current_total.is_not(None)))
-    by_tier = dict(session.execute(select(m.Repository.tier, func.count()).where(m.Repository.is_active.is_(True)).group_by(m.Repository.tier)).all())
+    public = (m.Repository.is_active.is_(True), m.Repository.visibility == "public")
+    total = session.scalar(select(func.count()).select_from(m.Repository).where(*public))
+    scored = session.scalar(select(func.count()).select_from(m.Repository).where(*public, m.Repository.current_total.is_not(None)))
+    by_tier = dict(session.execute(select(m.Repository.tier, func.count()).where(*public).group_by(m.Repository.tier)).all())
     runs_24h = dict(session.execute(
-        select(m.AnalysisRun.status, func.count()).where(m.AnalysisRun.created_at > datetime.now(UTC) - timedelta(hours=24)).group_by(m.AnalysisRun.status)
+        select(m.AnalysisRun.status, func.count()).join(m.Repository, m.Repository.id == m.AnalysisRun.repo_id)
+        .where(*public, m.AnalysisRun.requested_by.is_(None),
+               m.AnalysisRun.created_at > datetime.now(UTC) - timedelta(hours=24)).group_by(m.AnalysisRun.status)
     ).all())
-    avg = session.scalar(select(func.avg(m.Repository.current_total)).where(m.Repository.current_total.is_not(None)))
-    catalog_synced_at = session.scalar(select(func.max(m.Repository.seen_at)).where(m.Repository.is_active.is_(True)))
-    last_analysis_at = session.scalar(select(func.max(m.AnalysisRun.finished_at)).where(m.AnalysisRun.status.in_(["done", "partial"])))
+    avg = session.scalar(select(func.avg(m.Repository.current_total)).where(*public, m.Repository.current_total.is_not(None)))
+    catalog_synced_at = session.scalar(select(func.max(m.Repository.seen_at)).where(*public))
+    last_analysis_at = session.scalar(select(func.max(m.AnalysisRun.finished_at))
+        .join(m.Repository, m.Repository.id == m.AnalysisRun.repo_id)
+        .where(*public, m.AnalysisRun.requested_by.is_(None), m.AnalysisRun.status.in_(["done", "partial"])))
     coverage = (scored / total * 100) if total else 0
     return {"repositories": total, "scored": scored, "average_score": round(avg, 1) if avg else None,
             "score_coverage_pct": round(coverage, 1), "unscored": max((total or 0) - (scored or 0), 0),
@@ -149,11 +161,12 @@ def screening_status(session: DB) -> dict:
 
 
 @app.get("/api/v1/readiness", tags=["Служебное"])
-def readiness(production: bool = Query(False, description="Строгие проверки для публичного сервера")) -> dict:
+def readiness(production: bool = Query(False, description="Строгие проверки для публичного сервера")) -> JSONResponse:
     """Проверка готовности окружения: секреты, БД, Redis, методика, PDF и URLs. Секреты не раскрываются."""
     from repohealth.doctor import run_doctor
 
-    return run_doctor(production=production, network=False)
+    result = run_doctor(production=production, network=False)
+    return JSONResponse(result, status_code=503 if result["status"] == "fail" else 200)
 
 
 @app.get("/api/v1/methodology", tags=["Методика"])
@@ -237,7 +250,7 @@ def leaderboard(
 @app.get("/api/v1/languages", tags=["Рейтинг"])
 def languages(session: DB) -> list[dict]:
     rows = session.execute(
-        select(m.Repository.language, func.count()).where(m.Repository.is_active.is_(True), m.Repository.current_total.is_not(None))
+        select(m.Repository.language, func.count()).where(m.Repository.is_active.is_(True), m.Repository.visibility == "public", m.Repository.current_total.is_not(None))
         .group_by(m.Repository.language).order_by(func.count().desc())
     ).all()
     return [{"language": lang or "none", "count": n} for lang, n in rows]
@@ -253,7 +266,7 @@ def compare(session: DB, repos: str = Query(..., description="Список че�
     for name in names:
         org, _, slug = name.partition("/")
         repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug))
-        if repo is None:
+        if repo is None or repo.visibility != "public":
             raise HTTPException(404, f"репозиторий {name} не найден")
         items.append(_summary(repo))
     return {"repositories": items, "categories": CATEGORY_ORDER}
@@ -281,15 +294,21 @@ def repo_facts(org: str, slug: str, session: DB, request: Request) -> dict:
 
 @app.get("/api/v1/repos/{org}/{slug}/history", tags=["Репозиторий"])
 def repo_history(org: str, slug: str, session: DB, request: Request, days: int = Query(90, ge=1, le=730)) -> dict:
-    repo = _repo_or_404(session, org, slug, request)
-    points = history.series(session, repo.id, days=days)
+    view = _view_or_404(session, org, slug, request)
+    repo_id = view["repository"]["id"]
+    points = personal_history(session, repo_id, current_user(request, session).id, days=days) if view["repository"]["analysis_scope"] == "personal" else history.series(session, repo_id, days=days)
     return {"points": points, "movement": {"7d": history.movement(points, 7), "30d": history.movement(points, 30)}}
 
 
 @app.get("/api/v1/repos/{org}/{slug}/runs", tags=["Репозиторий"])
 def repo_runs(org: str, slug: str, session: DB, request: Request) -> list[dict]:
-    repo = _repo_or_404(session, org, slug, request)
-    runs = session.scalars(select(m.AnalysisRun).where(m.AnalysisRun.repo_id == repo.id).order_by(m.AnalysisRun.created_at.desc()).limit(20)).all()
+    view = _view_or_404(session, org, slug, request)
+    stmt = select(m.AnalysisRun).where(m.AnalysisRun.repo_id == view["repository"]["id"])
+    if view["repository"]["analysis_scope"] == "personal":
+        stmt = stmt.where(m.AnalysisRun.requested_by == current_user(request, session).id)
+    else:
+        stmt = stmt.where(m.AnalysisRun.requested_by.is_(None))
+    runs = session.scalars(stmt.order_by(m.AnalysisRun.created_at.desc()).limit(20)).all()
     return [{"id": x.id, "status": x.status, "trigger": x.trigger, "kind": x.kind, "created_at": x.created_at,
              "started_at": x.started_at, "finished_at": x.finished_at, "source_statuses": x.source_statuses,
              "unchanged": x.unchanged, "error": x.error, "api_requests": x.api_requests} for x in runs]
@@ -308,17 +327,19 @@ def whatif(org: str, slug: str, session: DB, request: Request, body: Annotated[W
     from repohealth.recommend.engine import known_rule_ids, overrides_for_rules
     from repohealth.snapshot.models import Snapshot as SnapModel
 
-    repo = _repo_or_404(session, org, slug, request)
-    snap_row = session.scalar(select(m.Snapshot).where(m.Snapshot.repo_id == repo.id).order_by(m.Snapshot.collected_at.desc()).limit(1))
+    view = _view_or_404(session, org, slug, request)
+    score_id = (view.get("score") or {}).get("id")
+    score = session.get(m.Score, score_id) if score_id else None
+    snap_row = session.get(m.Snapshot, score.snapshot_id) if score else None
     if snap_row is None:
         raise HTTPException(404, "нет снапшота для расчёта")
     rule_ids = list(dict.fromkeys(body.rule_ids))
     if body.recommendation_ids:
-        if not repo.current_score_id:
+        if not score_id:
             raise HTTPException(404, "нет актуальных рекомендаций для расчёта")
         rows = session.scalars(
             select(m.Recommendation).where(
-                m.Recommendation.score_id == repo.current_score_id,
+                m.Recommendation.score_id == score_id,
                 m.Recommendation.id.in_(body.recommendation_ids),
             )
         ).all()
@@ -345,18 +366,30 @@ def whatif(org: str, slug: str, session: DB, request: Request, body: Annotated[W
 @app.post("/api/v1/repos/{org}/{slug}/analyze", tags=["Репозиторий"])
 def trigger_analysis(org: str, slug: str, session: DB) -> dict:
     """Ручной запуск анализа публичного репозитория. Cooldown защищает от накрутки повторами."""
+    from repohealth.queueing import claim, unclaim
     from repohealth.worker.tasks import analyze_repo
 
-    repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug))
+    repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug, m.Repository.visibility == "public"))
+    if repo is None:
+        raise HTTPException(404, "публичный репозиторий не найден в индексе сервиса")
     cooldown = timedelta(minutes=get_settings().manual_cooldown_minutes)
     if repo and repo.last_analyzed_at and repo.last_analyzed_at > datetime.now(UTC) - cooldown:
         left = int((repo.last_analyzed_at + cooldown - datetime.now(UTC)).total_seconds() // 60) + 1
         raise HTTPException(429, f"повторный анализ доступен через {left} мин")
     if repo:
-        running = session.scalar(select(m.AnalysisRun).where(m.AnalysisRun.repo_id == repo.id, m.AnalysisRun.status.in_(["queued", "running"])))
+        running = session.scalar(select(m.AnalysisRun).where(m.AnalysisRun.repo_id == repo.id,
+            m.AnalysisRun.requested_by.is_(None), m.AnalysisRun.status.in_(["queued", "running"])))
         if running:
             return {"status": "already_running", "run_id": running.id}
-    analyze_repo.send(org, slug, "manual", None, True)
+    if not claim(session, repo.id, "default"):
+        return {"status": "already_queued"}
+    session.commit()
+    try:
+        analyze_repo.send(org, slug, "manual", None, True)
+    except Exception:
+        unclaim(session, repo.id)
+        session.commit()
+        raise HTTPException(503, "очередь анализа временно недоступна") from None
     return {"status": "queued"}
 
 

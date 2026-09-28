@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cookies } from "next/headers";
 import { API_BASE, api, CATEGORY_SHORT, formatDate, relativeDays, scoreColor, type Category, type Fact, type HistoryImpact, type RepoView } from "@/lib/api";
 import { NoDataIcon, ScoreRing } from "@/components/ScoreRing";
 import { CategoryGrid } from "@/components/CategoryGrid";
@@ -220,9 +221,9 @@ function DecisionPanel({
           </div>
         </div>
         <div className="mt-3 pt-3 border-t border-line flex flex-wrap gap-2">
-          <Link href={`/compare?repos=${repo.full_name}`} className="btn">
+          {repo.analysis_scope === "public" && <Link href={`/compare?repos=${repo.full_name}`} className="btn">
             Сравнить
-          </Link>
+          </Link>}
           <a href={`${API_BASE}/api/v1/repos/${org}/${slug}/report.md`} className="btn">
             Отчёт .md
           </a>
@@ -237,7 +238,8 @@ function DecisionPanel({
 
 export default async function RepoPage({ params }: { params: Promise<{ org: string; slug: string }> }) {
   const { org, slug } = await params;
-  const view = await api.repo(org, slug).catch(() => null);
+  const sessionCookie = (await cookies()).get("repohealth_session")?.value;
+  const view = await api.repo(org, slug, sessionCookie).catch(() => null);
   if (!view) notFound();
   const { repository: repo, score, categories, recommendations, snapshot, last_run: run, history } = view;
   const movement = history.length > 1 ? Math.round(((history.at(-1)?.total ?? 0) - (history[0]?.total ?? 0)) * 10) / 10 : null;
@@ -262,7 +264,8 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
               Открыть в SourceCraft ↗
             </a>
             {repo.language && <span className="pill bg-surface-2 border-line text-muted">{repo.language}</span>}
-            {repo.visibility !== "public" && <span className="pill bg-warn-soft text-warn border-warn/20">{repo.visibility}</span>}
+          {repo.visibility !== "public" && <span className="pill bg-warn-soft text-warn border-warn/20">{repo.visibility}</span>}
+          {repo.analysis_scope === "personal" && <span className="pill bg-surface-2 border-line text-muted">Персональный анализ</span>}
           </div>
           {repo.description && <p className="text-muted mt-2 max-w-[740px]">{repo.description}</p>}
         </div>
@@ -273,7 +276,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
           <a href={`${API_BASE}/api/v1/repos/${org}/${slug}/report.pdf`} className="btn">
             Отчёт PDF
           </a>
-          <AnalyzeButton org={org} slug={slug} />
+          <AnalyzeButton org={org} slug={slug} isPrivate={repo.analysis_scope === "personal"} />
         </div>
       </div>
 
@@ -480,7 +483,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
       </section>
 
       <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <BadgeSnippet org={org} slug={slug} />
+        {repo.analysis_scope === "public" && <BadgeSnippet org={org} slug={slug} />}
         <div className="card p-4 text-[12.5px] text-muted space-y-1.5">
           <div className="text-ink font-medium text-[13px]">Воспроизводимость</div>
           <div>
@@ -500,9 +503,9 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
               JSON API
             </a>
             <span className="mx-1.5">·</span>
-            <Link className="link" href={`/compare?repos=${repo.full_name}`}>
+            {repo.analysis_scope === "public" && <Link className="link" href={`/compare?repos=${repo.full_name}`}>
               Сравнить с другим
-            </Link>
+            </Link>}
           </div>
         </div>
       </section>

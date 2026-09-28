@@ -7,6 +7,7 @@ from __future__ import annotations
 import base64
 import json
 import uuid
+from urllib.parse import parse_qs, urlparse
 
 import itsdangerous
 import pytest
@@ -65,66 +66,61 @@ def test_anonymous_sees_no_profile(client):
     assert body["authenticated"] is False
 
 
-def test_oauth_config_can_be_bootstrapped_from_service(client):
-    from repohealth.api.security import decrypt_token
+def test_service_configuration_is_not_publicly_mutable(client):
+    assert client.get("/api/v1/auth/config").status_code == 404
+    assert client.post("/api/v1/auth/config", json={"client_id": "example"}).status_code == 404
+
+
+def test_yandex_login_callback_and_logout(client, monkeypatch):
     from repohealth.db import models as m
     from repohealth.db.session import session_scope
 
-    if get_settings().yandex_oauth_client_id or get_settings().yandex_oauth_client_secret or get_settings().sourcecraft_pat:
-        pytest.skip("сервисные настройки заданы окружением")
+    yandex_id = f"oauth-test-{uuid.uuid4()}"
+    monkeypatch.setattr("repohealth.api.auth.oauth_credentials", lambda session=None: ("dev-client-id", "dev-secret", "server"))
 
-    keys = ("yandex_oauth_client_id", "yandex_oauth_client_secret", "sourcecraft_pat")
-    with session_scope() as s:
-        m.Base.metadata.create_all(bind=s.get_bind(), tables=[m.RuntimeSetting.__table__])
-        for key in keys:
-            row = s.get(m.RuntimeSetting, key)
-            if row:
-                s.delete(row)
+    class Response:
+        status_code = 200
 
-    try:
-        before = client.get("/api/v1/auth/config").json()
-        assert before["oauth_configured"] is False
-        assert before["sourcecraft_configured"] is False
-        assert before["source"] == "missing"
-        assert before["redirect_uri"].endswith("/auth/yandex/callback")
+        def __init__(self, payload):
+            self.payload = payload
 
-        res = client.post("/api/v1/auth/config", json={
-            "client_id": "test-client-id",
-            "client_secret": "test-client-secret",
-            "sourcecraft_pat": "test-sourcecraft-token",
-        })
-        assert res.status_code == 200
-        assert res.json()["oauth_configured"] is True
-        assert res.json()["sourcecraft_configured"] is True
+        def json(self):
+            return self.payload
 
-        after = client.get("/api/v1/auth/config").json()
-        assert after["oauth_configured"] is True
-        assert after["sourcecraft_configured"] is True
-        assert after["source"] == "service"
+    class YandexHttp:
+        def __init__(self, *args, **kwargs):
+            pass
 
-        with session_scope() as s:
-            secret = s.get(m.RuntimeSetting, "yandex_oauth_client_secret")
-            assert secret is not None
-            assert secret.encrypted is True
-            assert "test-client-secret" not in secret.value
-            assert decrypt_token(secret.value) == "test-client-secret"
-            pat = s.get(m.RuntimeSetting, "sourcecraft_pat")
-            assert pat is not None
-            assert pat.encrypted is True
-            assert "test-sourcecraft-token" not in pat.value
-            assert decrypt_token(pat.value) == "test-sourcecraft-token"
+        def __enter__(self):
+            return self
 
-        duplicate = client.post("/api/v1/auth/config", json={
-            "client_id": "another-client-id",
-            "client_secret": "another-secret",
-        })
-        assert duplicate.status_code == 409
-    finally:
-        with session_scope() as s:
-            for key in keys:
-                row = s.get(m.RuntimeSetting, key)
-                if row:
-                    s.delete(row)
+        def __exit__(self, *args):
+            pass
+
+        def post(self, url, data):
+            assert data["client_id"] == "dev-client-id"
+            assert data["redirect_uri"].endswith("/auth/yandex/callback")
+            return Response({"access_token": "test-access-token"})
+
+        def get(self, url, headers):
+            assert headers["Authorization"] == "OAuth test-access-token"
+            return Response({"id": yandex_id, "login": "oauth_tester", "display_name": "OAuth Tester"})
+
+    monkeypatch.setattr("repohealth.api.auth.httpx.Client", YandexHttp)
+    login = client.get("/auth/yandex/login", follow_redirects=False)
+    assert login.status_code == 307
+    params = parse_qs(urlparse(login.headers["location"]).query)
+    assert params["client_id"] == ["dev-client-id"]
+    assert client.get("/auth/yandex/callback?code=ok&state=wrong", follow_redirects=False).headers["location"].endswith("error=bad_state")
+
+    callback = client.get(f"/auth/yandex/callback?code=ok&state={params['state'][0]}", follow_redirects=False)
+    assert callback.status_code == 307
+    assert callback.headers["location"].endswith("/cabinet")
+    assert client.get("/api/v1/me").json()["user"]["login"] == "oauth_tester"
+    assert client.post("/api/v1/auth/logout").status_code == 200
+    assert client.get("/api/v1/me").json()["authenticated"] is False
+    with session_scope() as session:
+        session.query(m.User).filter(m.User.yandex_id == yandex_id).delete()
 
 
 def test_session_cookie_authenticates(client, user):
@@ -161,6 +157,34 @@ def test_token_is_encrypted_at_rest(user):
         cred = s.query(m.UserCredential).filter(m.UserCredential.user_id == user).one()
         assert secret not in cred.encrypted_token
         assert decrypt_token(cred.encrypted_token) == secret
+
+
+def test_user_upload_cannot_change_public_security_score(client, user, monkeypatch):
+    from repohealth.api.security import encrypt_token
+    from repohealth.db import models as m
+    from repohealth.db.session import session_scope
+
+    class PublicRepoClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def repo(self, org, slug):
+            return {"id": "public-repo-id", "visibility": "public"}
+
+    monkeypatch.setattr("repohealth.api.auth.SourceCraftClient", PublicRepoClient)
+    with session_scope() as s:
+        s.add(m.UserCredential(user_id=user, provider="sourcecraft_pat", encrypted_token=encrypt_token("test-pat")))
+    client.cookies.set("repohealth_session", session_cookie({"user_id": user}))
+    response = client.post("/api/v1/me/repos/org/public/security-upload",
+                           files={"file": ("scan.sarif", b'{"runs": []}', "application/json")})
+    assert response.status_code == 400
+    assert "публичного рейтинга" in response.json()["detail"]
 
 
 def test_private_repo_is_hidden_from_anonymous_api(client):

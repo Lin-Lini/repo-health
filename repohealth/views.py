@@ -4,7 +4,7 @@
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -119,19 +119,51 @@ def _assemble(repo: dict[str, Any], score: dict[str, Any] | None, snapshot: dict
     }
 
 
-def build_repo_view(session: Session, org: str, slug: str) -> dict[str, Any] | None:
+def personal_history(session: Session, repo_id: str, user_id: str, days: int = 730) -> list[dict[str, Any]]:
+    """Only the requester's completed private analyses; never use public rank history."""
+    since = datetime.now(UTC) - timedelta(days=days)
+    rows = session.execute(
+        select(m.AnalysisRun, m.Score)
+        .join(m.Score, m.Score.id == m.AnalysisRun.score_id)
+        .where(m.AnalysisRun.repo_id == repo_id, m.AnalysisRun.requested_by == user_id,
+               m.AnalysisRun.finished_at >= since)
+        .order_by(m.AnalysisRun.finished_at.asc())
+    ).all()
+    by_day: dict[str, dict[str, Any]] = {}
+    for run, score in rows:
+        day = run.finished_at.date().isoformat()
+        by_day[day] = {"day": day, "total": score.total, "rank": None,
+                       "categories": {k: v.get("score") for k, v in (score.categories or {}).items()}}
+    return list(by_day.values())
+
+
+def build_repo_view(session: Session, org: str, slug: str, user_id: str | None = None) -> dict[str, Any] | None:
     """View-model из базы: текущий Score, снапшот, рекомендации, последний запуск, история."""
     repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug))
     if repo is None:
         return None
-    score_row = session.get(m.Score, repo.current_score_id) if repo.current_score_id else None
-    snap_row = session.get(m.Snapshot, score_row.snapshot_id) if score_row else session.scalar(
-        select(m.Snapshot).where(m.Snapshot.repo_id == repo.id).order_by(m.Snapshot.collected_at.desc()).limit(1))
+    if repo.visibility != "public" and user_id is None:
+        return None
+    scored_run = session.scalar(select(m.AnalysisRun).where(m.AnalysisRun.repo_id == repo.id,
+        m.AnalysisRun.requested_by == user_id, m.AnalysisRun.score_id.is_not(None))
+        .order_by(m.AnalysisRun.finished_at.desc()).limit(1)) if user_id else None
+    use_personal = repo.visibility != "public" or scored_run is not None
+    if use_personal:
+        run = session.scalar(select(m.AnalysisRun).where(m.AnalysisRun.repo_id == repo.id,
+            m.AnalysisRun.requested_by == user_id).order_by(m.AnalysisRun.created_at.desc()).limit(1))
+        score_row = session.get(m.Score, scored_run.score_id) if scored_run else None
+        snap_row = session.get(m.Snapshot, score_row.snapshot_id) if score_row else None
+        hist = personal_history(session, repo.id, user_id)
+    else:
+        score_row = session.get(m.Score, repo.current_score_id) if repo.current_score_id else None
+        snap_row = session.get(m.Snapshot, score_row.snapshot_id) if score_row else session.scalar(
+            select(m.Snapshot).where(m.Snapshot.repo_id == repo.id).order_by(m.Snapshot.collected_at.desc()).limit(1))
+        run = session.scalar(select(m.AnalysisRun).where(m.AnalysisRun.repo_id == repo.id,
+            m.AnalysisRun.requested_by.is_(None)).order_by(m.AnalysisRun.created_at.desc()).limit(1))
+        hist = session.scalars(select(m.ScoreHistory).where(m.ScoreHistory.repo_id == repo.id).order_by(m.ScoreHistory.day.asc())).all()
     rec_rows = session.scalars(
         select(m.Recommendation).where(m.Recommendation.score_id == score_row.id).order_by(m.Recommendation.priority.desc())
     ).all() if score_row else []
-    run = session.scalar(select(m.AnalysisRun).where(m.AnalysisRun.repo_id == repo.id).order_by(m.AnalysisRun.created_at.desc()).limit(1))
-    hist = session.scalars(select(m.ScoreHistory).where(m.ScoreHistory.repo_id == repo.id).order_by(m.ScoreHistory.day.asc())).all()
 
     score = None if score_row is None else {
         "id": score_row.id, "total": score_row.total, "confidence": score_row.confidence,
@@ -159,10 +191,11 @@ def build_repo_view(session: Session, org: str, slug: str) -> dict[str, Any] | N
         "web_url": repo.web_url, "description": repo.description or "", "language": repo.language,
         "visibility": repo.visibility, "default_branch": repo.default_branch, "is_empty": repo.is_empty,
         "likes": repo.likes_total, "reactions": repo.reactions or {}, "rating_percentile": repo.rating_percentile,
-        "last_updated": repo.last_updated, "last_analyzed_at": repo.last_analyzed_at,
-        "analysis_kind": repo.analysis_kind, "has_signals": repo.has_signals, "tier": repo.tier,
+        "last_updated": repo.last_updated, "last_analyzed_at": run.finished_at if use_personal and run else repo.last_analyzed_at,
+        "analysis_kind": run.kind if use_personal and run else repo.analysis_kind, "has_signals": repo.has_signals, "tier": repo.tier,
+        "analysis_scope": "personal" if use_personal else "public",
     }
-    history = [{"day": h.day, "total": h.total, "rank": h.rank, "categories": h.categories} for h in hist]
+    history = hist if use_personal else [{"day": h.day, "total": h.total, "rank": h.rank, "categories": h.categories} for h in hist]
     return _assemble(repo_dict, score, snapshot, recommendations, last_run, history)
 
 

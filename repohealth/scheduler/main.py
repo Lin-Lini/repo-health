@@ -10,6 +10,7 @@ from repohealth.config import get_settings
 from repohealth.db import models as m
 from repohealth.db.session import session_scope
 from repohealth.logging import configure_logging, get_logger
+from repohealth.queueing import active_claim_filter, claim, pending_count, unclaim
 
 log = get_logger(__name__)
 
@@ -24,18 +25,30 @@ def enqueue_due(batch: int = 500) -> int:
                  "no_signal": timedelta(hours=s.tier_cold_hours), "empty": timedelta(hours=s.tier_cold_hours * 2)}
     enqueued = 0
     with session_scope() as session:
+        pending = {"default": pending_count(session, "default"), "heavy": pending_count(session, "heavy")}
+        capacities = {"default": s.max_pending_default, "heavy": s.max_pending_heavy}
         for tier, interval in intervals.items():
             due = session.scalars(
-                select(m.Repository).where(m.Repository.is_active.is_(True), m.Repository.tier == tier,
-                                           or_(m.Repository.last_analyzed_at.is_(None), m.Repository.last_analyzed_at < now - interval))
+                select(m.Repository).where(m.Repository.is_active.is_(True), m.Repository.visibility == "public", m.Repository.tier == tier,
+                                           active_claim_filter(now),
+                                           or_(m.Repository.last_analyzed_at.is_(None),
+                                               m.Repository.last_analyzed_at < now - interval,
+                                               m.Repository.last_updated > m.Repository.last_analyzed_at))
                 .order_by(m.Repository.last_analyzed_at.asc().nullsfirst()).limit(batch)
             ).all()
             for r in due:
                 heavy = (r.counters or {}).get("branches", 0) >= 100
+                queue = "heavy" if heavy else "default"
+                if pending[queue] >= capacities[queue] or not claim(session, r.id, queue, now):
+                    continue
+                session.commit()
                 try:
                     (analyze_repo_heavy if heavy else analyze_repo).send(r.org_slug, r.slug, "schedule")
                     enqueued += 1
+                    pending[queue] += 1
                 except Exception:  # noqa: BLE001
+                    unclaim(session, r.id)
+                    session.commit()
                     log.exception("scheduler.enqueue_failed", repo=f"{r.org_slug}/{r.slug}", heavy=heavy)
     log.info("scheduler.enqueued", count=enqueued)
     return enqueued

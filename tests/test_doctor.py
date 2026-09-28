@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+from fastapi.testclient import TestClient
+
 from repohealth.doctor import format_doctor, run_doctor
 
 
@@ -49,3 +51,12 @@ def test_format_doctor_is_human_readable():
 
     assert "Repo Health doctor: ready" in text
     assert "[OK  ] Методика: v1.1" in text
+
+
+def test_readiness_returns_unavailable_when_checks_fail(monkeypatch):
+    from repohealth.api.main import app
+
+    monkeypatch.setattr("repohealth.doctor.run_doctor", lambda **kwargs: {"status": "fail", "checks": []})
+    response = TestClient(app).get("/api/v1/readiness?production=true")
+    assert response.status_code == 503
+    assert response.json()["status"] == "fail"

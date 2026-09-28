@@ -21,14 +21,19 @@ SITE_DOMAIN=$DOMAIN
 PUBLIC_BASE_URL=https://$DOMAIN
 API_BASE_URL=https://$DOMAIN
 
-# Пароль базы данных. Остальные служебные токены подключаются в кабинете сервиса.
+# Служебные ключи задаёт администратор в этом файле, пользовательский кабинет их не меняет.
 POSTGRES_PASSWORD=$(rand 18)
+SOURCECRAFT_PAT=
+YANDEX_OAUTH_CLIENT_ID=
+YANDEX_OAUTH_CLIENT_SECRET=
 
 SC_RATE_LIMIT_RPS=8
+MAX_PENDING_DEFAULT=24
+MAX_PENDING_HEAVY=4
 WORKDIR=/app/workdir
 ENVEOF
 
 chmod 600 .env
 echo "Создан .env для $DOMAIN."
-echo "После запуска откройте https://$DOMAIN/cabinet и заполните первичную настройку сервиса."
+echo "Перед запуском заполните в .env SOURCECRAFT_PAT и ключи Yandex OAuth."
 echo "Redirect URI для приложения Яндекс ID: https://$DOMAIN/auth/yandex/callback"

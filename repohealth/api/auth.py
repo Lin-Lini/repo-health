@@ -25,7 +25,7 @@ from repohealth.config import get_settings
 from repohealth.db import models as m
 from repohealth.db.session import get_sessionmaker
 from repohealth.logging import get_logger
-from repohealth.runtime_settings import runtime_get, runtime_set, sourcecraft_pat_configured
+from repohealth.runtime_settings import runtime_get
 from repohealth.sourcecraft.client import ApiError, SourceCraftClient
 
 log = get_logger(__name__)
@@ -164,12 +164,6 @@ class TokenBody(BaseModel):
     token: str = Field(min_length=10, description="Персональный токен доступа SourceCraft")
 
 
-class OAuthConfigBody(BaseModel):
-    client_id: str | None = Field(default=None, min_length=8, max_length=300, description="Client ID приложения Яндекс ID")
-    client_secret: str | None = Field(default=None, min_length=8, max_length=500, description="Client secret приложения Яндекс ID")
-    sourcecraft_pat: str | None = Field(default=None, min_length=10, max_length=2000, description="Служебный токен SourceCraft для каталога")
-
-
 @router.get("/api/v1/me")
 def me(request: Request, session: DB) -> dict:
     user = current_user(request, session)
@@ -183,50 +177,6 @@ def me(request: Request, session: DB) -> dict:
                  "sourcecraft_username": user.sourcecraft_username},
         "token_connected": cred is not None,
         "token_last_used": cred.last_used_at if cred else None,
-    }
-
-
-@router.get("/api/v1/auth/config")
-def auth_config(session: DB) -> dict:
-    configured = oauth_configured(session)
-    _, _, source = oauth_credentials(session)
-    return {
-        "oauth_configured": configured,
-        "sourcecraft_configured": sourcecraft_pat_configured(session),
-        "source": source,
-        "redirect_uri": redirect_uri(),
-    }
-
-
-@router.post("/api/v1/auth/config")
-def configure_oauth(session: DB, body: Annotated[OAuthConfigBody, Body()]) -> dict:
-    """Первичная настройка сервиса из интерфейса."""
-    changed = False
-    client_id = body.client_id.strip() if body.client_id else ""
-    client_secret = body.client_secret.strip() if body.client_secret else ""
-    sourcecraft_pat = body.sourcecraft_pat.strip() if body.sourcecraft_pat else ""
-    if client_id or client_secret:
-        if not (client_id and client_secret):
-            raise HTTPException(400, "Для Яндекс ID нужны Client ID и Client secret")
-        if oauth_configured(session):
-            raise HTTPException(409, "Яндекс ID уже настроен")
-        runtime_set(session, "yandex_oauth_client_id", client_id)
-        runtime_set(session, "yandex_oauth_client_secret", client_secret, encrypted=True)
-        changed = True
-    if sourcecraft_pat:
-        if sourcecraft_pat_configured(session):
-            raise HTTPException(409, "Служебный токен SourceCraft уже настроен")
-        runtime_set(session, "sourcecraft_pat", sourcecraft_pat, encrypted=True)
-        changed = True
-    if not changed:
-        raise HTTPException(400, "Нет настроек для сохранения")
-    session.commit()
-    log.info("auth.service_configured", oauth=bool(client_id), sourcecraft=bool(sourcecraft_pat))
-    return {
-        "status": "ok",
-        "oauth_configured": oauth_configured(session),
-        "sourcecraft_configured": sourcecraft_pat_configured(session),
-        "redirect_uri": redirect_uri(),
     }
 
 
@@ -281,17 +231,29 @@ def my_repos(session: DB, user: CurrentUser) -> list[dict]:
             except ApiError:
                 continue
     known = {r.id: r for r in session.scalars(select(m.Repository).where(m.Repository.id.in_([x["id"] for x in repos])))} if repos else {}
+    personal_runs: dict[str, m.AnalysisRun] = {}
+    personal_scores: dict[str, m.Score] = {}
+    if known:
+        for run in session.scalars(select(m.AnalysisRun).where(
+            m.AnalysisRun.repo_id.in_(known), m.AnalysisRun.requested_by == user.id,
+            m.AnalysisRun.score_id.is_not(None)).order_by(m.AnalysisRun.finished_at.desc())):
+            personal_runs.setdefault(run.repo_id, run)
+        personal_scores = {s.id: s for s in session.scalars(select(m.Score).where(
+            m.Score.id.in_([run.score_id for run in personal_runs.values()]))) } if personal_runs else {}
     out = []
     for raw in repos:
         row = known.get(raw["id"])
+        own_run = personal_runs.get(raw["id"])
+        own_score = personal_scores.get(own_run.score_id) if own_run else None
+        is_public = raw.get("visibility") == "public"
         out.append({
             "id": raw["id"], "org": raw["organization"]["slug"], "slug": raw["slug"],
             "full_name": f"{raw['organization']['slug']}/{raw['slug']}",
             "visibility": raw.get("visibility"), "description": raw.get("description") or "",
             "language": (raw.get("language") or {}).get("name"), "is_empty": bool(raw.get("is_empty")),
             "last_updated": raw.get("last_updated"),
-            "total": row.current_total if row else None,
-            "last_analyzed_at": row.last_analyzed_at if row else None,
+            "total": own_score.total if own_score else (row.current_total if row and is_public else None),
+            "last_analyzed_at": own_run.finished_at if own_run else (row.last_analyzed_at if row and is_public else None),
         })
     return sorted(out, key=lambda x: (x["visibility"] != "public", x["full_name"]))
 
@@ -319,16 +281,22 @@ def analyze_my_repo(org: str, slug: str, session: DB, user: CurrentUser) -> dict
 @router.get("/api/v1/me/analyses")
 def my_analyses(session: DB, user: CurrentUser) -> list[dict]:
     rows = session.execute(
-        select(m.PrivateAnalysis, m.AnalysisRun, m.Repository)
+        select(m.PrivateAnalysis, m.AnalysisRun, m.Repository, m.Score)
         .join(m.AnalysisRun, m.AnalysisRun.id == m.PrivateAnalysis.run_id)
         .join(m.Repository, m.Repository.id == m.PrivateAnalysis.repo_id)
+        .outerjoin(m.Score, m.Score.id == m.AnalysisRun.score_id)
         .where(m.PrivateAnalysis.user_id == user.id)
         .order_by(m.AnalysisRun.created_at.desc()).limit(50)
     ).all()
-    return [{
-        "run_id": run.id, "repo": f"{repo.org_slug}/{repo.slug}", "visibility": repo.visibility,
-        "status": run.status, "finished_at": run.finished_at, "total": repo.current_total,
-    } for _, run, repo in rows]
+    result = []
+    for _, run, repo, score in rows:
+        if repo.visibility != "public" and not _current_sourcecraft_access(session, user, repo):
+            continue
+        result.append({
+            "run_id": run.id, "repo": f"{repo.org_slug}/{repo.slug}", "visibility": repo.visibility,
+            "status": run.status, "finished_at": run.finished_at, "total": score.total if score else None,
+        })
+    return result
 
 
 @router.post("/api/v1/me/repos/{org}/{slug}/security-upload")
@@ -345,6 +313,8 @@ async def upload_security(org: str, slug: str, session: DB, user: CurrentUser, f
             raw = client.repo(org, slug)
     except ApiError as exc:
         raise HTTPException(403, "нет доступа к репозиторию по вашему токену") from exc
+    if raw.get("visibility") == "public":
+        raise HTTPException(400, "загрузка SARIF/SBOM для публичного рейтинга отключена: пользовательский файл нельзя проверить как результат AppSec SourceCraft")
     data = await file.read()
     if len(data) > 20 * 1024 * 1024:
         raise HTTPException(413, "файл больше 20 МБ")
@@ -362,8 +332,24 @@ async def upload_security(org: str, slug: str, session: DB, user: CurrentUser, f
             "hint": "запустите повторный анализ, чтобы учесть данные в категории «Безопасность»"}
 
 
+def _current_sourcecraft_access(session: Session, user: m.User, repo: m.Repository) -> bool:
+    """Check current access, since a past analysis does not prove that rights still exist."""
+    cred = session.scalar(select(m.UserCredential).where(m.UserCredential.user_id == user.id))
+    if cred is None:
+        return False
+    settings = get_settings()
+    try:
+        with SourceCraftClient(decrypt_token(cred.encrypted_token), settings.sc_api_base, settings.sc_rate_limit_rps) as client:
+            current = client.repo(repo.org_slug, repo.slug)
+    except ApiError as exc:
+        if exc.status in (401, 403, 404):
+            return False
+        raise HTTPException(503, "проверка прав SourceCraft временно недоступна") from exc
+    return current.get("id") == repo.id
+
+
 def visibility_guard(request: Request, session: Session, repo: m.Repository) -> None:
-    """Приватные и внутренние репозитории видит только тот, кто их анализировал."""
+    """Private data requires both a personal analysis and current SourceCraft access."""
     if repo.visibility == "public":
         return
     user = current_user(request, session)
@@ -371,4 +357,6 @@ def visibility_guard(request: Request, session: Session, repo: m.Repository) -> 
         raise HTTPException(404, "репозиторий не найден в индексе сервиса")
     owned = session.scalar(select(m.PrivateAnalysis).where(m.PrivateAnalysis.repo_id == repo.id, m.PrivateAnalysis.user_id == user.id))
     if owned is None:
+        raise HTTPException(404, "репозиторий не найден в индексе сервиса")
+    if not _current_sourcecraft_access(session, user, repo):
         raise HTTPException(404, "репозиторий не найден в индексе сервиса")

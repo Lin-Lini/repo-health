@@ -47,9 +47,18 @@ def test_private_repo_hidden_from_other_user(repo):
     assert exc.value.status_code == 404
 
 
-def test_private_repo_visible_to_owner():
+def test_private_repo_visible_to_owner(monkeypatch):
+    monkeypatch.setattr("repohealth.api.auth._current_sourcecraft_access", lambda session, user, repo: True)
     session = FakeSession(user=SimpleNamespace(id="u1"), owned=SimpleNamespace(run_id="run1"))
     visibility_guard(request_with("u1"), session, PRIVATE)
+
+
+def test_private_repo_hidden_after_access_revoked(monkeypatch):
+    monkeypatch.setattr("repohealth.api.auth._current_sourcecraft_access", lambda session, user, repo: False)
+    session = FakeSession(user=SimpleNamespace(id="u1"), owned=SimpleNamespace(run_id="run1"))
+    with pytest.raises(HTTPException) as exc:
+        visibility_guard(request_with("u1"), session, PRIVATE)
+    assert exc.value.status_code == 404
 
 
 def test_sarif_import_maps_severity_and_kind():

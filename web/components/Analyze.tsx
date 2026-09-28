@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { API_BASE } from "@/lib/api";
 
-export function AnalyzeButton({ org, slug }: { org: string; slug: string }) {
+export function AnalyzeButton({ org, slug, isPrivate = false }: { org: string; slug: string; isPrivate?: boolean }) {
   const router = useRouter();
   const [state, setState] = useState<"idle" | "busy" | "queued" | "error">("idle");
   const [message, setMessage] = useState("");
@@ -17,7 +17,8 @@ export function AnalyzeButton({ org, slug }: { org: string; slug: string }) {
   async function run() {
     setState("busy");
     try {
-      const res = await fetch(`${API_BASE}/api/v1/repos/${org}/${slug}/analyze`, { method: "POST" });
+      const path = isPrivate ? `/api/v1/me/repos/${org}/${slug}/analyze` : `/api/v1/repos/${org}/${slug}/analyze`;
+      const res = await fetch(`${API_BASE}${path}`, { method: "POST", credentials: "include" });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         setState("error");

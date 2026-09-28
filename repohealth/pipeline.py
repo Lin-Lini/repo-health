@@ -149,8 +149,12 @@ def _upsert_repository(session: Any, meta: RepoMeta) -> m.Repository:
     repo.last_updated, repo.counters = meta.last_updated, meta.counters
     repo.rating_value, repo.rating_percentile, repo.reactions = meta.rating_value, meta.rating_percentile, meta.reactions
     repo.likes_total, repo.has_signals = likes_total(meta), has_signals(meta)
-    repo.seen_at, repo.is_active = datetime.now(UTC), True
+    repo.seen_at, repo.is_active = datetime.now(UTC), meta.visibility == "public"
     repo.tier = compute_tier(meta)
+    if meta.visibility != "public":
+        # A formerly public repository must not retain its public rating after visibility changes.
+        repo.current_score_id = repo.current_snapshot_hash = None
+        repo.current_total = repo.current_confidence = repo.current_categories = None
     return repo
 
 
@@ -170,6 +174,7 @@ def analyze_repository(org: str, slug: str, trigger: str = "cli", requested_by: 
     """Полный цикл для одного репозитория с записью в БД. token — токен пользователя для приватных репо."""
     settings = get_settings()
     api_token = token or sourcecraft_service_token(settings=settings)
+    shared_result = requested_by is None
     t_start = time.monotonic()
     with SourceCraftClient(api_token, settings.sc_api_base, settings.sc_rate_limit_rps,
                            settings.sc_timeout_s, settings.sc_max_retries) as client:
@@ -186,8 +191,12 @@ def analyze_repository(org: str, slug: str, trigger: str = "cli", requested_by: 
         log.info("analysis.start", repo=f"{org}/{slug}", kind=kind, run_id=run_id)
         try:
             with session_scope() as session:
+                # User-supplied artifacts must never alter the public rating or another user's private result.
                 uploads = [dict(kind=u.kind, uploaded_at=u.uploaded_at, **u.parsed_summary) for u in
-                           session.scalars(select(m.SecurityUpload).where(m.SecurityUpload.repo_id == repo_id))]
+                           session.scalars(select(m.SecurityUpload).where(
+                               m.SecurityUpload.repo_id == repo_id,
+                               m.SecurityUpload.user_id == requested_by,
+                           ))] if requested_by and meta.visibility != "public" else []
             snapshot = build_snapshot(client, meta, kind, settings, security_uploads=uploads, git_token=api_token)
         except Exception as exc:  # noqa: BLE001
             log.exception("analysis.failed", repo=f"{org}/{slug}")
@@ -195,7 +204,8 @@ def analyze_repository(org: str, slug: str, trigger: str = "cli", requested_by: 
                 run = session.get(m.AnalysisRun, run_id)
                 run.status, run.error, run.finished_at = "failed", str(exc)[:1000], datetime.now(UTC)
                 repo = session.get(m.Repository, repo_id)
-                repo.last_run_status = "failed"
+                if shared_result and meta.visibility == "public":
+                    repo.last_run_status = "failed"
             return AnalysisOutcome(run_id, repo_id, "failed", kind, seconds=time.monotonic() - t_start)
         api_requests = client.stats.requests
 
@@ -231,18 +241,23 @@ def analyze_repository(org: str, slug: str, trigger: str = "cli", requested_by: 
             partial = True
             run.error = score_error
         run.status, run.finished_at = ("partial" if partial else "done"), datetime.now(UTC)
-        repo.last_analyzed_at, repo.last_run_status, repo.current_snapshot_hash, repo.analysis_kind = run.finished_at, run.status, content_hash, kind
+        if shared_result and meta.visibility == "public":
+            repo.last_analyzed_at, repo.last_run_status, repo.analysis_kind = run.finished_at, run.status, kind
+            repo.current_snapshot_hash = content_hash
         total = None
         if score_payload is not None:
             score_row = m.Score(repo_id=repo_id, snapshot_id=snap_row.id, **score_payload.as_row())
             session.add(score_row)
             session.flush()
-            run.score_id = repo.current_score_id = score_row.id
-            repo.current_total, repo.current_confidence, repo.current_categories = score_row.total, score_row.confidence, score_row.categories
+            run.score_id = score_row.id
+            if shared_result and meta.visibility == "public":
+                repo.current_score_id = score_row.id
+                repo.current_total, repo.current_confidence, repo.current_categories = score_row.total, score_row.confidence, score_row.categories
             total = score_row.total
             for rec in score_payload.recommendations:
                 session.add(m.Recommendation(score_id=score_row.id, **rec))
-            record_point(session, repo, score_row)
+            if shared_result and meta.visibility == "public":
+                record_point(session, repo, score_row)
     outcome = AnalysisOutcome(run_id, repo_id, "partial" if partial else "done", kind, content_hash, unchanged, total, time.monotonic() - t_start, statuses)
     log.info("analysis.done", repo=f"{org}/{slug}", **{k: v for k, v in outcome.__dict__.items() if k != "coverage"}, coverage=statuses)
     return outcome
@@ -265,7 +280,8 @@ def discover_catalog(limit: int | None = None, enqueue: Any | None = None) -> di
             _flush_discovery(batch, seen_ids, counts, enqueue)
     if limit is None:
         with session_scope() as session:
-            stale = session.scalars(select(m.Repository).where(m.Repository.seen_at < started, m.Repository.is_active.is_(True))).all()
+            stale = session.scalars(select(m.Repository).where(m.Repository.seen_at < started,
+                m.Repository.is_active.is_(True), m.Repository.visibility == "public")).all()
             for r in stale:
                 r.is_active = False
             counts["deactivated"] = len(stale)

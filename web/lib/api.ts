@@ -103,7 +103,7 @@ export interface ScreeningSummary {
 }
 
 export interface RepoView {
-  repository: RepoSummary & { default_branch: string; is_empty: boolean; tier: string; visibility: string };
+  repository: RepoSummary & { default_branch: string; is_empty: boolean; tier: string; visibility: string; analysis_scope: "public" | "personal" };
   score: {
     id: string | null;
     total: number | null;
@@ -144,9 +144,10 @@ export interface RepoView {
   impact: HistoryImpact | null;
 }
 
-async function get<T>(path: string, revalidate = 0): Promise<T> {
+async function get<T>(path: string, revalidate = 0, sessionCookie?: string): Promise<T> {
   const base = typeof window === "undefined" ? SSR_BASE : API_BASE;
-  const res = await fetch(`${base}${path}`, revalidate ? { next: { revalidate } } : { cache: "no-store" });
+  const headers = sessionCookie ? { Cookie: `repohealth_session=${sessionCookie}` } : undefined;
+  const res = await fetch(`${base}${path}`, revalidate ? { next: { revalidate }, headers } : { cache: "no-store", headers });
   if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
   return (await res.json()) as T;
 }
@@ -172,7 +173,7 @@ export const api = {
         screening_minutes: number;
       };
     }>("/api/v1/stats"),
-  repo: (org: string, slug: string) => get<RepoView>(`/api/v1/repos/${org}/${slug}`),
+  repo: (org: string, slug: string, sessionCookie?: string) => get<RepoView>(`/api/v1/repos/${org}/${slug}`, 0, sessionCookie),
   history: (org: string, slug: string, days = 90) =>
     get<{ points: { day: string; total: number | null; rank: number | null }[]; movement: Record<string, { days: number; score_delta: number | null; rank_delta: number | null }> }>(
       `/api/v1/repos/${org}/${slug}/history?days=${days}`,

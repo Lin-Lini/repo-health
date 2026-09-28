@@ -30,6 +30,7 @@ export function Recommendations({ org, slug, items, total }: { org: string; slug
     try {
       const res = await fetch(`${API_BASE}/api/v1/repos/${org}/${slug}/whatif`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rule_ids: next }),
       });

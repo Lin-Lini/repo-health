@@ -13,13 +13,6 @@ interface Me {
   token_last_used?: string | null;
 }
 
-interface AuthConfig {
-  oauth_configured: boolean;
-  sourcecraft_configured: boolean;
-  source: "server" | "service" | "missing";
-  redirect_uri: string;
-}
-
 interface MyRepo {
   id: string;
   org: string;
@@ -82,7 +75,7 @@ function HelpButton({ onClick, label = "Пояснение" }: { onClick: () => 
   );
 }
 
-function HelpModal({ config, onClose }: { config: AuthConfig | null; onClose: () => void }) {
+function HelpModal({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6">
       <button type="button" aria-label="Закрыть" className="absolute inset-0 bg-ink/38" onClick={onClose} />
@@ -90,7 +83,7 @@ function HelpModal({ config, onClose }: { config: AuthConfig | null; onClose: ()
         <div className="px-5 py-4 border-b border-line bg-surface-2 flex items-start justify-between gap-3">
           <div>
             <div className="text-[12px] text-accent font-medium">Настройка доступа</div>
-            <h2 id="cabinet-help-title" className="text-[18px] font-semibold mt-0.5">Что взять и куда вставить</h2>
+            <h2 id="cabinet-help-title" className="text-[18px] font-semibold mt-0.5">Как открыть свои репозитории</h2>
           </div>
           <button type="button" onClick={onClose} className="btn !py-1.5" aria-label="Закрыть подсказку">
             Закрыть
@@ -100,26 +93,20 @@ function HelpModal({ config, onClose }: { config: AuthConfig | null; onClose: ()
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="rounded-lg border border-line p-3">
               <div className="font-medium">1. Яндекс ID</div>
-              <p className="text-muted mt-1">На oauth.yandex.ru создайте OAuth-приложение типа Web service и добавьте адрес возврата ниже.</p>
+              <p className="text-muted mt-1">Нажмите «Продолжить через Яндекс ID» и подтвердите вход.</p>
             </div>
             <div className="rounded-lg border border-line p-3">
-              <div className="font-medium">2. OAuth-ключи</div>
-              <p className="text-muted mt-1">Client ID и Client secret вставляются в первичную настройку сервиса, если вход ещё не включён.</p>
+              <div className="font-medium">2. Токен SourceCraft</div>
+              <p className="text-muted mt-1">Создайте персональный токен с правом чтения репозиториев и подключите его в кабинете.</p>
             </div>
             <div className="rounded-lg border border-line p-3">
-              <div className="font-medium">3. SourceCraft PAT</div>
-              <p className="text-muted mt-1">После входа создайте Personal Access Token в SourceCraft с правом Repository Viewer и подключите его здесь.</p>
+              <div className="font-medium">3. Анализ</div>
+              <p className="text-muted mt-1">Выберите доступный репозиторий и запустите расчёт Score.</p>
             </div>
-          </div>
-          <div className="rounded-lg border border-line bg-surface-2 p-3">
-            <div className="text-muted text-[12px] mb-1">Redirect URI для приложения Яндекс ID</div>
-            <code className="block rounded-md border border-line bg-surface px-3 py-2 text-[12px] font-mono break-all">
-              {config?.redirect_uri ?? `${API_BASE}/auth/yandex/callback`}
-            </code>
           </div>
           <div className="text-muted space-y-1.5">
             <p>Яндекс ID отвечает только за вход пользователя. Доступ к репозиториям SourceCraft сервис получает через персональный токен пользователя.</p>
-            <p>Служебные и пользовательские токены хранятся зашифрованно. Технические ключи экземпляра сервис создаёт сам в постоянном хранилище.</p>
+            <p>Токен хранится на сервере в зашифрованном виде. Отключить его можно в кабинете.</p>
           </div>
         </div>
       </section>
@@ -164,117 +151,25 @@ function FlowSteps({ me, repos }: { me: Me; repos: MyRepo[] | null }) {
   );
 }
 
-function LoginCard({
-  configured,
-  config,
-  busy,
-  onConfigure,
-  onHelp,
-}: {
-  configured: boolean;
-  config: AuthConfig | null;
-  busy: string | null;
-  onConfigure: (clientId: string, clientSecret: string, sourcecraftPat: string) => Promise<void>;
-  onHelp: () => void;
-}) {
-  const [clientId, setClientId] = useState("");
-  const [clientSecret, setClientSecret] = useState("");
-  const [servicePat, setServicePat] = useState("");
-  const oauthReady = configured || (clientId.trim().length >= 8 && clientSecret.trim().length >= 8);
-  const sourcecraftReady = Boolean(config?.sourcecraft_configured) || servicePat.trim().length >= 10;
-  const canSubmit = (!configured || !config?.sourcecraft_configured) && oauthReady && sourcecraftReady;
-  const setupComplete = configured && Boolean(config?.sourcecraft_configured);
-
+function LoginCard({ configured }: { configured: boolean }) {
   return (
-    <section className="card overflow-hidden">
-      <div className="grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr]">
-        <div className="p-6 space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="text-[12px] text-accent font-medium">Шаг 1</div>
-              <h2 className="text-[20px] font-semibold tracking-tight mt-1">Войти через Яндекс ID</h2>
-            </div>
-            <HelpButton onClick={onHelp} />
-          </div>
-          <div className="max-w-[620px]">
-            <p className="text-muted mt-2 max-w-[620px]">
-              Кабинет привязывает результаты анализа к пользователю SourceCraft и скрывает приватные репозитории от остальных.
-            </p>
-          </div>
-          {configured ? (
-            <a href={`${API_BASE}/auth/yandex/login`} className="btn btn-primary">
-              Продолжить через Яндекс ID
-            </a>
-          ) : (
-            <div className="rounded-lg border border-warn/25 bg-warn-soft px-3.5 py-3 text-[13px] text-warn">
-              Сервер ещё не настроен. Заполните форму справа один раз после деплоя.
-            </div>
-          )}
-        </div>
-        <div className="border-t lg:border-l lg:border-t-0 border-line bg-surface-2 p-5 space-y-3">
-          {setupComplete ? (
-            <>
-              <div className="flex items-center justify-between gap-3">
-                <div className="text-[13px] font-medium">Сервис настроен</div>
-                <StatusPill tone="ok">{config?.source === "server" ? "сервер" : "сервис"}</StatusPill>
-              </div>
-              <div className="text-muted text-[12.5px]">После входа подключите SourceCraft PAT, чтобы увидеть доступные репозитории.</div>
-            </>
-          ) : (
-            <form
-              className="space-y-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void onConfigure(clientId, clientSecret, servicePat);
-              }}
-            >
-              <div>
-                <div className="text-[13px] font-medium">Первичная настройка сервиса</div>
-                <div className="text-muted text-[12px] mt-1">Данные сохраняются на сервере и переживают перезапуск контейнера.</div>
-              </div>
-              {!config?.sourcecraft_configured && (
-                <label className="block text-[12px] text-muted">
-                  Служебный SourceCraft PAT
-                  <input
-                    type="password"
-                    value={servicePat}
-                    onChange={(e) => setServicePat(e.target.value)}
-                    autoComplete="off"
-                    placeholder="PAT для обхода публичного каталога"
-                    className="mt-1 w-full px-3 py-2 rounded-md border border-line bg-surface text-[13px] font-mono focus-ring"
-                  />
-                </label>
-              )}
-              {!configured && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                  <label className="block text-[12px] text-muted">
-                    Client ID
-                    <input
-                      value={clientId}
-                      onChange={(e) => setClientId(e.target.value)}
-                      autoComplete="off"
-                      className="mt-1 w-full px-3 py-2 rounded-md border border-line bg-surface text-[13px] font-mono focus-ring"
-                    />
-                  </label>
-                  <label className="block text-[12px] text-muted">
-                    Client secret
-                    <input
-                      type="password"
-                      value={clientSecret}
-                      onChange={(e) => setClientSecret(e.target.value)}
-                      autoComplete="off"
-                      className="mt-1 w-full px-3 py-2 rounded-md border border-line bg-surface text-[13px] font-mono focus-ring"
-                    />
-                  </label>
-                </div>
-              )}
-              <button type="submit" disabled={busy === "oauth" || !canSubmit} className="btn btn-primary">
-                {busy === "oauth" ? "Сохраняем..." : "Сохранить настройки"}
-              </button>
-            </form>
-          )}
-        </div>
+    <section className="card p-6 space-y-4">
+      <div>
+        <div className="text-[12px] text-accent font-medium">Шаг 1</div>
+        <h2 className="text-[20px] font-semibold tracking-tight mt-1">Войти через Яндекс ID</h2>
       </div>
+      <p className="text-muted max-w-[620px]">
+        Кабинет привязывает результаты анализа к вашему аккаунту и скрывает приватные репозитории от остальных.
+      </p>
+      {configured ? (
+        <a href={`${API_BASE}/auth/yandex/login`} className="btn btn-primary">
+          Продолжить через Яндекс ID
+        </a>
+      ) : (
+        <div className="rounded-lg border border-warn/25 bg-warn-soft px-3.5 py-3 text-[13px] text-warn">
+          Вход пока недоступен. Администратор сервиса настраивает Яндекс ID на сервере.
+        </div>
+      )}
     </section>
   );
 }
@@ -487,7 +382,7 @@ function RepoList({
                     >
                       {busy === r.id ? "…" : r.total === null ? "Анализировать" : "Пересчитать"}
                     </button>
-                    <label className="btn !text-[12.5px] !py-1 ml-2 cursor-pointer">
+                    {r.visibility !== "public" && <label className="btn !text-[12.5px] !py-1 ml-2 cursor-pointer">
                       SARIF/SBOM
                       <input
                         type="file"
@@ -499,7 +394,7 @@ function RepoList({
                           e.target.value = "";
                         }}
                       />
-                    </label>
+                    </label>}
                   </td>
                 </tr>
               ))}
@@ -519,7 +414,6 @@ export function CabinetClient() {
   const params = useSearchParams();
   const oauthError = oauthErrorText(params.get("error"));
   const [me, setMe] = useState<Me | null>(null);
-  const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
   const [repos, setRepos] = useState<MyRepo[] | null>(null);
   const [token, setToken] = useState("");
   const [showToken, setShowToken] = useState(false);
@@ -532,14 +426,6 @@ export function CabinetClient() {
   const loadMe = useCallback(async () => {
     try {
       setMe(await call<Me>("/api/v1/me"));
-    } catch (e) {
-      setError(requestError(e));
-    }
-  }, []);
-
-  const loadAuthConfig = useCallback(async () => {
-    try {
-      setAuthConfig(await call<AuthConfig>("/api/v1/auth/config"));
     } catch (e) {
       setError(requestError(e));
     }
@@ -560,13 +446,12 @@ export function CabinetClient() {
   useEffect(() => {
     const id = window.setTimeout(() => {
       void loadMe();
-      void loadAuthConfig();
     }, 0);
     return () => {
       window.clearTimeout(id);
       if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
     };
-  }, [loadAuthConfig, loadMe]);
+  }, [loadMe]);
 
   useEffect(() => {
     if (!me?.authenticated || !me.token_connected) return undefined;
@@ -618,28 +503,6 @@ export function CabinetClient() {
     await loadMe();
   }
 
-  async function configureOAuth(clientId: string, clientSecret: string, sourcecraftPat: string) {
-    setBusy("oauth");
-    setError(null);
-    setNotice(null);
-    try {
-      await call("/api/v1/auth/config", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          client_id: clientId.trim() || undefined,
-          client_secret: clientSecret.trim() || undefined,
-          sourcecraft_pat: sourcecraftPat.trim() || undefined,
-        }),
-      });
-      setNotice("Настройки сервиса сохранены. Теперь можно войти в кабинет.");
-      await Promise.all([loadAuthConfig(), loadMe()]);
-    } catch (e) {
-      setError(requestError(e));
-    } finally {
-      setBusy(null);
-    }
-  }
 
   async function analyze(repo: MyRepo) {
     setBusy(repo.id);
@@ -690,7 +553,7 @@ export function CabinetClient() {
 
   return (
     <div className="space-y-5 max-w-[1080px]">
-      {helpOpen && <HelpModal config={authConfig} onClose={() => setHelpOpen(false)} />}
+      {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
       <section className="space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div>
@@ -712,7 +575,7 @@ export function CabinetClient() {
       {notice && <div className="card p-3.5 text-[13px] border-good/20 bg-good-soft text-good">{notice}</div>}
 
       {!me.authenticated ? (
-        <LoginCard configured={me.oauth_configured} config={authConfig} busy={busy} onConfigure={configureOAuth} onHelp={() => setHelpOpen(true)} />
+        <LoginCard configured={me.oauth_configured} />
       ) : (
         <>
           <ProfileCard me={me} onLogout={logout} />

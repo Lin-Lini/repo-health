@@ -4,6 +4,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from repohealth.db import models as m
+from repohealth.queueing import claim
 from repohealth.screening import enqueue_screening, screening_summary, select_screening_candidates
 
 
@@ -27,7 +28,7 @@ def _repo(idx: int, tier: str, *, total=None, confidence=None, analyzed=False, e
         current_total=total,
         current_confidence=confidence,
         last_analyzed_at=now - timedelta(days=idx) if analyzed else None,
-        last_updated=now - timedelta(hours=idx),
+        last_updated=now - timedelta(days=idx + 1) if analyzed else now - timedelta(hours=idx),
         rating_value=100 - idx,
         counters={"branches": branches},
         has_signals=tier in {"hot", "warm"},
@@ -107,3 +108,34 @@ def test_enqueue_screening_routes_heavy_repositories():
     assert result["enqueued"] == 2
     assert normal == ["org1/repo1"]
     assert heavy == ["org2/repo2"]
+
+
+def test_screening_rechecks_changed_scored_repo_and_deduplicates_queue():
+    session = _session()
+    changed = _repo(1, "hot", total=80.0, confidence=0.9, analyzed=True)
+    changed.last_updated = datetime.now(UTC)
+    session.add_all([changed, _repo(2, "hot")])
+    session.commit()
+    sent: list[str] = []
+
+    def send(org: str, slug: str) -> None:
+        sent.append(f"{org}/{slug}")
+
+    first = enqueue_screening(session, enqueue=send, limit=2, per_tier=2)
+    session.commit()
+    second = enqueue_screening(session, enqueue=send, limit=2, per_tier=2)
+
+    assert first["enqueued"] == 2
+    assert second["enqueued"] == 0
+    assert sorted(sent) == ["org1/repo1", "org2/repo2"]
+    assert screening_summary(session)["pending_default"] == 2
+
+
+def test_active_claim_excludes_repo_until_expiry():
+    session = _session()
+    session.add(_repo(1, "hot"))
+    session.commit()
+    assert claim(session, "r1", "default") is True
+    session.commit()
+    assert claim(session, "r1", "default") is False
+    assert select_screening_candidates(session) == []
