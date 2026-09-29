@@ -91,7 +91,9 @@ function MetricsTable({ category }: { category: Category }) {
         <span className="text-muted text-[12.5px]">вес {Math.round(category.weight)}%</span>
         {category.reason && <span className="text-muted text-[12.5px] ml-auto max-w-[540px] text-right">{category.reason}</span>}
       </div>
-      <table className="tbl">
+      <p className="sm:hidden px-4 py-2 text-[11px] text-muted border-b border-line">Проведите таблицу влево, чтобы увидеть вес и вклад →</p>
+      <div className="overflow-x-auto" role="region" aria-label={`Расчёт категории ${category.title}`} tabIndex={0}>
+      <table className="tbl min-w-[620px]">
         <thead>
           <tr>
             <th>Метрика</th>
@@ -124,6 +126,7 @@ function MetricsTable({ category }: { category: Category }) {
           ))}
         </tbody>
       </table>
+      </div>
       {category.gates.length > 0 && (
         <div className="px-4 py-2.5 text-[12.5px] text-muted border-t border-line">
           Ограничения: {category.gates.map((g) => `${g.title} → не выше ${g.cap}${g.applied ? " (применено)" : " (не повлияло)"}`).join("; ")}
