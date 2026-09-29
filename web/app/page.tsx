@@ -4,6 +4,7 @@ import { api, CATEGORY_ABBR, CATEGORY_ORDER, CATEGORY_SHORT, formatDate, relativ
 import { Delta } from "@/components/Delta";
 import { CollapsibleFilters } from "@/components/CollapsibleFilters";
 import { RequestPublicRepo } from "@/components/RequestPublicRepo";
+import { CompareToggle, CompareTray } from "@/components/CompareSelection";
 
 export const dynamic = "force-dynamic";
 
@@ -232,6 +233,7 @@ function QualitySnapshot({ repos }: { repos: RepoSummary[] }) {
 function Row({ repo, showRank }: { repo: RepoSummary; showRank: boolean }) {
   return (
     <tr>
+      <td className="w-[62px] text-center"><CompareToggle name={repo.full_name} available={repo.total !== null} /></td>
       <td className="num !text-left w-[58px]">
         <div className="text-muted tabular-nums">{showRank ? repo.rank : "—"}</div>
         {repo.rank_delta_30d ? (
@@ -317,6 +319,7 @@ function MobileRepoCard({ repo, showRank }: { repo: RepoSummary; showRank: boole
           <div className="font-medium">{relativeDays(repo.last_analyzed_at)}</div>
         </div>
       </div>
+      <CompareToggle name={repo.full_name} available={repo.total !== null} compact />
       <Link href={`/repo/${repo.org}/${repo.slug}`} className="btn justify-center w-full">
         Открыть анализ
       </Link>
@@ -357,7 +360,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
   const lastShown = Math.min(page * PAGE_SIZE, count);
 
   return (
-    <div className="space-y-5">
+    <div className="compare-page space-y-5">
       <JourneyPanel stats={stats} repos={repos} />
 
       <div id="catalog" className="flex items-end justify-between gap-4 flex-wrap pt-1">
@@ -442,11 +445,13 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
           : "По этим условиям совпадений нет"}</span>
         {!loadError && count > 0 && <span>Страница {page} из {totalPages}</span>}
       </div>
+      {!loadError && repos.length > 0 && <p className="text-[12.5px] text-muted">Отметьте от двух до пяти проектов в списке — выбранные останутся при поиске и переходе между страницами.</p>}
 
-      {!loadError && repos.length > 0 && <div className="card overflow-hidden hidden lg:block">
-        <table className="tbl">
+      {!loadError && repos.length > 0 && <div className="card overflow-x-auto hidden lg:block">
+        <table className="tbl min-w-[1180px]">
           <thead>
             <tr>
+              <th className="text-center" title="Добавить репозиторий к сравнению">Выбрать</th>
               <th>Место</th>
               <th>Репозиторий</th>
               <th title="Score и достоверность оценки">Score</th>
@@ -499,6 +504,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
       )}
 
       {!loadError && count > 0 && <Pagination search={s} page={page} totalPages={totalPages} />}
+      <CompareTray />
     </div>
   );
 }

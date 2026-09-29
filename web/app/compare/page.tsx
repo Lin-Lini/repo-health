@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { api, CATEGORY_ORDER, CATEGORY_SHORT, relativeDays, scoreColor, type RepoSummary } from "@/lib/api";
 import { Radar } from "@/components/Radar";
+import { CompareSelectionSync } from "@/components/CompareSelection";
 
 export const dynamic = "force-dynamic";
 
@@ -61,29 +62,43 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   const suggestions = await api.leaderboard("?page_size=8").catch(() => [] as RepoSummary[]);
   const baseName = names.length === 1 ? names[0] : suggestions[0]?.full_name ?? null;
   const suggestionOptions = suggestions.filter((repo) => repo.full_name !== baseName).slice(0, 6);
-  const error = tooMany ? "Можно сравнить не больше пяти репозиториев. Уберите лишние из поля выше."
-    : duplicate ? "Один репозиторий указан несколько раз. Оставьте его в списке один раз."
+  const error = tooMany ? "Можно сравнить не больше пяти репозиториев. Уберите лишний проект или поправьте ручной ввод."
+    : duplicate ? "Один репозиторий указан несколько раз. Удалите повтор или поправьте ручной ввод."
       : names.length >= 2 && !data ? "Не удалось собрать сравнение. Проверьте, что все проекты есть в публичном рейтинге." : null;
 
   return (
     <div className="space-y-5">
+      {s.repos !== undefined && !tooMany && !duplicate && <CompareSelectionSync names={names} />}
       <div>
         <h1 className="text-[22px] font-semibold tracking-tight">Сравнение</h1>
         <p className="text-muted mt-1">До пяти репозиториев в одном профиле Score, категорий, достоверности и активности.</p>
       </div>
 
-      <form action="/compare" className="card p-3 flex flex-col sm:flex-row gap-2 sm:items-center">
-        <input
-          name="repos"
-          defaultValue={visibleRepos}
-          placeholder="Например: org/project, another-org/project"
-          aria-label="Репозитории для сравнения, от двух до пяти, через запятую"
-          className="flex-1 px-3 py-1.5 rounded-lg border border-line bg-surface text-[13px] focus-ring"
-        />
-        <button type="submit" className="btn">
-          Сравнить
-        </button>
-      </form>
+      <section className="card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-[13px] font-medium">Выбранные проекты <span className="text-muted font-normal">{names.length} из 5</span></div>
+          <Link href="/#catalog-results" className="btn">+ Выбрать из рейтинга</Link>
+        </div>
+        {names.length > 0 ? <div className="flex flex-wrap gap-2 mt-3">
+          {names.map((name, index) => <span key={`${name}-${index}`} className="compare-selected-chip">
+            <span className="break-all">{name}</span>
+            <Link href={compareHref(names.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Убрать ${name} из сравнения`} className="focus-ring rounded text-muted hover:text-bad">×</Link>
+          </span>)}
+        </div> : <p className="mt-2 text-[12.5px] text-muted">Отметьте проекты в рейтинге или введите адреса вручную.</p>}
+        <details className="mt-3 text-[12.5px]">
+          <summary className="cursor-pointer text-muted hover:text-ink focus-ring rounded w-fit">Ввести адреса вручную</summary>
+          <form action="/compare" className="mt-2 flex flex-col sm:flex-row gap-2 sm:items-center">
+            <input
+              name="repos"
+              defaultValue={visibleRepos}
+              placeholder="Например: org/project, another-org/project"
+              aria-label="Репозитории для сравнения, от двух до пяти, через запятую"
+              className="flex-1 px-3 py-1.5 rounded-lg border border-line bg-surface text-[13px] focus-ring"
+            />
+            <button type="submit" className="btn">Сравнить</button>
+          </form>
+        </details>
+      </section>
       {error && <p role="alert" className="card border-bad/30 bg-bad-soft px-4 py-3 text-bad text-[13px]">{error}</p>}
 
       {!data && (
@@ -119,7 +134,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
           <div className="grid grid-cols-1 xl:grid-cols-[440px_1fr] gap-6 items-start">
             <div className="card p-5 min-w-0">
               <div className="text-[13px] font-medium mb-1">Профиль категорий</div>
-              <p className="text-[11.5px] text-muted mb-2">Оси без данных отображаются пунктиром и не входят в расчёт.</p>
+              <p className="text-[11.5px] text-muted mb-2">Выберите категорию, чтобы увидеть оценки. Пропуски данных не соединяются линией.</p>
               <div className="overflow-hidden">
                 <Radar items={data.repositories} size={360} />
               </div>
