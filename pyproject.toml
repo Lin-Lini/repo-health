@@ -27,6 +27,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-cov", "respx>=0.21", "ruff>=0.6", "mypy>=1.11", "types-PyYAML"]
 pdf = ["playwright>=1.47"]
+mcp = ["mcp==2.2.0"]
 
 [project.scripts]
 repohealth = "repohealth.cli:main"

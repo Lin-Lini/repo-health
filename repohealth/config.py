@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     # Адрес самого API: на него Яндекс ID возвращает код авторизации
     api_base_url: str = Field(default="http://localhost:8000", alias="API_BASE_URL")
 
+    # AI-сводка выбирает только уже подтверждённые выводы и не участвует в Score.
+    yandex_ai_api_key: str = Field(default="", alias="YANDEX_AI_API_KEY")
+    yandex_ai_folder_id: str = Field(default="", alias="YANDEX_AI_FOLDER_ID")
+    yandex_ai_model: str = Field(default="yandexgpt/latest", alias="YANDEX_AI_MODEL")
+
     # Безопасность
     token_encryption_key: str = Field(default="", alias="TOKEN_ENCRYPTION_KEY")
     session_secret: str = Field(default="", alias="SESSION_SECRET")

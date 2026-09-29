@@ -2,13 +2,14 @@
 
 Инструкция рассчитана на Ubuntu 24.04 и доступ на чтение к приватному репозиторию решения. Текущий стенд работает по адресу `https://89.23.102.94.sslip.io/`. Для другого сервера замените домен и IP в приведённых командах.
 
-Docker Compose запускает интерфейс, API, воркеры, планировщик, PostgreSQL, Redis и обратный прокси Caddy. Caddy получает сертификат HTTPS для указанного домена.
+Docker Compose запускает интерфейс, API, воркеры, планировщик, PostgreSQL, Redis, MCP-сервер только для чтения и обратный прокси Caddy. Caddy получает сертификат HTTPS для указанного домена.
 
 Фронтенд и API живут на одном домене, поэтому cookie сессии не считается сторонней, а CORS не нужен:
 
 | Путь | Куда идёт |
 |---|---|
 | `/api/*`, `/auth/*`, `/badge/*`, `/health` | API (FastAPI) |
+| `/mcp` | MCP-сервер по готовым публичным результатам |
 | всё остальное | интерфейс (Next.js) |
 
 ## 1. Сервер
@@ -67,6 +68,8 @@ chmod 600 .env
 
 В OAuth-приложении Яндекс ID типа «Веб-сервисы» укажите права `login:info`, `login:email` и `login:avatar`. Redirect URI для этого стенда: `https://89.23.102.94.sslip.io/auth/yandex/callback`. Client ID и Client secret записываются только в серверный `.env`. Для внешнего стенда используется отдельное приложение Яндекс ID.
 
+AI-сводка использует YandexGPT через Yandex AI Studio, отдельно от входа через Яндекс ID. Создайте сервисный аккаунт с ролью `ai.languageModels.user`, API-ключ с областью `yc.ai.languageModels.execute` и впишите в серверный `.env` `YANDEX_AI_API_KEY` и `YANDEX_AI_FOLDER_ID`. Модель по умолчанию — `gpt://<folder-id>/yandexgpt/latest`. При отсутствии ключа работает только явно помеченная сводка по правилам. Модель получает краткий набор сохранённых тезисов, а возвращает только их ID; исходный код и служебные токены ей не передаются. Сводки генерируются по нажатию и кешируются по ID Score; автоматического обхода всех репозиториев ради AI нет.
+
 ```bash
 docker compose -f docker-compose.prod.yml config --quiet
 docker compose -f docker-compose.prod.yml up -d --build
@@ -115,6 +118,22 @@ docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U repohealth
 ```
 
 Обычное обновление — `git pull --ff-only` из `/opt/repo-health`, затем `docker compose -f docker-compose.prod.yml up -d --build` и повторная проверка `doctor`. Если развёрнутый экземпляр зафиксирован для внешней оценки, обновляйте его по правилам этой оценки.
+
+Для обновления AI и MCP на существующем стенде сначала сохраните резервную копию PostgreSQL, затем пересоберите и обновите только изменённые сервисы. PostgreSQL и Redis при таком обновлении остаются запущенными:
+
+```bash
+cd /opt/repo-health
+docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U repohealth repohealth | gzip > backup-before-ai.sql.gz
+git pull --ff-only
+# Впишите YANDEX_AI_API_KEY и YANDEX_AI_FOLDER_ID в существующий .env, не пересоздавая его.
+docker compose -f docker-compose.prod.yml config --quiet
+docker compose -f docker-compose.prod.yml build api worker worker-heavy scheduler web mcp
+docker compose -f docker-compose.prod.yml up -d --no-deps api worker worker-heavy scheduler web mcp
+docker compose -f docker-compose.prod.yml exec caddy caddy reload --config /etc/caddy/Caddyfile
+docker compose -f docker-compose.prod.yml ps
+```
+
+API при старте создаст новую таблицу кеша AI. Старые снимки и Score не удаляются. Воркеры во время пересоздания могут прервать текущий анализ; публичные зарезервированные задания восстанавливаются из записей PostgreSQL после истечения lease. На карточке публичного репозитория раскройте «Коротко о репозитории» и создайте сводку. MCP доступен по `https://<домен>/mcp`; он предлагает только чтение рейтинга, Score, фактов, истории, методики, сравнения и моделирование what-if без записи.
 
 Для восстановления нужны дамп PostgreSQL, постоянный volume `workdir` с ключами экземпляра и серверный `.env`. Один дамп БД без ключа шифрования не позволит прочитать сохранённые пользовательские токены. `workdir` и `pgdata` нельзя удалять обычным `docker compose down -v`, если данные ещё нужны.
 

@@ -8,6 +8,11 @@
 		reverse_proxy api:8000
 	}
 
+	@mcp path /mcp /mcp/*
+	handle @mcp {
+		reverse_proxy mcp:8001
+	}
+
 	handle {
 		reverse_proxy web:3000
 	}

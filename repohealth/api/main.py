@@ -422,6 +422,20 @@ def repo_facts(org: str, slug: str, session: DB, request: Request) -> dict:
             "coverage": snap.get("coverage", {}), "facts": snap.get("facts", [])}
 
 
+@app.post("/api/v1/repos/{org}/{slug}/ai-summary", tags=["Репозиторий"])
+def repo_ai_summary(org: str, slug: str, session: DB, request: Request) -> dict:
+    """По запросу сформировать сводку из сохранённого публичного Score, без повторного анализа."""
+    from repohealth.ai_summary import get_or_generate
+
+    repo = _repo_or_404(session, org, slug, request)
+    if repo.visibility != "public" or not repo.is_active:
+        raise HTTPException(404, "сводка доступна только для открытых проектов")
+    view = build_repo_view(session, org, slug)  # исключает персональные результаты из внешнего запроса
+    if view is None:
+        raise HTTPException(404, "публичная оценка не найдена")
+    return get_or_generate(session, view, get_settings(), actor=request.client.host if request.client else "unknown")
+
+
 @app.get("/api/v1/repos/{org}/{slug}/history", tags=["Репозиторий"])
 def repo_history(org: str, slug: str, session: DB, request: Request, days: int = Query(90, ge=1, le=730)) -> dict:
     view = _view_or_404(session, org, slug, request)

@@ -270,6 +270,14 @@ export default async function MethodologyPage() {
         </details>
       </section>
 
+      <section className="card p-5 sm:p-6">
+        <h2 className="text-[17px] font-semibold">Для агентов и автоматизации</h2>
+        <p className="text-muted text-[13px] leading-relaxed mt-2 max-w-[760px]">
+          MCP-сервер по пути <code className="font-mono text-ink">/mcp</code> открывает агентам только сохранённые публичные оценки, факты, рекомендации, историю и what-if. Он не запускает анализ и не меняет репозитории.
+        </p>
+        <p className="text-muted text-[12px] mt-2">Подключите MCP-клиент к адресу этого сайта с окончанием <code className="font-mono">/mcp</code>.</p>
+      </section>
+
       <p className="text-muted text-[12px] pb-5">
         Методика {m.version} · Полное описание: <a className="link" href={`${API_BASE}/api/v1/methodology`}>JSON</a> · <a className="link" href={`${API_BASE}/api/v1/methodology.md`}>Markdown</a>
       </p>

@@ -14,7 +14,7 @@ services:
       - caddy_data:/data
       - caddy_config:/config
       - caddy_logs:/var/log/caddy
-    depends_on: [api, web]
+    depends_on: [api, web, mcp]
 
   postgres:
     image: postgres:16-alpine
@@ -115,6 +115,20 @@ services:
     environment:
       NEXT_PUBLIC_API_BASE: https://${SITE_DOMAIN}
       API_INTERNAL_BASE: http://api:8000
+    depends_on: [api]
+
+  mcp:
+    build:
+      context: .
+      dockerfile: Dockerfile.mcp
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 384m
+    cpus: "0.5"
+    environment:
+      MCP_API_BASE: http://api:8000
+      MCP_SITE_DOMAIN: ${SITE_DOMAIN}
     depends_on: [api]
 
 volumes:

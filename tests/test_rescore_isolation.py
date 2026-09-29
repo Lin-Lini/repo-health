@@ -1,5 +1,6 @@
 """Offline rescoring must never publish a user's private snapshot."""
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -50,4 +51,28 @@ def test_rescore_updates_hash_contract_and_uses_collection_time():
         score = _persist_score(session, repo, row)
         assert score.total == score_snapshot(snap).total
         assert row.content_hash == repo.current_snapshot_hash == snap.content_hash()
+    engine.dispose()
+
+
+def test_unscored_partial_recalculation_preserves_published_score(monkeypatch):
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    m.Base.metadata.create_all(engine)
+    snap = healthy()
+    monkeypatch.setattr("repohealth.rescore.score_snapshot", lambda _snapshot: SimpleNamespace(
+        as_row=lambda: {"methodology_version": "1.7", "total": None, "confidence": 0,
+                        "coverage_pct": 0, "categories": {}, "explanation": {}, "strengths": [],
+                        "weaknesses": [], "flags": []}, recommendations=[]))
+    with Session(engine) as session:
+        repo = m.Repository(id="h", org_slug="org", slug="healthy", web_url="https://sourcecraft.dev/org/healthy",
+                            visibility="public", current_score_id="old", current_total=72, current_snapshot_hash="old-hash")
+        session.add(repo)
+        session.flush()
+        row = m.Snapshot(repo_id=repo.id, collected_at=snap.collected_at, content_hash="new-hash",
+                         schema_version=snap.schema_version, size_class=snap.size_class,
+                         coverage={}, data=snap.model_dump(mode="json"))
+        session.add(row)
+        session.flush()
+        result = _persist_score(session, repo, row)
+        assert result.total is None
+        assert (repo.current_score_id, repo.current_total, repo.current_snapshot_hash) == ("old", 72, "old-hash")
     engine.dispose()

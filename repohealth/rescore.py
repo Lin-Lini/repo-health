@@ -35,9 +35,10 @@ def _persist_score(session: Any, repo: m.Repository, snap_row: m.Snapshot) -> m.
     session.flush()
     for rec in result.recommendations:
         session.add(m.Recommendation(score_id=score_row.id, **rec))
-    repo.current_score_id, repo.current_total, repo.current_confidence, repo.current_categories = score_row.id, score_row.total, score_row.confidence, score_row.categories
-    repo.current_snapshot_hash = snap_row.content_hash
-    record_point(session, repo, score_row)
+    if score_row.total is not None:
+        repo.current_score_id, repo.current_total, repo.current_confidence, repo.current_categories = score_row.id, score_row.total, score_row.confidence, score_row.categories
+        repo.current_snapshot_hash = snap_row.content_hash
+        record_point(session, repo, score_row)
     return score_row
 
 

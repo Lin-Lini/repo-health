@@ -12,6 +12,7 @@ import { Sparkline } from "@/components/Sparkline";
 import { Delta } from "@/components/Delta";
 import { MetricAccordion } from "@/components/MetricAccordion";
 import { FactsTable } from "@/components/FactsTable";
+import { AiSummary } from "@/components/AiSummary";
 
 export const dynamic = "force-dynamic";
 
@@ -461,7 +462,11 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
 
       <DecisionPanel repo={repo} score={score} categories={categories} recommendations={recommendations} org={org} slug={slug} />
 
-      <section className="space-y-3">
+      {repo.analysis_scope === "public" && score?.total !== null && score?.total !== undefined && (
+        <AiSummary org={org} slug={slug} />
+      )}
+
+      <section id="metrics" className="space-y-3">
         <h2 className="text-[17px] font-semibold">Оценки по категориям</h2>
         <CategoryGrid categories={categories} securityNote={securityNote} />
         {score && <ScoreFormula score={score} categories={categories} />}
@@ -494,7 +499,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
         </section>
       )}
 
-      <section className="space-y-3">
+      <section id="recommendations" className="space-y-3">
         <div className="flex items-baseline gap-3">
           <h2 className="text-[17px] font-semibold">Рекомендации</h2>
           {recommendations.length > 0 && <span className="text-muted text-[13px]">по приоритету исправления</span>}
@@ -503,7 +508,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
           missingCategories={categories.filter((category) => category.status !== "ok").length} />
       </section>
 
-      <section>
+      <section id="sources">
         <Tabs
           tabs={[
             {

@@ -9,7 +9,7 @@ REACTION_NAMES = {"positive_low": "like", "positive_medium": "heart", "positive_
 
 
 def parse_repo(raw: dict[str, Any]) -> RepoMeta:
-    """Объект репозитория API → RepoMeta. Счётчики API считают только открытые сущности."""
+    """Объект репозитория API → RepoMeta. Счётчики служат подсказками, не доказательством отсутствия сущности."""
     rating = raw.get("rating") or {}
     reactions = {REACTION_NAMES.get(r.get("type"), r.get("type")): int(r.get("count") or 0) for r in rating.get("reaction_counts") or []}
     counters = {k: int(v or 0) for k, v in (raw.get("counters") or {}).items()}

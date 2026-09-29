@@ -210,6 +210,19 @@ class Recommendation(Base):
     effort: Mapped[str] = mapped_column(String(10), default="medium")
 
 
+class AiSummary(Base):
+    """Кеш сводки для конкретного Score; изменение Score создаёт другой ключ."""
+
+    __tablename__ = "ai_summaries"
+
+    cache_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    score_id: Mapped[str] = mapped_column(ForeignKey("scores.id"), index=True)
+    state: Mapped[str] = mapped_column(String(20))  # pending / ready
+    data: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class ScoreHistory(Base):
     __tablename__ = "score_history"
     __table_args__ = (UniqueConstraint("repo_id", "day", name="uq_history_repo_day"),)
