@@ -257,7 +257,7 @@ function Row({ repo, showRank }: { repo: RepoSummary; showRank: boolean }) {
           <span className="text-[17px] font-semibold tabular-nums leading-none" style={{ color: scoreColor(repo.total) }}>
             {repo.total ?? "—"}
           </span>
-          {repo.confidence !== null && <span className="text-[11px] text-muted tabular-nums" title="Достоверность: доля веса категорий, по которым есть данные">
+          {repo.confidence !== null && <span className="text-[11px] text-muted tabular-nums" title="Достоверность: доля веса категорий, для которых хватило данных; не вероятность точности Score">
             {Math.round(repo.confidence * 100)}%
           </span>}
         </div>
@@ -297,7 +297,7 @@ function MobileRepoCard({ repo, showRank }: { repo: RepoSummary; showRank: boole
           <div className="text-[24px] font-bold tabular-nums leading-none" style={{ color: scoreColor(repo.total) }}>
             {repo.total ?? "—"}
           </div>
-          <div className="text-[11.5px] text-muted mt-1">{repo.confidence === null ? "не оценён" : `${Math.round(repo.confidence * 100)}%`}</div>
+          <div className="text-[11.5px] text-muted mt-1" title="Доля веса категорий, для которых хватило данных; не вероятность точности Score">{repo.confidence === null ? "не оценён" : `${Math.round(repo.confidence * 100)}% достоверность`}</div>
         </div>
       </div>
       <CategoryStrip repo={repo} />
@@ -366,7 +366,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
       <div id="catalog" className="flex items-end justify-between gap-4 flex-wrap pt-1">
         <div>
           <h2 className="text-[18px] font-semibold tracking-tight">Каталог репозиториев</h2>
-          <p className="text-muted text-[13px] mt-1">Score, достоверность, категории и динамика по данным SourceCraft.</p>
+          <p className="text-muted text-[13px] mt-1">Score, категории и динамика по данным SourceCraft. <Link href="/methodology#confidence" className="link">Что значит достоверность?</Link></p>
         </div>
         {stats && <StatCard label="средний Score по оценённым" value={stats.average_score ?? "—"} />}
       </div>

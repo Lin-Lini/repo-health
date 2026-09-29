@@ -203,7 +203,7 @@ function DecisionPanel({
             </div>
           </div>
           <div>
-            <div className="text-[11.5px] text-muted">Достоверность</div>
+            <div className="text-[11.5px] text-muted" title="Доля веса категорий, для которых хватило данных; не вероятность точности Score">Достоверность</div>
             <div className="font-semibold mt-0.5">{confidence !== null ? `${confidence}%` : "—"}</div>
           </div>
           <div>
@@ -288,8 +288,9 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
             <div className="text-[19px] font-semibold">{score?.verdict ?? "Анализ не выполнен"}</div>
             {score && (
               <div className="text-muted text-[13px] mt-1">
-                Достоверность <b className="text-ink">{Math.round(score.confidence * 100)}%</b> — доля веса категорий, по которым есть данные
+                Достоверность <b className="text-ink">{Math.round(score.confidence * 100)}%</b> — доля веса категорий, для которых хватило данных; не вероятность точности Score
                 {noDataCount > 0 && <> · показателей без данных: {noDataCount}</>}
+                . <Link href="/methodology#confidence" className="link">Как это работает</Link>
               </div>
             )}
           </div>
