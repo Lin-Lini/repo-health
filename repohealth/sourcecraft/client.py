@@ -105,7 +105,7 @@ class SourceCraftClient:
             headers={
                 "Authorization": f"Bearer {token}",
                 "Accept": "application/json",
-                "User-Agent": "repo-health/0.1 (+sourcecraft.dev/repo-health-team/repo-health)",
+                "User-Agent": "SourceCraft-Repo-Health/0.1",
             },
             timeout=httpx.Timeout(timeout, connect=30.0),
             limits=httpx.Limits(max_connections=4, max_keepalive_connections=4, keepalive_expiry=120.0),

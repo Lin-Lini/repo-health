@@ -64,7 +64,9 @@ class Settings(BaseSettings):
     tier_warm_hours: int = 24
     tier_cold_hours: int = 168
     discovery_hours: int = 6
-    discovery_priority_orgs: str = Field(default="lct-hackaton-2026", alias="SC_DISCOVERY_PRIORITY_ORGS")
+    # Optional deployment-specific supplement for organizations omitted by the global catalog.
+    # The standard product must discover the whole public SourceCraft catalog without a case-specific default.
+    discovery_priority_orgs: str = Field(default="", alias="SC_DISCOVERY_PRIORITY_ORGS")
     screening_minutes: int = 5
     screening_batch: int = 200
     screening_per_tier: int = 40

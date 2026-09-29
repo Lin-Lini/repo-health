@@ -62,7 +62,7 @@ docker compose -f docker-compose.prod.yml exec api python -m repohealth refresh-
 затем выполните из каталога проекта с установленными Python-зависимостями:
 
 ```bash
-python -m repohealth verify-cli repo-health-team/repo-health-demo
+python -m repohealth verify-cli your-org/your-repo
 ```
 
 Команда делает два запроса через `src api`: к профилю и к указанному репозиторию. Она не выводит
