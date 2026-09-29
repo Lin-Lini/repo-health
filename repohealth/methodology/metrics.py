@@ -22,6 +22,15 @@ def _days(now: datetime, dt: datetime | None) -> float | None:
     return max(0.0, (now - dt).total_seconds() / 86400)
 
 
+def _recent(now: datetime, dt: datetime | None, max_age_days: int) -> bool:
+    if dt is None:
+        return False
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    age = (now - dt).total_seconds() / 86400
+    return -1 <= age <= max_age_days  # допускаем не более суток рассинхронизации часов
+
+
 def _ok(snap: Snapshot, source: str) -> bool:
     st = snap.source_status(source)
     return st in (SourceStatus.OK, SourceStatus.PARTIAL)
@@ -34,7 +43,8 @@ def _sort_dt(value: datetime | str | None) -> datetime:
     return parsed or datetime.min.replace(tzinfo=UTC)
 
 
-def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, Any], dict[str, list[str]]]:
+def compute_raw(snap: Snapshot, now: datetime | None = None, *, max_security_scan_age_days: int = 90,
+                max_ci_run_age_days: int = 90) -> tuple[dict[str, Any], dict[str, list[str]]]:
     """Возвращает (raw-метрики, evidence: id метрики → ключи фактов)."""
     now = now or datetime.now(UTC)
     raw: dict[str, Any] = {}
@@ -42,7 +52,13 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
 
     # ---------- Security ----------
     sec = snap.security if _ok(snap, "security") and snap.security and snap.security.source != "pr_comments" else None
-    if sec and (sec.findings or sec.scanning_enabled):
+    scan_age = _days(now, sec.last_scan_at) if sec else None
+    # Open SourceCraft findings refer to the current HEAD; an undated uploaded
+    # report does not prove either a current finding or a clean scan.
+    current_appsec_findings = bool(sec and sec.source == "sourcecraft_appsec" and scan_age is None
+                                   and any(f.status == "open" for f in sec.findings))
+    scan_verified = _recent(now, sec.last_scan_at, max_security_scan_age_days) if sec else False
+    if sec and (sec.findings or sec.scanning_enabled) and (scan_verified or current_appsec_findings):
         open_f = [f for f in sec.findings if f.status == "open"]
         raw["security.open_weighted"] = sum(SEVERITY_WEIGHT.get(f.severity, 1.0) for f in open_f)
         raw["security.open_critical"] = sum(1 for f in open_f if f.severity == "critical")
@@ -60,6 +76,8 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
         )
         raw["security.scan_fresh"] = (_days(now, sec.last_scan_at) <= 30) if sec.last_scan_at else None
         ev["security.open_weighted"] = ["security.open_by_severity"]
+    elif sec and (sec.findings or sec.scanning_enabled):
+        raw["security.scan_unverified"] = True
 
     # ---------- Code health ----------
     code = snap.code if _ok(snap, "code") else None
@@ -99,6 +117,7 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
     raw["activity.no_releases_confirmed"] = snap.source_status("releases") == SourceStatus.NOT_APPLICABLE
     if git:
         raw["activity.days_since_last_commit"] = _days(now, git.last_commit_at)
+        raw["activity.last_commit_confirmed"] = git.last_commit_at is not None
         raw["activity.meaningful_commits_90d"] = git.meaningful_commits_90d
         raw["activity.human_authors_365d"] = git.human_authors_365d
         raw["activity.bus_factor"] = git.bus_factor_365d if git.bus_factor_365d is not None else (0 if git.commits_365d == 0 else None)
@@ -107,8 +126,6 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
         ev["activity.meaningful_commits_90d"] = ["git.meaningful_commits_90d"]
         ev["activity.human_authors_365d"] = ["git.human_authors_365d"]
         ev["activity.bus_factor"] = ["git.bus_factor_365d"]
-    elif snap.meta.last_updated:
-        raw["activity.days_since_last_commit"] = _days(now, snap.meta.last_updated)  # облегчённый анализ: по last_updated
     if pulls is not None:
         merged = [p for p in pulls.items if p.status == "merged"]
         raw["activity.merged_prs_90d"] = sum(1 for p in merged if _days(now, p.updated_at or p.created_at) <= 90)
@@ -126,7 +143,7 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
             q = 0.2 + 0.6 * min(len([s for s in r.sections if s != "description"]), 5) / 5 + (0.2 if r.length >= 500 else 0.05 if r.length >= 200 else 0.0)
         raw["docs.readme_quality"] = round(min(q, 1.0), 3) if r.present or files.inventory_complete else None
         raw["docs.readme_length"] = r.length if r.present else (0 if files.inventory_complete else None)
-        raw["docs.license"] = 1.0 if files.license_spdx else (0.7 if files.license_present else (0.0 if files.inventory_complete else None))
+        raw["docs.license"] = (1.0 if files.license_spdx else (0.7 if files.license_present else (0.0 if files.inventory_complete else None))) if snap.meta.visibility == "public" else None
         practices = sum([files.contributing, files.codeowners, files.changelog, files.security_md])
         raw["docs.practices"] = practices if files.inventory_complete else None
         policies = int(files.review_config) + int(files.branch_policy)
@@ -151,9 +168,9 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
     durations: list[float] = []
     if ci and ci.runs:
         for run in ci.runs:
-            if run.event_type in ("push", "schedule", "manual", "restart", ""):
+            if _recent(now, run.created_at, max_ci_run_age_days) and run.event_type in ("push", "schedule", "manual", "restart", ""):
                 statuses.append((run.created_at, run.status))
-            if run.started_at and run.finished_at:
+            if _recent(now, run.created_at, max_ci_run_age_days) and run.started_at and run.finished_at:
                 durations.append((run.finished_at - run.started_at).total_seconds() / 60)
         raw["ci.pr_trigger"] = any(r.event_type == "pr_update" for r in ci.runs) or ("pull_request" in (ci.config_triggers or []))
         ev["ci.success_rate"] = ["ci.runs_seen"]
@@ -161,11 +178,15 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
         for w in ci.pr_workflow_statuses:
             if w.get("disabled"):
                 continue
-            statuses.append((_parse(w.get("created_at")), w.get("status") or ""))
+            created_at = _parse(w.get("created_at"))
+            if _recent(now, created_at, max_ci_run_age_days):
+                statuses.append((created_at, w.get("status") or ""))
         raw["ci.pr_trigger"] = True
     elif ci and ci.config_triggers:
         raw["ci.pr_trigger"] = "pull_request" in ci.config_triggers
     final = [(d, s) for d, s in statuses if s in ("success", "failed", "timeout")]
+    if ci and (ci.runs or ci.pr_workflow_statuses) and not statuses:
+        raw["ci.run_history_stale"] = True
     final.sort(key=lambda x: _sort_dt(x[0]))
     last = final[-30:]
     if last:

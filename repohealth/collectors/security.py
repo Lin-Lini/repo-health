@@ -96,7 +96,7 @@ def _from_uploads(stats: SecurityStats, uploads: list[dict]) -> str | None:
     latest = max(uploads, key=lambda u: str(u.get("uploaded_at") or ""))
     stats.source = latest.get("source") or latest.get("kind") or "upload"
     stats.scanning_enabled = True
-    stats.last_scan_at = _parse_dt(latest.get("last_scan_at")) or _parse_dt(latest.get("uploaded_at"))
+    stats.last_scan_at = _parse_dt(latest.get("last_scan_at"))
     for raw in latest.get("findings") or []:
         fields = {k: v for k, v in raw.items() if k in SecurityFinding.model_fields}
         fields["detected_at"] = _parse_dt(fields.get("detected_at"))
@@ -135,6 +135,9 @@ def collect_security(ctx: Context) -> CollectorResult:
                       "уязвимостей неизвестны; комментарии не входят в Security Score"),
             )
     if not stats.findings:
+        if stats.scanning_enabled and stats.source != "sbom" and stats.last_scan_at is None:
+            return CollectorResult("security", SourceStatus.NOT_APPLICABLE, stats,
+                                   note="дата сканирования в выгрузке не указана; отсутствие находок не подтверждено")
         if stats.scanning_enabled and stats.source != "sbom":
             facts = [
                 fact("security.open_by_severity", {}, "security", ctx.url("/security/overview")),

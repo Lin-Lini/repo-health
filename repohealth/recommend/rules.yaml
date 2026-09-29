@@ -90,14 +90,13 @@ rules:
     link: "/-/blob/{branch}/.sourcecraft/ci.yaml"
   - id: docs.no_license
     category: docs
-    resolves_gate: gate.docs.no_license
     when: "raw.get('docs.license') == 0"
-    severity: high
+    severity: low
     effort: low
     title: "Добавить файл LICENSE"
     problem: "В репозитории нет лицензии."
-    why: "Без лицензии код формально нельзя использовать, форкать и включать в другие проекты."
-    action: "Добавьте LICENSE с распознаваемым текстом (MIT, Apache-2.0, BSD-3-Clause) в корень репозитория."
+    why: "Для открытого проекта явные условия использования упрощают повторное применение кода."
+    action: "Если хотите разрешить повторное использование кода, добавьте подходящую лицензию в корень репозитория."
     evidence: [files.license]
     whatif: { docs.license: 1.0 }
     link: "/-/blob/{branch}/LICENSE"
@@ -116,15 +115,27 @@ rules:
   - id: docs.readme_missing
     category: docs
     resolves_gate: gate.docs.no_readme
-    when: "raw.get('docs.readme_length') is not None and raw['docs.readme_length'] < 200"
+    when: "raw.get('docs.readme_length') == 0"
     severity: high
     effort: low
     title: "Написать README"
-    problem: "README отсутствует или короче 200 символов."
+    problem: "README отсутствует."
     why: "README — первое, что видит пользователь; без него проект не выбирают."
     action: "Опишите назначение, установку, запуск, сборку и тесты; добавьте пример использования."
     evidence: [files.readme]
     whatif: { docs.readme_quality: 1.0, docs.readme_length: 2000, docs.run_instructions: true }
+    link: "/-/blob/{branch}/README.md"
+  - id: docs.readme_short
+    category: docs
+    when: "raw.get('docs.readme_length') is not None and raw['docs.readme_length'] > 0 and raw['docs.readme_length'] < 200"
+    severity: medium
+    effort: low
+    title: "Дополнить короткий README"
+    problem: "README короче 200 символов и почти не объясняет проект."
+    why: "Новому участнику сложно понять назначение проекта и как его запустить."
+    action: "Добавьте краткое описание, команду запуска и пример использования."
+    evidence: [files.readme]
+    whatif: { docs.readme_quality: 0.7, docs.readme_length: 500, docs.run_instructions: true }
     link: "/-/blob/{branch}/README.md"
   - id: docs.readme_sections
     category: docs
@@ -249,12 +260,12 @@ rules:
   - id: activity.dead
     category: activity
     resolves_gate: gate.activity.dead_year
-    when: "raw.get('activity.days_since_last_commit') is not None and raw['activity.days_since_last_commit'] > 365"
+    when: "raw.get('activity.last_commit_confirmed') is True and raw.get('activity.days_since_last_commit') is not None and raw['activity.days_since_last_commit'] > 365"
     severity: high
     effort: high
     title: "Проект не обновлялся больше года"
     problem: "Последний коммит был {days[activity.days_since_last_commit]} дней назад."
-    why: "Пользователи и жюри воспринимают такой проект как заброшенный, зависимости устаревают."
+    why: "Без изменений проект может устаревать, а пользователям сложно понять, поддерживается ли он."
     action: "Обновите зависимости, закройте или пометьте issues, опубликуйте статус проекта в README (поддерживается / архив)."
     evidence: [git.last_commit_at]
     whatif: { activity.days_since_last_commit: 10, activity.meaningful_commits_90d: 5 }

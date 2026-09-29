@@ -8,6 +8,8 @@ export const dynamic = "force-dynamic";
 interface MethodologyDoc {
   version: string;
   min_category_coverage: number;
+  max_security_scan_age_days: number;
+  max_ci_run_age_days: number;
   categories: Record<string, { weight: number; title: string; short: string }>;
   metrics: { id: string; category: string; weight: number; title: string; unit?: string; normalize: Record<string, unknown> }[];
   gates: { id: string; category: string; cap: number; title: string }[];
@@ -244,9 +246,11 @@ export default async function MethodologyPage() {
         <details className="method-details">
           <summary>Ограничения и исключения</summary>
           <div className="method-details-body space-y-4 text-[13px] leading-relaxed">
-            <p>Существенная проблема ограничивает максимальную оценку категории:</p>
+            <p>Жёсткий предел применяем только к подтверждённой существенной проблеме. Другие недостатки снижают балл через метрики и появляются в рекомендациях без дополнительного ограничения.</p>
             <ul className="list-disc space-y-1 pl-5">{m.gates.map((g) => <li key={g.id}>{g.title} · {CATEGORY_SHORT[g.category] ?? g.category}: не выше {g.cap}</li>)}</ul>
+            <p>Отсутствие LICENSE влияет на документацию только у открытых репозиториев. Короткий README можно улучшить по рекомендации; предел срабатывает, лишь когда README нет совсем.</p>
             <p>При доказанном отсутствии SourceCraft CI категория получает 0 даже без истории запусков. Недоступные метрики запусков остаются помечены как «нет данных».</p>
+            <p>Прогоны CI старше {m.max_ci_run_age_days} дней и загруженные результаты сканирования старше {m.max_security_scan_age_days} дней не подтверждают текущее состояние. Дату загрузки отчёта не принимаем за дату сканирования.</p>
             <p>Комментарии AppSec в PR не раскрывают статус и критичность уязвимостей, поэтому не участвуют в оценке безопасности. Пустой репозиторий не оценивается.</p>
             <p>Ожидаемый эффект рекомендации показываем, только если после симуляции набор оценённых категорий не изменился.</p>
           </div>

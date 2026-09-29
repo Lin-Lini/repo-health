@@ -26,6 +26,13 @@ def test_empty_sarif_upload_is_clean_security_scan():
     assert result.facts[0].key == "security.open_by_severity"
 
 
+def test_upload_time_does_not_prove_scan_time():
+    result = collect_security(_ctx({"source": "sarif", "uploaded_at": NOW.isoformat(), "findings": []}))
+    assert result.status == SourceStatus.NOT_APPLICABLE
+    assert result.data.last_scan_at is None
+    assert "дата сканирования" in result.note
+
+
 def test_sbom_without_vulnerabilities_is_not_appsec_scan():
     result = collect_security(_ctx({"source": "sbom", "uploaded_at": NOW.isoformat(), "packages": 12, "findings": []}))
 

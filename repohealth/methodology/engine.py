@@ -248,7 +248,9 @@ def score_snapshot(snap: Snapshot, overrides: dict[str, Any] | None = None, meth
                    now: datetime | None = None, with_recommendations: bool = True) -> ScoreResult:
     """overrides — подмена сырых метрик (what-if). with_recommendations — считать ли рекомендации."""
     meth = methodology or load_methodology()
-    raw, evidence = compute_raw(snap, now=now)
+    raw, evidence = compute_raw(snap, now=now,
+                                max_security_scan_age_days=int(meth.get("max_security_scan_age_days", 90)),
+                                max_ci_run_age_days=int(meth.get("max_ci_run_age_days", 90)))
     if overrides:
         raw.update(overrides)
     norm: dict[str, float | None] = {}
@@ -356,6 +358,10 @@ def _no_data_reason(snap: Snapshot, cid: str, raw: dict[str, Any]) -> str:
     cov = snap.coverage.get(src)
     if cid == "ci" and raw.get("ci.access_restricted"):
         return "запуски CI видны только участникам репозитория, а в merge-checks PR нет данных о workflow"
+    if cid == "ci" and raw.get("ci.run_history_stale"):
+        return "нет датированных завершённых прогонов CI за последние 90 дней"
+    if cid == "security" and raw.get("security.scan_unverified"):
+        return "дата загруженного скана неизвестна или старше 90 дней; текущая безопасность не подтверждена"
     if cid == "security" and snap.security and snap.security.source == "pr_comments":
         return "комментарии AppSec в PR не содержат проверяемых статусов и критичности уязвимостей"
     if cid == "security" and cov and (cov.note or "").startswith("данные AppSec недоступны через API"):
@@ -376,6 +382,8 @@ def _no_data_reason(snap: Snapshot, cid: str, raw: dict[str, Any]) -> str:
 
 
 def _metric_reason(snap: Snapshot, metric_id: str) -> str:
+    if metric_id == "docs.license" and snap.meta.visibility != "public":
+        return "для приватного репозитория публичная лицензия не требуется"
     reasons = {
         "code.lockfile": "манифест зависимостей не найден — lockfile не требуется",
         "code.todo_old_share": "давность TODO не определена (нет blame или TODO отсутствуют)",

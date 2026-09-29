@@ -1,9 +1,11 @@
 # Методика Repo Health Score. Единственный источник правды для весов, порогов и правил.
 # Объяснение расчёта в интерфейсе и документации генерируется из этого файла.
-version: "1.4"
+version: "1.5"
 scale: 100
 min_category_coverage: 0.5      # категория участвует, если доступно >= 50% веса её метрик
 low_confidence_categories: 3    # меньше трёх доступных категорий → «низкая достоверность»
+max_security_scan_age_days: 90  # старый импорт не доказывает текущее состояние безопасности
+max_ci_run_age_days: 90         # старые прогоны не доказывают текущее состояние CI
 
 categories:
   security:      { weight: 18, title: "Безопасность",               short: "Security" }
@@ -286,19 +288,14 @@ gates:
     title: "Последние 5 прогонов CI неуспешны"
   - id: gate.activity.dead_year
     category: activity
-    when: "raw.get('activity.days_since_last_commit') is not None and raw['activity.days_since_last_commit'] > 365"
+    when: "raw.get('activity.last_commit_confirmed') is True and raw.get('activity.days_since_last_commit') is not None and raw['activity.days_since_last_commit'] > 365"
     cap: 20
     title: "Нет коммитов больше года"
-  - id: gate.docs.no_license
-    category: docs
-    when: "raw.get('docs.license') == 0"
-    cap: 60
-    title: "Нет файла LICENSE"
   - id: gate.docs.no_readme
     category: docs
-    when: "raw.get('docs.readme_length') is not None and raw['docs.readme_length'] < 200"
+    when: "raw.get('docs.readme_length') == 0"
     cap: 40
-    title: "README отсутствует или короче 200 символов"
+    title: "README отсутствует"
 
 # Множители: антинакрутка. Активность умножается на индекс подлинности, если он ниже порога.
 modifiers:

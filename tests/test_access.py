@@ -82,6 +82,7 @@ def test_sarif_import_maps_severity_and_kind():
     assert [f["kind"] for f in parsed["findings"]] == ["sast", "secret", "sast"]
     assert parsed["findings"][0]["location"] == "a.py:7"
     assert parsed["findings"][2]["status"] == "resolved"
+    assert parsed["last_scan_at"] is None
 
 
 def test_upload_rejects_foreign_format():

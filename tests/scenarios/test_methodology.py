@@ -76,9 +76,40 @@ def test_docs_improvements_raise_docs():
     snap.files.readme.length = 100
     snap.files.license_present, snap.files.license_spdx = False, None
     poor = score(snap)
-    assert poor.categories["docs"].score <= 40
+    assert poor.categories["docs"].score <= 65
+    assert not poor.categories["docs"].gates
+    assert any(rec["rule_id"] == "docs.readme_short" for rec in poor.recommendations)
     good = score(healthy())
     assert good.categories["docs"].score - poor.categories["docs"].score >= 30
+
+
+def test_missing_readme_keeps_a_single_hard_limit():
+    snap = healthy()
+    snap.files.readme.present = False
+    snap.files.readme.length = 0
+    result = score(snap)
+    assert result.categories["docs"].score <= 40
+    assert [g["id"] for g in result.categories["docs"].gates] == ["gate.docs.no_readme"]
+    assert any(r["rule_id"] == "docs.readme_missing" for r in result.recommendations)
+
+
+def test_license_is_optional_for_private_repo_and_not_a_hard_limit_for_public_repo():
+    public = healthy()
+    public.files.license_present = False
+    public.files.license_spdx = None
+    public_result = score(public)
+    assert public_result.raw["docs.license"] == 0
+    assert not public_result.categories["docs"].gates
+    assert any(r["rule_id"] == "docs.no_license" for r in public_result.recommendations)
+
+    private = healthy()
+    private.meta.visibility = "private"
+    private.files.license_present = False
+    private.files.license_spdx = None
+    private_result = score(private)
+    assert private_result.raw["docs.license"] is None
+    assert private_result.categories["docs"].status == "ok"
+    assert all(r["rule_id"] != "docs.no_license" for r in private_result.recommendations)
 
 
 def test_truncated_file_inventory_does_not_turn_unknown_files_into_defects():
@@ -111,6 +142,17 @@ def test_dead_project_activity_capped():
     r = score(snap)
     assert r.categories["activity"].score <= 20
     assert score(healthy()).total - r.total >= 8
+
+
+def test_repository_update_timestamp_is_not_a_commit():
+    snap = healthy()
+    snap.git = None
+    snap.meta.last_updated = NOW - timedelta(days=600)
+    snap.coverage["git"] = na("история коммитов не получена")
+    result = score(snap)
+    assert "activity.days_since_last_commit" not in result.raw
+    assert all(g["id"] != "gate.activity.dead_year" for g in result.categories["activity"].gates)
+    assert all(r["rule_id"] != "activity.dead" for r in result.recommendations)
 
 
 def test_stale_issues_lower_issues_category():
@@ -163,6 +205,43 @@ def test_clean_security_scan_counts_as_positive_signal():
     assert r.categories["security"].status == "ok"
     assert r.categories["security"].score == 100
     assert r.confidence == 1.0
+
+
+def test_undated_or_stale_import_cannot_prove_clean_security_or_current_findings():
+    for scan_at in (None, NOW - timedelta(days=91), NOW + timedelta(days=2)):
+        snap = healthy()
+        snap.security = SecurityStats(source="sarif", findings=[], scanning_enabled=True, last_scan_at=scan_at)
+        result = score(snap)
+        assert result.categories["security"].status == "no_data"
+        assert result.raw["security.scan_unverified"] is True
+        assert result.confidence == 0.82
+
+        snap.security.findings = [SecurityFinding(severity="critical", kind="sca", status="open")]
+        result = score(snap)
+        assert result.categories["security"].status == "no_data"
+        assert not result.categories["security"].gates
+
+
+def test_current_head_appsec_finding_counts_even_without_scan_date():
+    snap = healthy()
+    snap.security = SecurityStats(source="sourcecraft_appsec", findings=[
+        SecurityFinding(severity="critical", kind="sca", status="open")
+    ], scanning_enabled=True)
+    result = score(snap)
+    assert result.categories["security"].status == "ok"
+    assert result.categories["security"].score <= 25
+
+
+def test_old_ci_runs_do_not_limit_current_ci():
+    snap = healthy()
+    for run in snap.ci.runs:
+        run.status = "failed"
+        run.created_at = NOW - timedelta(days=120)
+    result = score(snap)
+    assert result.raw["ci.run_history_stale"] is True
+    assert "ci.last5_all_failed" not in result.raw
+    assert all(g["id"] != "gate.ci.five_failures" for g in result.categories["ci"].gates)
+    assert all(r["rule_id"] != "ci.failing" for r in result.recommendations)
 
 
 def test_zero_issues_is_no_data_not_bad():

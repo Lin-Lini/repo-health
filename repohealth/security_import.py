@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 LEVEL_TO_SEVERITY = {"error": "high", "warning": "medium", "note": "low", "none": "low"}
@@ -85,7 +85,7 @@ def parse_sarif(data: bytes | str | dict[str, Any]) -> dict[str, Any]:
             })
     return {
         "source": "sarif", "scanners": sorted(scanners), "findings": findings,
-        "last_scan_at": (last_scan or datetime.now(UTC)).isoformat(),
+        "last_scan_at": last_scan.isoformat() if last_scan else None,
         "counts": _counts(findings),
     }
 

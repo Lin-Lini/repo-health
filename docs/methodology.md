@@ -1,4 +1,4 @@
-# Методика Repo Health Score (версия 1.4)
+# Методика Repo Health Score (версия 1.5)
 
 Документ сгенерирован из активных конфигураций расчёта и рекомендаций: `repohealth/methodology/methodology.yaml` и `repohealth/recommend/rules.yaml`.
 
@@ -6,10 +6,10 @@
 
 ```
 metric_i ∈ [0,1] — нормализованное значение метрики или «нет данных»
-S_c      = Σ w_i·metric_i / Σ w_i           по доступным метрикам категории c
+S_c^0    = 100 · Σ w_i·metric_i / Σ w_i     по доступным метрикам категории c
 cov_c    = Σ w_i (доступных) / Σ w_i (всех); категория участвует при cov_c ≥ 0.5 или доказанном отсутствии SourceCraft CI
-S_c      = min(S_c, cap)                     если сработал gate; S_c ×= индекс подлинности, если сработал модификатор
-Score    = 100 · Σ W_c·S_c / Σ W_c           по категориям со статусом ≠ «нет данных»
+S_c      = min(S_c^0 × modifier, cap)      если сработали модификатор и ограничение
+Score    = Σ W_c·S_c / Σ W_c                по оценённым категориям; S_c уже в шкале 0..100
 confidence = Σ W_c (доступных) / Σ W_c (всех)
 ```
 
@@ -100,8 +100,7 @@ confidence = Σ W_c (доступных) / Σ W_c (всех)
 | Находка Secret scanning высокой критичности | Безопасность | ≤ 15 |
 | Последние 5 прогонов CI неуспешны | CI/CD | ≤ 30 |
 | Нет коммитов больше года | Активность проекта | ≤ 20 |
-| Нет файла LICENSE | Документация и практики | ≤ 60 |
-| README отсутствует или короче 200 символов | Документация и практики | ≤ 40 |
+| README отсутствует | Документация и практики | ≤ 40 |
 
 ## Модификаторы (антинакрутка)
 
@@ -111,10 +110,12 @@ confidence = Σ W_c (доступных) / Σ W_c (всех)
 
 - Метрика без данных исключается из расчёта, её вес перераспределяется на доступные метрики категории.
 - Категория с покрытием ниже порога получает статус «Нет данных» и не участвует в Score; достоверность (confidence) снижается.
-- Установленный факт отсутствия (нет LICENSE, нет CI-конфига, нет тестов) — это число, а не «нет данных».
+- Подтверждённое отсутствие признака оценивается только когда признак применим: LICENSE учитывается у открытых репозиториев, а у приватных исключается как неприменимая метрика.
 - Подтверждённое полным деревом отсутствие `.sourcecraft/ci.yaml` даёт CI/CD = 0 даже при закрытой истории запусков. Метрики запусков не выдумываются и остаются без данных.
+- История CI старше 90 дней не описывает текущий CI и не запускает ограничение за пять неуспешных прогонов.
 - Ноль issues или PR в репозитории → соответствующие метрики «нет данных», а не плохой результат.
-- Security считается только по проверяемым результатам AppSec SourceCraft или загруженному SARIF: чистый скан с 0 findings считается положительным сигналом, отсутствие результатов остаётся «Нет данных». Счётчик комментариев AppSec в PR не раскрывает статус и критичность finding и не входит в Score. SBOM без сведений об уязвимостях не завышает Security.
+- Загруженный результат AppSec учитывается при подтверждённой дате сканирования не старше 90 дней. Время загрузки файла не считается датой скана. Открытые находки SourceCraft для текущего коммита учитываются и без даты скана; пустой или устаревший импорт не доказывает отсутствие уязвимостей.
+- Счётчик комментариев AppSec в PR не раскрывает статус и критичность finding и не входит в Score. SBOM без сведений об уязвимостях не завышает Security.
 
 ## Рекомендации
 
@@ -129,9 +130,10 @@ confidence = Σ W_c (доступных) / Σ W_c (всех)
 | Починить падающий CI (`ci.failing`) | CI/CD | high | `raw.get('ci.last_status_ok') is False` |
 | Разобраться с ошибками CI (`ci.unstable`) | CI/CD | medium | `raw.get('ci.success_rate') is not None and raw['ci.success_rate'] < 0.7 and raw.get('ci.last_status_ok') is not False and raw.get('ci.recent_failures', 1) > 0` |
 | Запускать CI на pull request (`ci.no_pr_trigger`) | CI/CD | low | `raw.get('ci.config_present') is True and raw.get('ci.pr_trigger') is False` |
-| Добавить файл LICENSE (`docs.no_license`) | Документация и практики | high | `raw.get('docs.license') == 0` |
+| Добавить файл LICENSE (`docs.no_license`) | Документация и практики | low | `raw.get('docs.license') == 0` |
 | Использовать стандартный текст лицензии (`docs.license_unknown`) | Документация и практики | low | `raw.get('docs.license') == 0.7` |
-| Написать README (`docs.readme_missing`) | Документация и практики | high | `raw.get('docs.readme_length') is not None and raw['docs.readme_length'] < 200` |
+| Написать README (`docs.readme_missing`) | Документация и практики | high | `raw.get('docs.readme_length') == 0` |
+| Дополнить короткий README (`docs.readme_short`) | Документация и практики | medium | `raw.get('docs.readme_length') is not None and raw['docs.readme_length'] > 0 and raw['docs.readme_length'] < 200` |
 | Дополнить README недостающими разделами (`docs.readme_sections`) | Документация и практики | medium | `raw.get('docs.readme_length') is not None and raw['docs.readme_length'] >= 200 and raw.get('docs.readme_quality') is not None and raw['docs.readme_quality'] < 0.7` |
 | Добавить инструкцию запуска и сборки (`docs.run_instructions`) | Документация и практики | medium | `raw.get('docs.run_instructions') is False and raw.get('docs.readme_length') is not None and raw['docs.readme_length'] >= 200` |
 | Добавить CONTRIBUTING и CODEOWNERS (`docs.practices`) | Документация и практики | low | `raw.get('docs.practices') is not None and raw['docs.practices'] == 0 and raw.get('activity.human_authors_365d', 0) >= 2` |
@@ -142,7 +144,7 @@ confidence = Σ W_c (доступных) / Σ W_c (всех)
 | Добавить автоматические тесты (`code.no_tests`) | Состояние кода и техдолг | high | `raw.get('code.tests_ratio') is not None and raw['code.tests_ratio'] == 0` |
 | Зафиксировать версии зависимостей (`code.lockfile`) | Состояние кода и техдолг | low | `raw.get('code.lockfile') is False` |
 | Подключить линтер и форматтер (`code.tooling`) | Состояние кода и техдолг | low | `raw.get('code.linter_count') == 0 and raw.get('code.todo_density') is not None` |
-| Проект не обновлялся больше года (`activity.dead`) | Активность проекта | high | `raw.get('activity.days_since_last_commit') is not None and raw['activity.days_since_last_commit'] > 365` |
+| Проект не обновлялся больше года (`activity.dead`) | Активность проекта | high | `raw.get('activity.last_commit_confirmed') is True and raw.get('activity.days_since_last_commit') is not None and raw['activity.days_since_last_commit'] > 365` |
 | Снизить зависимость от одного разработчика (`activity.bus_factor`) | Активность проекта | medium | `raw.get('activity.bus_factor') == 1 and raw.get('activity.meaningful_commits_90d', 0) > 0` |
 | Убрать пустые и залповые коммиты (`activity.artificial`) | Активность проекта | medium | `raw.get('activity.authenticity') is not None and raw['activity.authenticity'] < 0.5` |
 | Публиковать релизы (`activity.no_releases`) | Активность проекта | low | `raw.get('activity.no_releases_confirmed') is True and raw.get('activity.meaningful_commits_90d', 0) >= 10` |
