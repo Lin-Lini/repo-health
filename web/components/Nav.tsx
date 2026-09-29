@@ -16,18 +16,18 @@ export function Nav() {
   const isActive = (href: string) => (href === "/" ? pathname === "/" || pathname.startsWith("/repo") : pathname.startsWith(href));
   return (
     <header className="bg-surface/95 backdrop-blur-md border-b border-line sticky top-0 z-30">
-      <div className="mx-auto max-w-[1240px] px-4 md:px-7 h-[62px] flex items-center gap-3 md:gap-7 min-w-0">
+      <div className="mx-auto max-w-[1240px] px-4 md:px-7 min-h-[62px] py-2 sm:py-0 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 md:gap-x-7 min-w-0">
         <Link href="/" className="font-semibold text-[16px] tracking-tight flex items-center gap-2.5 shrink-0 focus-ring rounded-md" aria-label="Repo Health — на главную">
           <Image src="/icon.svg" alt="" width={30} height={30} className="rounded-[8px]" />
-          <span className="hidden sm:inline whitespace-nowrap">Repo <span className="text-accent">Health</span></span>
+          <span className="whitespace-nowrap">Repo <span className="text-accent">Health</span></span>
         </Link>
-        <nav className="flex items-center gap-1 min-w-0 overflow-x-auto">
+        <nav aria-label="Главное меню" className="order-last sm:order-none grid grid-cols-4 sm:flex items-stretch sm:items-center gap-1 min-w-0 w-full sm:w-auto sm:overflow-x-auto">
           {NAV.map((n) => (
             <Link
               key={n.href}
               href={n.href}
               aria-current={isActive(n.href) ? "page" : undefined}
-              className={`px-2.5 py-1.5 rounded-lg text-[13.5px] transition-colors focus-ring ${
+              className={`px-1 sm:px-2.5 py-1.5 rounded-lg text-[11.5px] sm:text-[13.5px] leading-tight text-center sm:text-left min-h-[38px] flex items-center justify-center sm:justify-start transition-colors focus-ring ${
                 isActive(n.href) ? "bg-accent-soft text-accent font-medium" : "text-muted hover:text-ink hover:bg-surface-2"
               }`}
             >

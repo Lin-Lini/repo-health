@@ -331,9 +331,13 @@ def languages(session: DB) -> list[dict]:
 @app.get("/api/v1/compare", tags=["Рейтинг"])
 def compare(session: DB, repos: str = Query(..., description="Список через запятую: org/slug,org/slug")) -> dict:
     """Сравнение до пяти репозиториев по категориям."""
-    names = [x.strip() for x in repos.split(",") if x.strip()][:5]
+    names = [x.strip() for x in repos.split(",") if x.strip()]
     if len(names) < 2:
         raise HTTPException(400, "нужно минимум два репозитория")
+    if len(names) > 5:
+        raise HTTPException(400, "можно сравнить не больше пяти репозиториев")
+    if len(names) != len(set(names)):
+        raise HTTPException(400, "репозитории в сравнении должны быть уникальными")
     items = []
     for name in names:
         org, _, slug = name.partition("/")

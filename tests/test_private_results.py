@@ -60,11 +60,15 @@ def test_private_view_uses_only_requesters_run(session):
 
 
 def test_compare_does_not_expose_private_repository(session):
-    session.add(m.Repository(id="private-id", org_slug="org", slug="private",
-                             web_url="https://example.invalid/private", visibility="private"))
+    session.add_all([
+        m.Repository(id="private-id", org_slug="org", slug="private",
+                     web_url="https://example.invalid/private", visibility="private"),
+        m.Repository(id="public-id", org_slug="org", slug="public",
+                     web_url="https://example.invalid/public", visibility="public", is_active=True),
+    ])
     session.commit()
     with pytest.raises(HTTPException) as exc:
-        compare(session, repos="org/private,org/private")
+        compare(session, repos="org/private,org/public")
     assert exc.value.status_code == 404
 
 
@@ -72,10 +76,14 @@ def test_inactive_public_repository_is_hidden_from_comparison_and_badges(session
     repo = m.Repository(id="stale-id", org_slug="org", slug="stale",
                         web_url="https://example.invalid/stale", visibility="public", is_active=False,
                         current_total=88.0, current_categories={"security": {"score": 90.0, "status": "ok"}})
-    session.add(repo)
+    session.add_all([
+        repo,
+        m.Repository(id="public-id", org_slug="org", slug="public",
+                     web_url="https://example.invalid/public", visibility="public", is_active=True),
+    ])
     session.commit()
     with pytest.raises(HTTPException) as exc:
-        compare(session, repos="org/stale,org/stale")
+        compare(session, repos="org/stale,org/public")
     assert exc.value.status_code == 404
     score_image = badge("org", "stale", session)
     category_image = badge_category("org", "stale", "security", session)

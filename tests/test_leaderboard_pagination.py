@@ -2,10 +2,12 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from repohealth.api.main import leaderboard, leaderboard_count
+from repohealth.api.main import compare, leaderboard, leaderboard_count
 from repohealth.db import models as m
 
 
@@ -67,4 +69,17 @@ def test_leaderboard_delta_starts_at_current_methodology_version():
                                    categories={}, methodology_version="1.2"))
         session.commit()
         assert leaderboard(session, **filters)[0].score_delta_30d == -5
+    engine.dispose()
+
+
+@pytest.mark.parametrize("repos", [
+    "org/a,org/a",
+    "org/a,org/b,org/c,org/d,org/e,org/f",
+])
+def test_compare_rejects_duplicate_or_more_than_five_repositories(repos):
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    m.Base.metadata.create_all(engine)
+    with Session(engine) as session, pytest.raises(HTTPException) as exc:
+        compare(session, repos=repos)
+    assert exc.value.status_code == 400
     engine.dispose()

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { API_BASE, CATEGORY_SHORT, scoreColor, type Recommendation } from "@/lib/api";
 
 type Simulated = { base: { total: number | null }; simulated: { total: number | null; categories: Record<string, number | null> }; delta: number | null; comparable: boolean; reason: string | null };
@@ -12,20 +12,38 @@ const SEVERITY: Record<string, { color: string; pill: string }> = {
   low: { color: "var(--accent)", pill: "bg-accent-soft text-accent border-accent/15" },
 };
 
-export function Recommendations({ org, slug, items, total }: { org: string; slug: string; items: Recommendation[]; total: number | null }) {
+export function Recommendations({ org, slug, items, total, missingCategories = 0 }: {
+  org: string;
+  slug: string;
+  items: Recommendation[];
+  total: number | null;
+  missingCategories?: number;
+}) {
   const [selected, setSelected] = useState<string[]>([]);
   const [sim, setSim] = useState<Simulated | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const selectedRef = useRef<string[]>([]);
+  const activeRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => () => activeRequest.current?.abort(), []);
 
   async function toggle(ruleId: string) {
-    const next = selected.includes(ruleId) ? selected.filter((x) => x !== ruleId) : [...selected, ruleId];
+    const next = selectedRef.current.includes(ruleId)
+      ? selectedRef.current.filter((x) => x !== ruleId)
+      : [...selectedRef.current, ruleId];
+    selectedRef.current = next;
     setSelected(next);
     setError(null);
+    activeRequest.current?.abort();
+    activeRequest.current = null;
+    setSim(null);
     if (next.length === 0) {
-      setSim(null);
+      setBusy(false);
       return;
     }
+    const controller = new AbortController();
+    activeRequest.current = controller;
     setBusy(true);
     try {
       const res = await fetch(`${API_BASE}/api/v1/repos/${org}/${slug}/whatif`, {
@@ -33,22 +51,33 @@ export function Recommendations({ org, slug, items, total }: { org: string; slug
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rule_ids: next }),
+        signal: controller.signal,
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setSim((await res.json()) as Simulated);
+      const result = (await res.json()) as Simulated;
+      if (activeRequest.current === controller) setSim(result);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "ошибка запроса");
-      setSim(null);
+      if (!controller.signal.aborted && activeRequest.current === controller) {
+        setError(e instanceof Error ? e.message : "ошибка запроса");
+      }
     } finally {
-      setBusy(false);
+      if (activeRequest.current === controller) {
+        activeRequest.current = null;
+        setBusy(false);
+      }
     }
   }
 
   if (items.length === 0) {
     return (
       <div className="card p-6 text-center">
-        <div className="text-[15px] font-medium text-good">Замечаний нет</div>
-        <p className="text-muted text-[13px] mt-1">Все проверяемые показатели в пределах нормы.</p>
+        <div className="text-[15px] font-medium">{total === null ? "Рекомендации появятся после анализа" : "Приоритетных действий пока нет"}</div>
+        {total !== null && (
+          <p className="text-muted text-[13px] mt-1">
+            По текущим правилам не найдено приоритетных действий.
+            {missingCategories > 0 && ` ${missingCategories} ${missingCategories === 1 ? "категория осталась" : missingCategories < 5 ? "категории остались" : "категорий осталось"} без оценки — вывод не охватывает их.`}
+          </p>
+        )}
       </div>
     );
   }
@@ -72,11 +101,11 @@ export function Recommendations({ org, slug, items, total }: { org: string; slug
             </div>
           </div>
           <div className="text-none text-[16px]">→</div>
-          <div className="text-right">
+          <div className="text-right" aria-live="polite" aria-atomic="true">
             <div className="text-[11.5px] text-muted">
               {busy ? "считаем…" : sim && !sim.comparable ? "нужны новые данные" : selected.length ? `после ${selected.length} исправлений` : "станет"}
             </div>
-            <div className="text-[22px] font-bold tabular-nums leading-tight" style={{ color: scoreColor(simulatedTotal) }}>
+            <div key={`${selected.length}-${simulatedTotal ?? "pending"}`} className="whatif-score text-[22px] font-bold tabular-nums leading-tight" style={{ color: scoreColor(simulatedTotal) }}>
               {selected.length ? simulatedTotal ?? "—" : total ?? "—"}
             </div>
           </div>
@@ -85,8 +114,13 @@ export function Recommendations({ org, slug, items, total }: { org: string; slug
             <button
               type="button"
               onClick={() => {
+                activeRequest.current?.abort();
+                activeRequest.current = null;
+                selectedRef.current = [];
                 setSelected([]);
                 setSim(null);
+                setBusy(false);
+                setError(null);
               }}
               className="text-[12.5px] text-muted hover:text-ink underline"
             >

@@ -82,7 +82,7 @@ function ImpactPanel({ impact }: { impact: HistoryImpact | null }) {
 function MetricsTable({ category }: { category: Category }) {
   const ok = category.status === "ok";
   return (
-    <div className="card overflow-hidden">
+    <div id={`metric-${category.id}`} className="card metric-detail overflow-hidden scroll-mt-24">
       <div className="px-4 py-3 bg-surface-2 border-b border-line flex items-baseline gap-2.5 flex-wrap">
         <span className="font-medium">{category.title}</span>
         <span className="tabular-nums font-semibold" style={{ color: scoreColor(ok ? category.score : null) }}>
@@ -174,10 +174,12 @@ function DecisionPanel({
           <div className="min-w-0">
             <div className="text-[12px] text-muted">Фокус</div>
             <h2 className="text-[16px] font-semibold mt-0.5">
-              {primary ? primary.title : score ? "Существенных рекомендаций нет" : "Ожидает анализа"}
+              {primary ? primary.title : score ? "Приоритетных рекомендаций пока нет" : "Ожидает анализа"}
             </h2>
             <p className="text-muted text-[13px] mt-1.5">
-              {primary ? primary.action : score ? "Проект готов к сравнению и выгрузке отчёта." : "Снапшот ещё не собран."}
+              {primary ? primary.action : score ? missing.length > 0
+                ? "По части категорий данных пока нет; они не учтены в оценке."
+                : "Подробности по каждой категории доступны ниже." : "Анализ ещё не выполнен."}
             </p>
             {primary && (
               <div className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px]">
@@ -373,7 +375,8 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
           <h2 className="text-[17px] font-semibold">Рекомендации</h2>
           {recommendations.length > 0 && <span className="text-muted text-[13px]">по приоритету исправления</span>}
         </div>
-        <Recommendations org={org} slug={slug} items={recommendations} total={score?.total ?? null} />
+        <Recommendations org={org} slug={slug} items={recommendations} total={score?.total ?? null}
+          missingCategories={categories.filter((category) => category.status !== "ok").length} />
       </section>
 
       <section>

@@ -9,7 +9,12 @@ export function CategoryGrid({ categories }: { categories: Category[] }) {
         const ok = c.status === "ok" && c.score !== null;
         const gates = c.gates.filter((g) => g.applied);
         return (
-          <div key={c.id} className={`card p-4 ${ok ? "" : "bg-surface-2"}`}>
+          <a
+            key={c.id}
+            href={`#metric-${c.id}`}
+            className={`card category-link p-4 focus-ring ${ok ? "" : "bg-surface-2"}`}
+            aria-label={`${c.title}: ${ok ? `${c.score} из 100` : "нет данных"}. Открыть подробный расчёт`}
+          >
             <div className="flex items-start justify-between gap-2">
               <span className={`text-[13px] font-medium leading-snug min-w-0 ${ok ? "text-ink" : "text-none"}`}>{c.title}</span>
               <span className="text-[11.5px] text-muted shrink-0">вес {Math.round(c.weight)}%</span>
@@ -44,7 +49,8 @@ export function CategoryGrid({ categories }: { categories: Category[] }) {
                 ))}
               </div>
             )}
-          </div>
+            <span className="category-link-cue">Как посчитано <span aria-hidden="true">↗</span></span>
+          </a>
         );
       })}
     </div>

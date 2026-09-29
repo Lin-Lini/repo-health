@@ -55,9 +55,15 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   const raw = (Array.isArray(s.repos) ? s.repos[0] : s.repos) ?? "";
   const names = raw.split(",").map((x) => x.trim()).filter(Boolean);
   const visibleRepos = names.length ? names.join(", ") : raw.replace(/,\s*/g, ", ");
-  const data = names.length >= 2 ? await api.compare(names).catch(() => null) : null;
+  const tooMany = names.length > 5;
+  const duplicate = new Set(names).size !== names.length;
+  const data = names.length >= 2 && !tooMany && !duplicate ? await api.compare(names).catch(() => null) : null;
   const suggestions = await api.leaderboard("?page_size=8").catch(() => [] as RepoSummary[]);
-  const baseSuggestion = suggestions[0] ?? null;
+  const baseName = names.length === 1 ? names[0] : suggestions[0]?.full_name ?? null;
+  const suggestionOptions = suggestions.filter((repo) => repo.full_name !== baseName).slice(0, 6);
+  const error = tooMany ? "Можно сравнить не больше пяти репозиториев. Уберите лишние из поля выше."
+    : duplicate ? "Один репозиторий указан несколько раз. Оставьте его в списке один раз."
+      : names.length >= 2 && !data ? "Не удалось собрать сравнение. Проверьте, что все проекты есть в публичном рейтинге." : null;
 
   return (
     <div className="space-y-5">
@@ -70,20 +76,24 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
         <input
           name="repos"
           defaultValue={visibleRepos}
-          placeholder="org/slug, org/slug"
+          placeholder="Например: org/project, another-org/project"
+          aria-label="Репозитории для сравнения, от двух до пяти, через запятую"
           className="flex-1 px-3 py-1.5 rounded-lg border border-line bg-surface text-[13px] focus-ring"
         />
         <button type="submit" className="btn">
           Сравнить
         </button>
       </form>
+      {error && <p role="alert" className="card border-bad/30 bg-bad-soft px-4 py-3 text-bad text-[13px]">{error}</p>}
 
       {!data && (
         <div className="grid grid-cols-1 lg:grid-cols-[0.85fr_1.15fr] gap-4">
           <div className="card p-5">
             <div className="text-[15px] font-semibold">Подборка из рейтинга</div>
             <p className="text-muted text-[13px] mt-1.5">
-              Выберите пару из каталога или укажите несколько репозиториев в формате org/slug.
+              {names.length === 1
+                ? `Добавьте второй проект к ${names[0]} одним нажатием или укажите его в поле выше.`
+                : "Выберите пару из каталога или укажите от двух до пяти проектов в формате org/slug."}
             </p>
             <Link href="/" className="btn mt-4">
               Открыть каталог
@@ -92,10 +102,10 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
           <div className="card p-5">
             <div className="text-[13px] text-muted mb-2">Репозитории из рейтинга</div>
             <div className="flex flex-wrap gap-2">
-              {baseSuggestion &&
-                suggestions.slice(1, 7).map((r) => (
-                  <Link key={r.id} href={compareHref([baseSuggestion.full_name, r.full_name])} className="chip focus-ring">
-                    {baseSuggestion.full_name} + {r.full_name}
+              {baseName &&
+                suggestionOptions.map((r) => (
+                  <Link key={r.id} href={compareHref([baseName, r.full_name])} className="chip focus-ring">
+                    {names.length === 1 ? `+ ${r.full_name}` : `${baseName} + ${r.full_name}`}
                   </Link>
                 ))}
             </div>
