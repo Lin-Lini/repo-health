@@ -270,7 +270,9 @@ def leaderboard_count(
     include_unscored: bool = Query(False),
     min_confidence: float = Query(0.0, ge=0, le=1),
     with_ci: bool | None = Query(None),
-    security_status: Literal["ok", "issues", "no_data"] | None = None,
+    security_status: Literal["ok", "issues", "no_data"] | None = Query(
+        None, description="ok — Security 60–100; issues — ниже 60; no_data — категория не оценена"
+    ),
     q: str | None = Query(None),
 ) -> dict[str, int]:
     stmt = _leaderboard_statement(session, language, include_unscored, min_confidence, with_ci, security_status, q)
@@ -285,7 +287,9 @@ def leaderboard(
     include_unscored: bool = Query(False, description="Показывать репозитории без рассчитанного Score"),
     min_confidence: float = Query(0.0, ge=0, le=1, description="Минимальная достоверность оценки"),
     with_ci: bool | None = Query(None, description="Только репозитории с настроенным CI"),
-    security_status: Literal["ok", "issues", "no_data"] | None = None,
+    security_status: Literal["ok", "issues", "no_data"] | None = Query(
+        None, description="ok — Security 60–100; issues — ниже 60; no_data — категория не оценена"
+    ),
     q: str | None = Query(None, description="Поиск по имени org/slug"),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),

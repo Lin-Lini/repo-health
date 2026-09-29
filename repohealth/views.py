@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from repohealth.change_explain import explain_change
 from repohealth.db import models as m
 from repohealth.format import fmt_value
-from repohealth.metric_evidence import missing_metric_facts
+from repohealth.metric_evidence import missing_metric_facts, missing_recommendation_facts
 
 CATEGORY_ORDER = ["security", "code_health", "activity", "docs", "ci", "issues"]
 
@@ -107,8 +107,9 @@ def _assemble(repo: dict[str, Any], score: dict[str, Any] | None, snapshot: dict
             "metrics": metrics,
         })
     derived_facts, derived_links = missing_metric_facts(repo, score, snapshot)
-    if derived_facts and snapshot is not None:
-        snapshot = {**snapshot, "facts": [*(snapshot.get("facts") or []), *derived_facts]}
+    recommendation_facts = missing_recommendation_facts(repo, snapshot, recommendations)
+    if (derived_facts or recommendation_facts) and snapshot is not None:
+        snapshot = {**snapshot, "facts": [*(snapshot.get("facts") or []), *derived_facts, *recommendation_facts]}
         for category in categories:
             for metric in category["metrics"]:
                 if metric["id"] in derived_links:

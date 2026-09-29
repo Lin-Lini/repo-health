@@ -17,8 +17,8 @@ const SORTS = [
   { key: "activity", label: "По активности" },
 ];
 const SECURITY = [
-  { key: "ok", label: "Security: без замечаний" },
-  { key: "issues", label: "Security: есть проблемы" },
+  { key: "ok", label: "Security: 60–100" },
+  { key: "issues", label: "Security: ниже 60" },
   { key: "no_data", label: "Security: нет данных" },
 ];
 const CATEGORY_TINY: Record<string, string> = {
@@ -109,10 +109,10 @@ function StatCard({ label, value, note, tone = "ink" }: { label: string; value: 
 function ScoreLegend() {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-muted">
-      <span className="font-medium text-ink">Шкала:</span>
-      <span className="inline-flex items-center gap-1.5"><span className="score-dot text-good" />70–100 устойчиво</span>
-      <span className="inline-flex items-center gap-1.5"><span className="score-dot text-warn" />40–69 есть риски</span>
-      <span className="inline-flex items-center gap-1.5"><span className="score-dot text-bad" />0–39 требует внимания</span>
+      <span className="font-medium text-ink">Score по доступным данным:</span>
+      <span className="inline-flex items-center gap-1.5"><span className="score-dot text-good" />70–100 высокий</span>
+      <span className="inline-flex items-center gap-1.5"><span className="score-dot text-warn" />40–69 средний</span>
+      <span className="inline-flex items-center gap-1.5"><span className="score-dot text-bad" />0–39 низкий</span>
       <span className="inline-flex items-center gap-1.5"><span className="score-dot text-none" />нет данных — вне расчёта</span>
     </div>
   );

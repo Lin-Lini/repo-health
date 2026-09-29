@@ -252,31 +252,22 @@ export function Radar({ items, size = 380 }: { items: RepoSummary[]; size?: numb
         </div>
       ))}
     </div>}
-    {activeCategoryIndex !== null && <div className="radar-insight">
-      <div className="font-medium text-ink mb-1">{CATEGORY_SHORT[axes[activeCategoryIndex]]}</div>
-      <div className="radar-category-values">
-        {series.map(({ repo, values, color }) => {
-          const value = values[activeCategoryIndex];
-          const gap = value === null || activeBest < 0 ? null : Math.max(0, activeBest - value);
-          return <div key={repo.id} className="radar-category-value" data-focused={focusedRepoId === repo.id}>
-            <span className="radar-legend-swatch" style={{ background: color }} />
-            <span className="truncate min-w-0">{repo.full_name}</span>
-            <strong className="tabular-nums ml-auto shrink-0">{value === null ? "нет данных" : `${value}/100`}</strong>
-            {gap !== null && gap > 0.05 && <span className="text-muted tabular-nums shrink-0">−{gap.toFixed(1)}</span>}
-          </div>;
-        })}
-      </div>
-    </div>}
     <div className="radar-legend" aria-label="Выбор репозитория на диаграмме">
-      {series.map(({ repo, color }) => (
-        <div className="radar-legend-row" key={repo.id}>
+      {series.map(({ repo, values, color }) => {
+        const value = activeCategoryIndex === null ? null : values[activeCategoryIndex];
+        const gap = value === null || activeBest < 0 ? 0 : Math.max(0, activeBest - value);
+        const detail = activeCategoryIndex === null
+          ? `${values.filter((item) => item !== null).length} из ${axes.length} категорий с данными`
+          : `${CATEGORY_SHORT[axes[activeCategoryIndex]]}: ${value === null ? "нет данных" : `${value}/100`}${gap > 0.05 ? ` · до лидера ${gap.toFixed(1)}` : ""}`;
+        const showDetail = focusedRepoId === repo.id || (activeCategoryIndex !== null && focusedRepoId === null);
+        return <div className="radar-legend-row" key={repo.id}>
           <button
             type="button"
             className="radar-legend-button focus-ring"
             data-focused={focusedRepoId === repo.id}
             data-muted={Boolean(focusedRepoId && focusedRepoId !== repo.id)}
             aria-pressed={selectedRepoId === repo.id}
-            aria-label={`${selectedRepoId === repo.id ? "Снять выделение" : "Выделить"} ${repo.full_name} на диаграмме`}
+            aria-label={`${selectedRepoId === repo.id ? "Снять выделение" : "Выделить"} ${repo.full_name} на диаграмме. Score ${repo.total ?? "нет данных"}. ${detail}`}
             onPointerEnter={() => { setHoveredRepoId(repo.id); setHoveredPoint(null); }}
             onPointerLeave={(event) => { if (event.pointerType !== "touch") clearHover(); }}
             onFocus={() => setHoveredRepoId(repo.id)}
@@ -285,12 +276,15 @@ export function Radar({ items, size = 380 }: { items: RepoSummary[]; size?: numb
             onKeyDown={(event) => { if (event.key === "Escape") { setSelectedRepoId(null); clearHover(); } }}
           >
             <span className="radar-legend-swatch" style={{ background: color }} />
-            <span className="radar-legend-name">{repo.full_name}</span>
+            <span className="radar-legend-copy">
+              <span className="radar-legend-name">{repo.full_name}</span>
+              <span className="radar-legend-detail" data-visible={showDetail}>{detail}</span>
+            </span>
             <strong className="radar-legend-score" style={{ color: scoreColor(repo.total) }}>{repo.total ?? "—"}</strong>
           </button>
           <Link className="radar-legend-open focus-ring" href={`/repo/${repo.org}/${repo.slug}`} aria-label={`Открыть анализ ${repo.full_name}`} title="Открыть анализ">↗</Link>
-        </div>
-      ))}
+        </div>;
+      })}
     </div>
     </div>
   );

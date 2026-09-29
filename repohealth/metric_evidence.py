@@ -107,3 +107,76 @@ def missing_metric_facts(repo: dict[str, Any], score: dict[str, Any] | None,
                           "observed_at": snapshot.get("collected_at")})
             links[metric_id] = key
     return facts, links
+
+
+def missing_recommendation_facts(repo: dict[str, Any], snapshot: dict[str, Any] | None,
+                                 recommendations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Recover rule evidence from saved inputs of older snapshots.
+
+    Rules added after a snapshot was captured may name a collector fact that was
+    not recorded yet. A SourceCraft link alone is not evidence of that old
+    observation, so the view exposes the exact retained input instead.
+    """
+    if not snapshot:
+        return []
+    sections = snapshot.get("sections") or {}
+    existing = {fact.get("key") for fact in snapshot.get("facts") or []}
+    keys = {item["key"] for rec in recommendations for item in rec.get("evidence") or []
+            if isinstance(item, dict) and isinstance(item.get("key"), str)}
+    meta = sections.get("meta") or {}
+    branch = meta.get("default_branch") or repo.get("default_branch") or "main"
+    base_url = meta.get("web_url") or repo["web_url"]
+    facts: list[dict[str, Any]] = []
+    for key in sorted(keys - existing):
+        section: str
+        value: Any
+        path: str
+        if key in {"files.tooling", "files.dependencies"}:
+            section = "files"
+            source = sections.get(section)
+            file_coverage = (snapshot.get("coverage") or {}).get("files") or {}
+            # Early snapshots had no inventory_complete field, but a successful
+            # git-backed collector inspected the whole tracked tree.
+            complete = source.get("inventory_complete") is True if isinstance(source, dict) else False
+            legacy_complete = (isinstance(source, dict) and "inventory_complete" not in source
+                               and file_coverage.get("status") == "ok" and file_coverage.get("note") == "git")
+            if not complete and not legacy_complete:
+                continue
+            fields = ("linters", "editorconfig", "inventory_complete") if key == "files.tooling" else (
+                "dependency_manifests", "lockfiles", "unlocked_manifests", "inventory_complete")
+            value = {field: _compact(source[field]) for field in fields if field in source}
+            if legacy_complete:
+                value["inventory_source"] = "полное дерево Git"
+            path = SOURCE_PATH[section]
+        elif key in {"releases.count", "tags.count"}:
+            section = "releases"
+            source = sections.get(section)
+            if not isinstance(source, dict):
+                continue
+            if key == "releases.count":
+                if not isinstance(source.get("items"), list):
+                    continue
+                value, path = len(source["items"]), "/releases"
+            else:
+                value, path = source.get("tags_total"), "/tags"
+        elif key == "ci.runs_seen":
+            section = "ci"
+            source = sections.get(section)
+            if not isinstance(source, dict) or not isinstance(source.get("runs"), list):
+                continue
+            value, path = len(source["runs"]), SOURCE_PATH[section]
+        elif key == "git.last_commit_at":
+            section = "git"
+            source = sections.get(section)
+            if not isinstance(source, dict):
+                continue
+            value, path = source.get("last_commit_at"), SOURCE_PATH[section]
+        else:
+            continue
+        if value is None:
+            continue
+        facts.append({"key": key, "title": key, "value": value,
+                      "source": f"Данные на дату анализа · {SOURCE_LABEL[section]}",
+                      "url": f"{base_url}{path.format(branch=branch)}",
+                      "observed_at": snapshot.get("collected_at")})
+    return facts
