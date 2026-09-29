@@ -75,8 +75,8 @@ def _reactions(value: Any) -> str:
 
 
 @lru_cache
-def _env() -> Environment:
-    env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=False, undefined=StrictUndefined,
+def _env(html: bool) -> Environment:
+    env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=html, undefined=StrictUndefined,
                       trim_blocks=True, lstrip_blocks=True, keep_trailing_newline=True)
     env.filters["dt"] = _dt
     env.filters["fmt"] = fmt_value
@@ -117,11 +117,11 @@ def _context(view: dict[str, Any]) -> dict[str, Any]:
 
 
 def render_markdown(view: dict[str, Any]) -> str:
-    return _env().get_template("report.md.j2").render(**_context(view))
+    return _env(False).get_template("report.md.j2").render(**_context(view))
 
 
 def render_html(view: dict[str, Any]) -> str:
-    return _env().get_template("report.html.j2").render(**_context(view))
+    return _env(True).get_template("report.html.j2").render(**_context(view))
 
 
 class PdfUnavailable(RuntimeError):

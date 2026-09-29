@@ -72,7 +72,7 @@ def test_sourcecraft_appsec_findings_are_scored_without_persisting_code(monkeypa
                    "fileName": "app.py", "startLine": 5, "latestTimeFound": 1_700_000_000_000,
                    "latestCommit": "current-sha", "codeBlock": "PRIVATE SOURCE CONTENT"}], "nextPageToken": "next"},
         {"data": [{"status": 0, "severity": 1, "engineType": 1, "ruleName": "Secret",
-                   "fileName": "settings.py", "startLine": 2}], "nextPageToken": ""},
+                   "fileName": "settings.py", "startLine": 2, "latestCommit": "current-sha"}], "nextPageToken": ""},
     ]
 
     class FakeClient:
@@ -101,6 +101,32 @@ def test_sourcecraft_appsec_findings_are_scored_without_persisting_code(monkeypa
     assert result.data.last_scan_at is None
     assert "PRIVATE SOURCE CONTENT" not in result.data.model_dump_json()
     assert result.facts[0].url.endswith("/security/overview")
+
+
+def test_historical_appsec_groups_are_excluded_from_current_findings(monkeypatch):
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def get(self, *_args):
+            return {"data": [
+                {"status": 0, "severity": 2, "engineType": 3,
+                 "latestCommit": "current-sha"},
+                {"status": 0, "severity": 3, "engineType": 3,
+                 "latestCommit": "old-sha"},
+            ], "nextPageToken": ""}
+
+    monkeypatch.setattr("repohealth.collectors.security.SourceCraftClient", FakeClient)
+    result = collect_security(_appsec_ctx())
+    assert result.status == SourceStatus.PARTIAL
+    assert result.data.open_by_severity == {"medium": 1}
+    assert "исторических находок вне текущего коммита: 1" in result.note
 
 
 def test_old_appsec_groups_do_not_lower_current_repository_score(monkeypatch):

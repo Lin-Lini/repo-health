@@ -46,11 +46,12 @@ def _from_sourcecraft(ctx: Context, stats: SecurityStats) -> str | None:
     if not groups:
         return "SourceCraft AppSec не вернул находок; успешный чистый скан не подтверждён"
     head_sha = ctx.meta.head_sha
-    if not head_sha or not any(raw.get("latestCommit") == head_sha for raw in groups):
+    current_groups = [raw for raw in groups if raw.get("latestCommit") == head_sha] if head_sha else []
+    if not current_groups:
         return (f"SourceCraft AppSec хранит {len(groups)} открытых находок, но на текущем "
                 "коммите их актуальность не подтверждена; Security не входит в Score")
     findings: list[SecurityFinding] = []
-    for raw in groups:
+    for raw in current_groups:
         status = raw.get("status")
         severity = raw.get("severity")
         engine = raw.get("engineType")
@@ -70,7 +71,11 @@ def _from_sourcecraft(ctx: Context, stats: SecurityStats) -> str | None:
     stats.findings = findings
     stats.scanning_enabled = True
     # latestTimeFound belongs to a finding, not to the scan. Keep scan freshness unknown.
-    return "SourceCraft AppSec: открытые находки; дата скана и число исправленных не подтверждены"
+    stale_count = len(groups) - len(current_groups)
+    note = "SourceCraft AppSec: открытые находки; дата скана и число исправленных не подтверждены"
+    if stale_count:
+        note += f"; исторических находок вне текущего коммита: {stale_count}"
+    return note
 
 
 def _parse_dt(value: object) -> datetime | None:

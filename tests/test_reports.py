@@ -72,6 +72,15 @@ def test_html_renders_and_marks_no_data(view):
     assert "Нет данных" in html
 
 
+def test_html_report_escapes_repository_content(view):
+    payload = '<img src=x onerror="alert(1)">'
+    view["repository"]["description"] = payload
+    html = render_html(view)
+    assert payload not in html
+    assert '&lt;img src=x onerror=&#34;alert(1)&#34;&gt;' in html
+    assert payload in render_markdown(view)
+
+
 def test_empty_repository_report_does_not_crash():
     snap = healthy()
     snap.meta.is_empty = True
