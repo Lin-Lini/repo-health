@@ -105,6 +105,16 @@ class AnalysisDispatch(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class WebhookPush(Base):
+    """Latest signed push per repository, retained until its SHA is observed."""
+
+    __tablename__ = "webhook_pushes"
+
+    repo_id: Mapped[str] = mapped_column(ForeignKey("repositories.id"), primary_key=True)
+    after_sha: Mapped[str] = mapped_column(String(40))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class DiscoveryRun(Base):
     """Progress of one catalog traversal, independent of individual repo updates."""
 

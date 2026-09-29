@@ -98,6 +98,9 @@ def run_rank_refresh() -> None:
 def run_recovery() -> None:
     try:
         delivered = recover_dispatches()
+        from repohealth.webhooks import recover_webhook_pushes
+
+        delivered += recover_webhook_pushes()
         if delivered:
             log.info("scheduler.recovered_dispatches", count=delivered)
     except Exception:  # noqa: BLE001

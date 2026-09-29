@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     # SourceCraft
     sourcecraft_api_token: str = Field(default="", alias="SOURCECRAFT_API_TOKEN")
     sourcecraft_pat: str = Field(default="", alias="SOURCECRAFT_PAT")
+    sourcecraft_webhook_keys: str = Field(default="{}", alias="SOURCECRAFT_WEBHOOK_KEYS")
     sc_api_base: str = "https://api.sourcecraft.tech"
     sc_git_host: str = "git.sourcecraft.dev"
     sc_raw_base: str = "https://raw.sourcecraft.tech"

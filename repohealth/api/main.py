@@ -187,6 +187,48 @@ def screening_status(session: DB) -> dict:
     return screening_summary(session)
 
 
+@app.post("/api/v1/webhooks/sourcecraft", tags=["Служебное"])
+async def sourcecraft_webhook(request: Request, session: DB) -> dict:
+    """Signed default-branch push dispatches just its public repository."""
+    from repohealth.queueing import claim, mark_dispatched
+    from repohealth.screening import is_heavy
+    from repohealth.webhooks import already_analyzed_push, verify_push
+    from repohealth.worker.tasks import analyze_repo, analyze_repo_heavy
+
+    length = request.headers.get("content-length", "0") or "0"
+    if not length.isdecimal() or int(length) > 1_000_000:
+        raise HTTPException(413, "событие слишком велико")
+    push = verify_push(await request.body(), request.headers.get("x-src-webhook-id"),
+                       request.headers.get("x-src-signature"), request.headers.get("x-src-event"),
+                       request.headers.get("x-src-event-id"))
+    if push is None:
+        return {"status": "ignored"}
+    repo = session.scalar(select(m.Repository).where(*public_scope(session), m.Repository.id == push["repo_id"]))
+    if repo is None:
+        return {"status": "ignored"}
+    verify_public_repo(session, repo)
+    if already_analyzed_push(session, repo, push["after_sha"]):
+        return {"status": "already_analyzed"}
+    pending = session.get(m.WebhookPush, repo.id)
+    if pending is None:
+        session.add(m.WebhookPush(repo_id=repo.id, after_sha=push["after_sha"]))
+    else:
+        pending.after_sha = push["after_sha"]
+    session.commit()
+    heavy = is_heavy(repo)
+    if not claim(session, repo.id, "heavy" if heavy else "default", trigger="webhook"):
+        return {"status": "already_queued"}
+    session.commit()
+    try:
+        (analyze_repo_heavy if heavy else analyze_repo).send(repo.org_slug, repo.slug, "webhook")
+        mark_dispatched(session, repo.id)
+        session.commit()
+    except Exception:
+        session.rollback()
+        return {"status": "queued", "delivery": "retrying"}
+    return {"status": "queued", "repository": f"{repo.org_slug}/{repo.slug}"}
+
+
 class CatalogRequestBody(BaseModel):
     repository: str = Field(min_length=3, max_length=700)
 
@@ -344,6 +386,17 @@ def languages(session: DB) -> list[dict]:
         .group_by(m.Repository.language).order_by(func.count().desc())
     ).all()
     return [{"language": lang or "none", "count": n} for lang, n in rows]
+
+
+@app.get("/api/v1/portfolios/{org}", tags=["Портфель"])
+def organization_portfolio(org: str, session: DB, days: int = Query(90, ge=7, le=365)) -> dict:
+    """Public organization scores, history, and evidence-backed decline notices."""
+    from repohealth.portfolio import build_portfolio
+
+    result = build_portfolio(session, org, days)
+    if result is None:
+        raise HTTPException(404, "публичная организация не найдена в каталоге")
+    return result
 
 
 @app.get("/api/v1/compare", tags=["Рейтинг"])

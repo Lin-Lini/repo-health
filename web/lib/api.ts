@@ -27,6 +27,31 @@ export interface RepoSummary {
   score_delta_30d: number | null;
 }
 
+export interface Portfolio {
+  org: string;
+  repositories: number;
+  scored: number;
+  average_score: number | null;
+  score_coverage_pct: number;
+  methodology_versions: string[];
+  categories: Record<string, { average: number; scored: number }>;
+  history: { day: string; total: number; scored: number }[];
+  alerts: PortfolioRepo[];
+  repos: PortfolioRepo[];
+}
+
+export interface PortfolioRepo {
+  org: string;
+  slug: string;
+  full_name: string;
+  total: number | null;
+  confidence: number | null;
+  last_analyzed_at: string | null;
+  decline: { before: number; after: number; delta: number; from: string; to: string;
+    category_changes: { id: string; delta: number | null }[];
+    metric_changes: { id: string; title: string; before: string; after: string }[] } | null;
+}
+
 export type CommonComparisonBasis =
   | { status: "ok"; methodology_version: string; categories: string[]; weight_pct: number;
       different_coverage: boolean; scores: Record<string, number> }
@@ -175,6 +200,7 @@ async function get<T>(path: string, revalidate = 0, sessionCookie?: string): Pro
 }
 
 export const api = {
+  portfolio: (org: string) => get<Portfolio>(`/api/v1/portfolios/${encodeURIComponent(org)}`),
   leaderboard: (query: string) => get<RepoSummary[]>(`/api/v1/leaderboard${query}`),
   leaderboardCount: (query: string) => get<{ total: number }>(`/api/v1/leaderboard/count${query}`),
   languages: () => get<{ language: string; count: number }[]>("/api/v1/languages", 60),

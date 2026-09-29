@@ -118,6 +118,11 @@ function ScoreLegend() {
   );
 }
 
+function HealthLabel({ total }: { total: number | null }) {
+  const label = total === null ? "Без оценки" : total >= 70 ? "Высокое" : total >= 40 ? "Среднее" : "Низкое";
+  return <span className="text-[11px] font-medium" style={{ color: scoreColor(total) }} title="Сигнал здоровья по текущему Score">{label}</span>;
+}
+
 function JourneyPanel({ stats, repos }: { stats: Awaited<ReturnType<typeof api.stats>> | null; repos: RepoSummary[] }) {
   const compare = repos.filter((r) => r.total !== null).slice(0, 3).map((r) => r.full_name);
   const compareHref = compare.length ? `/compare?${new URLSearchParams({ repos: compare.join(", ") }).toString()}` : "/compare";
@@ -235,6 +240,7 @@ function Row({ repo, showRank, compareMode }: { repo: RepoSummary; showRank: boo
         <Link href={`/repo/${repo.org}/${repo.slug}`} className="font-medium link">
           {repo.full_name}
         </Link>
+        <Link href={`/portfolio/${encodeURIComponent(repo.org)}`} className="ml-2 text-[11px] text-accent hover:underline" title={`Портфель организации ${repo.org}`}>Портфель →</Link>
         {repo.description ? (
           <div className="text-muted text-[12.5px] line-clamp-1">{repo.description}</div>
         ) : (
@@ -251,6 +257,7 @@ function Row({ repo, showRank, compareMode }: { repo: RepoSummary; showRank: boo
           </span>}
         </div>
         {repo.total === null && <div className="text-[11px] text-muted mt-1">не оценён</div>}
+        <div className="mt-1"><HealthLabel total={repo.total} /></div>
         {repo.score_delta_30d ? (
           <div className="text-[11px] mt-1">
             <Delta value={repo.score_delta_30d} />
@@ -280,12 +287,14 @@ function MobileRepoCard({ repo, showRank, compareMode }: { repo: RepoSummary; sh
           <Link href={`/repo/${repo.org}/${repo.slug}`} className="font-semibold link break-words">
             {repo.full_name}
           </Link>
+          <Link href={`/portfolio/${encodeURIComponent(repo.org)}`} className="ml-2 text-[11px] text-accent hover:underline">Портфель →</Link>
           {repo.description ? <p className="text-muted text-[12.5px] mt-1 line-clamp-2">{repo.description}</p> : <p className="text-none text-[12.5px] mt-1">без описания</p>}
         </div>
         <div className="text-right shrink-0">
           <div className="text-[24px] font-bold tabular-nums leading-none" style={{ color: scoreColor(repo.total) }}>
             {repo.total ?? "—"}
           </div>
+          <HealthLabel total={repo.total} />
           <div className="text-[11.5px] text-muted mt-1" title="Какая часть методики вошла в расчёт Score">{repo.confidence === null ? "не оценён" : `Охват данных ${Math.round(repo.confidence * 100)}%`}</div>
         </div>
       </div>

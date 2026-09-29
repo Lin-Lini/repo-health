@@ -15,7 +15,7 @@ def analyze_repo(org: str, slug: str, trigger: str = "schedule", requested_by: s
     from repohealth.pipeline import analyze_repository
     from repohealth.queueing import fail_claim_by_name, finish_claim, start_claim_by_name
 
-    reserved = requested_by is None and trigger in {"schedule", "screening", "manual"}
+    reserved = requested_by is None and trigger in {"schedule", "screening", "manual", "webhook"}
     if reserved and not start_claim_by_name(org, slug):
         return
 
@@ -37,7 +37,7 @@ def analyze_repo_heavy(org: str, slug: str, trigger: str = "schedule") -> None:
     from repohealth.pipeline import analyze_repository
     from repohealth.queueing import fail_claim_by_name, finish_claim, start_claim_by_name
 
-    reserved = trigger in {"schedule", "screening", "manual"}
+    reserved = trigger in {"schedule", "screening", "manual", "webhook"}
     if reserved and not start_claim_by_name(org, slug):
         return
 
