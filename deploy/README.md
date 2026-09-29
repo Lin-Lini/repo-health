@@ -1,7 +1,8 @@
-# Развёртывание сервиса
+# Развёртывание Repo Health из SourceCraft
 
-Всё поднимается одной командой в контейнерах: интерфейс, API, воркеры, планировщик, PostgreSQL, Redis
-и обратный прокси Caddy, который сам выпускает сертификат HTTPS.
+Инструкция рассчитана на Ubuntu 24.04, домен и доступ на чтение к приватному репозиторию решения. SourceCraft хранит исходники и историю коммитов; работающий сайт запускается на выбранном командой сервере. Клонирование репозитория само по себе не публикует сервис.
+
+Всё поднимается одной командой в контейнерах: интерфейс, API, воркеры, планировщик, PostgreSQL, Redis и обратный прокси Caddy, который сам выпускает сертификат HTTPS.
 
 Фронтенд и API живут на одном домене, поэтому cookie сессии не считается сторонней, а CORS не нужен:
 
@@ -12,9 +13,7 @@
 
 ## 1. Сервер
 
-Linux-сервер с Docker Compose (инструкция ниже рассчитана на Ubuntu 24.04; провайдер выбирается при развёртывании). Ориентир для первого прогона: **4 vCPU, 8 ГБ RAM, 80 ГБ SSD**.
-Минимум для показа: 2 vCPU, 4 ГБ, 40 ГБ — но анализ крупных репозиториев будет медленнее,
-а места под временные клоны останется мало.
+Linux-сервер с Docker Compose (инструкция ниже рассчитана на Ubuntu 24.04; провайдер выбирается при развёртывании). Ориентир для первого прогона: **4 vCPU, 8 ГБ RAM, 80 ГБ SSD**. Минимум для показа: 2 vCPU, 4 ГБ, 40 ГБ — но анализ крупных репозиториев будет медленнее, а места под временные клоны останется мало.
 
 Почему столько: воркеры клонируют репозитории (divkit — 1.3 ГБ), а отчёты в PDF рендерит Chromium.
 
@@ -23,35 +22,69 @@ Linux-сервер с Docker Compose (инструкция ниже рассчи
 Для публичного стенда нужен домен, указывающий на IP сервера, чтобы получить HTTPS-сертификат.
 
 - **Свой домен**: A-запись на IP сервера.
-- **Без покупки домена**: сервис `sslip.io` отдаёт имя по IP. Для `203.0.113.10` домен будет
-  `203-0-113-10.sslip.io` — он уже указывает на ваш сервер, и Caddy выпустит для него сертификат.
+- **Без покупки домена**: сервис `sslip.io` отдаёт имя по IP. Для `203.0.113.10` домен будет `203-0-113-10.sslip.io` — он уже указывает на ваш сервер, и Caddy выпустит для него сертификат.
 
-## 3. Установка
+## 3. Доступ к приватному репозиторию
+
+У аккаунта SourceCraft, чей SSH-ключ используется на сервере, должна быть роль «Просмотр репозитория» или выше для `repo-health-team/case-18-repo-health-score-itimka`. Ссылка-приглашение позволяет человеку принять роль, но не служит паролем для Git. SourceCraft [поддерживает клонирование на виртуальную машину по SSH или HTTPS](https://sourcecraft.dev/portal/docs/ru/sourcecraft/operations/repo-clone). Приватному проекту нужны SSH-ключ или PAT. Ниже — SSH-вариант, при котором токен не попадает в URL Git remote.
+
+На сервере сначала установите Git и создайте отдельный ключ. Команда спросит, защищать ли закрытый ключ парольной фразой; если она задана, перед клонированием добавьте ключ в `ssh-agent`.
 
 ```bash
-ssh root@<IP сервера>
-
-# Для приватного репозитория заранее настройте SSH-ключ аккаунта
-# с ролью «Просмотр репозитория» или выше в SourceCraft.
-# Пригласительная ссылка сама по себе не является Git-учётными данными.
-git clone ssh://ssh.sourcecraft.dev/repo-health-team/case-18-repo-health-score-itimka.git /opt/repo-health
-cd /opt/repo-health
-
-bash deploy/bootstrap.sh              # Docker и файрвол
-bash deploy/make-env.sh <ваш-домен>   # домен, БД и базовые параметры сервера
-# Заполните в .env SOURCECRAFT_API_TOKEN или SOURCECRAFT_PAT, а также ключи Yandex OAuth.
-
-docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml logs -f caddy   # дождаться выпуска сертификата
+ssh root@SERVER_IP
+apt-get update
+apt-get install -y git ca-certificates curl
+mkdir -p /root/.ssh
+chmod 700 /root/.ssh
+ssh-keygen -t ed25519 -f /root/.ssh/repo-health-sourcecraft -C repo-health-deploy
+cat /root/.ssh/repo-health-sourcecraft.pub
 ```
 
-Перед запуском заполните в `.env` серверную переменную `SOURCECRAFT_API_TOKEN` (или `SOURCECRAFT_PAT`),
-`YANDEX_OAUTH_CLIENT_ID`, `YANDEX_OAUTH_CLIENT_SECRET`; файл создаёт `deploy/make-env.sh` с правами `0600`.
-Для постоянного фонового анализа токен должен оставаться действующим или автоматически обновляться.
-После старта сервис доступен по `https://<ваш-домен>`. В кабинете пользователи вводят только свой
-персональный SourceCraft PAT после входа через Яндекс ID. Запись служебных настроек через публичный API отключена.
+Содержимое файла с окончанием `.pub` добавьте в профиль SourceCraft → SSH-ключи аккаунта с правом чтения итогового репозитория. Закрытый ключ — файл без `.pub` — не отправляйте в сообщения и не кладите в Git. Проверка доступа и клонирование:
 
-## 4. Наполнение данными
+```bash
+ssh -T -i /root/.ssh/repo-health-sourcecraft -o IdentitiesOnly=yes ssh://ssh.sourcecraft.dev
+git -c core.sshCommand='ssh -i /root/.ssh/repo-health-sourcecraft -o IdentitiesOnly=yes' clone ssh://ssh.sourcecraft.dev/repo-health-team/case-18-repo-health-score-itimka.git /opt/repo-health
+cd /opt/repo-health
+git config --local core.sshCommand 'ssh -i /root/.ssh/repo-health-sourcecraft -o IdentitiesOnly=yes'
+git remote -v
+```
+
+В `git remote -v` должен быть SSH-адрес итогового репозитория. Если у провайдера закрыт порт SSH, [инструкция SourceCraft](https://sourcecraft.dev/portal/docs/ru/sourcecraft/quickstart) допускает порт 443: `ssh://ssh.sourcecraft.dev:443/repo-health-team/case-18-repo-health-score-itimka.git`. Не добавляйте PAT прямо в Git URL.
+
+## 4. Установка Docker и запуск
+
+До запуска укажите A-запись домена на IP сервера и разрешите входящие TCP 80/443 у провайдера. Caddy использует их для выдачи сертификата. Скрипт `bootstrap.sh` устанавливает Docker и настраивает UFW. Вместо домена из примера укажите собственный:
+
+```bash
+cd /opt/repo-health
+bash deploy/bootstrap.sh
+bash deploy/make-env.sh repo-health.example.com
+chmod 600 .env
+```
+
+Откройте `.env` в редакторе **на сервере**. Заполните `SOURCECRAFT_API_TOKEN`, `YANDEX_OAUTH_CLIENT_ID` и `YANDEX_OAUTH_CLIENT_SECRET`. Первый токен — собственный токен экземпляра сервиса для открытого каталога; он не даёт доступа ко всем закрытым репозиториям. Пользовательский PAT вводится отдельно в личном кабинете. `.env` игнорируется Git и не должен появиться в документации, истории команд или скриншотах. Для непрерывного фонового анализа срок серверного токена должен оставаться действующим.
+
+В OAuth-приложении Яндекс ID типа «Веб-сервисы» укажите права `login:info`, `login:email` и `login:avatar`, если нужен портрет пользователя. Redirect URI: `https://repo-health.example.com/auth/yandex/callback` с вашим доменом. Client ID и Client secret записываются только в серверный `.env`. Для внешнего стенда используйте отдельное production-приложение, а не секрет локального демо-приложения.
+
+```bash
+docker compose -f docker-compose.prod.yml config --quiet
+docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml ps
+docker compose -f docker-compose.prod.yml logs -f caddy
+```
+
+После выпуска сертификата откройте сайт, `https://repo-health.example.com/health` и `https://repo-health.example.com/api/docs`. Затем проверьте готовность и соединения:
+
+```bash
+docker compose -f docker-compose.prod.yml exec api python -m repohealth doctor --production --network
+curl -fsS https://repo-health.example.com/health
+curl -fsS 'https://repo-health.example.com/api/v1/readiness?production=true'
+```
+
+Проверка `doctor` должна подтвердить БД, Redis, методику, PDF и SourceCraft. В браузере проверьте вход через Яндекс ID, подключение личного PAT и список доступных репозиториев. Интерфейс и API работают на одном домене.
+
+## 5. Наполнение данными
 
 ```bash
 cd /opt/repo-health
@@ -61,31 +94,15 @@ docker compose -f docker-compose.prod.yml exec api python -m repohealth screen -
 docker compose -f docker-compose.prod.yml exec api python -m repohealth refresh-ranks
 ```
 
-Для отдельной проверки SourceCraft CLI установите и настройте `src` на машине оператора по
-[официальной инструкции](https://sourcecraft.dev/portal/docs/ru/sourcecraft/operations/cli-quickstart),
-затем выполните из каталога проекта с установленными Python-зависимостями:
+Для отдельной проверки SourceCraft CLI установите и настройте `src` на машине оператора по [официальной инструкции](https://sourcecraft.dev/portal/docs/ru/sourcecraft/operations/cli-quickstart), затем выполните из каталога проекта с установленными Python-зависимостями:
 
 ```bash
 python -m repohealth verify-cli your-org/your-repo
 ```
 
-Команда делает два запроса через `src api`: к профилю и к указанному репозиторию. Она не выводит
-ответы CLI и токены. Этот smoke подтверждает CLI отдельно от серверного REST-коллектора;
-проверка должна пройти на целевом окружении перед сдачей.
+Команда делает два запроса через `src api`: к профилю и указанному репозиторию. Она не выводит ответы CLI и токены. Проверка CLI отдельна от серверного REST-коллектора.
 
-Первичное наполнение и все последующие проверки выполняют серверные контейнеры. Планировщик подтягивает каталог
-SourceCraft каждые 6 часов, ставит новые/изменившиеся репозитории в ограниченную очередь каждые 5 минут
-и пересчитывает устаревшие каждые 30 минут. `screen --limit 400` заполняет только свободные слоты очереди,
-а остальное автоматически подхватят следующие циклы. Смотрите `/api/v1/screening`: `scored`,
-`needs_screening`, `pending_default`, `pending_heavy` и `coverage_pct`.
-
-## 5. Вход через Яндекс ID
-
-1. Создайте приложение на <https://oauth.yandex.ru/client/new>.
-2. Платформа «Веб-сервисы», права `login:info`, `login:email` и `login:avatar` для портрета в кабинете. После добавления права в существующее приложение пользователям нужно войти заново.
-3. **Redirect URI**: `https://<ваш-домен>/auth/yandex/callback`
-4. Хост для кнопки или виджета (если поле обязательное): `<ваш-домен>`
-5. Вставьте Client ID и Client secret в серверный `.env` как `YANDEX_OAUTH_CLIENT_ID` и `YANDEX_OAUTH_CLIENT_SECRET`, затем перезапустите контейнеры. Пользователю эти настройки недоступны.
+Планировщик подтягивает каталог SourceCraft каждые 6 часов, скрининг запускается каждые 5 минут, а устаревшие оценки направляются на повторный анализ. `screen --limit 400` использует только свободные слоты очереди. Остальные проекты подхватят следующие циклы. Мониторинг: `/api/v1/stats` и `/api/v1/screening`. Для проверки регулярности выполните два завершённых анализа одного тестового проекта и сравните время, статус и факты на вкладке истории.
 
 ## 6. Обслуживание
 
@@ -93,12 +110,13 @@ SourceCraft каждые 6 часов, ставит новые/изменивш�
 docker compose -f docker-compose.prod.yml ps                      # состояние
 docker compose -f docker-compose.prod.yml logs -f worker          # ход анализа
 docker compose -f docker-compose.prod.yml exec api python -m repohealth rescore   # пересчёт после правки методики
-docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d --build   # обновление
-docker compose -f docker-compose.prod.yml exec postgres pg_dump -U repohealth repohealth | gzip > backup.sql.gz
+docker compose -f docker-compose.prod.yml up -d --build   # пересобрать и обновить локальный код
+docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U repohealth repohealth | gzip > backup.sql.gz
 ```
 
-Технические ключи экземпляра сервис создаёт сам в `/app/workdir/instance_secrets.env`; volume `workdir`
-нужно сохранять между рестартами. Служебные OAuth/PAT-секреты храните в серверном `.env` с правами `0600`.
+Перед обновлением проверьте срок сдачи: после стоп-кода нельзя менять сданный репозиторий или рабочий прототип. До стоп-кода обычное обновление — `git pull --ff-only` из `/opt/repo-health`, затем `docker compose -f docker-compose.prod.yml up -d --build` и повторная проверка `doctor`.
+
+Для восстановления нужны дамп PostgreSQL, постоянный volume `workdir` с ключами экземпляра и серверный `.env`. Один дамп БД без ключа шифрования не позволит прочитать сохранённые пользовательские токены. `workdir` и `pgdata` нельзя удалять обычным `docker compose down -v`, если данные ещё нужны.
 
 ## Если что-то не поднялось
 
@@ -106,6 +124,7 @@ docker compose -f docker-compose.prod.yml exec postgres pg_dump -U repohealth re
 |---|---|
 | Caddy не выпускает сертификат | домен не указывает на сервер или закрыты порты 80 и 443; проверьте `dig <домен>` и `ufw status` |
 | Нужно понять, готов ли сервис | выполните `docker compose -f docker-compose.prod.yml exec api python -m repohealth doctor --production --network` |
+| Git отвечает «Permission denied (publickey)» | проверьте роль просмотра, регистрацию публичного SSH-ключа и SSH-подключение из шага 3 |
 | Интерфейс пустой, рейтинг без строк | не подключён служебный SourceCraft PAT или каталог ещё не проанализирован; проверьте серверный `.env`, `/api/v1/readiness?production=true` и `logs -f scheduler worker` |
 | Вход через Яндекс ID отдаёт `bad_state` | Redirect URI в приложении не совпадает с `https://<домен>/auth/yandex/callback` |
 | Отчёт PDF отдаёт 501 | образ собран без Chromium: пересоберите `docker compose -f docker-compose.prod.yml build api` |
