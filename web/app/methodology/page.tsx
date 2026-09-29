@@ -25,6 +25,13 @@ function normText(spec: Record<string, unknown>): string {
   return fn;
 }
 
+function metricCountText(count: number): string {
+  const lastTwo = count % 100;
+  const last = count % 10;
+  const ending = lastTwo >= 11 && lastTwo <= 14 ? "метрик" : last === 1 ? "метрика" : last >= 2 && last <= 4 ? "метрики" : "метрик";
+  return `${count} ${ending}`;
+}
+
 export default async function MethodologyPage() {
   const res = await fetch(`${SSR_BASE}/api/v1/methodology`, { cache: "no-store" }).catch(() => null);
   if (!res || !res.ok) {
@@ -140,7 +147,7 @@ export default async function MethodologyPage() {
             <div key={c.id} className="method-weight-row">
               <div className="flex items-baseline justify-between gap-3 text-[13px]"><span className="font-medium">{c.title}</span><span className="font-semibold tabular-nums">{c.weight}%</span></div>
               <div className="mt-2 h-1.5 rounded-full bg-surface-3"><div className="h-full rounded-full bg-accent" style={{ width: `${c.weight * 4}%` }} /></div>
-              <div className="mt-1.5 text-[11px] text-muted">Метрик: {m.metrics.filter((x) => x.category === c.id).length}</div>
+              <div className="mt-1.5 text-[11px] text-muted">{metricCountText(m.metrics.filter((x) => x.category === c.id).length)}</div>
             </div>
           ))}
         </div>
@@ -153,18 +160,71 @@ export default async function MethodologyPage() {
 
         <details className="method-details mt-5">
           <summary>Точные формулы</summary>
-          <div className="method-details-body space-y-4 text-[13px] leading-relaxed">
-            <p><strong>Метрика</strong> нормализуется на шкалу от 0 до 1 или помечается «нет данных».</p>
-            <p><strong>Категория</strong> = 100 × Σ (вес метрики × значение) / Σ весов доступных метрик. Её учитываем, когда доступны метрики общим весом не менее {Math.round(m.min_category_coverage * 100)}% веса категории.</p>
-            <p><strong>Score</strong> = Σ (вес оценённой категории × её балл от 0 до 100) / Σ весов оценённых категорий.</p>
-            <p><strong>Достоверность</strong> = Σ весов оценённых категорий / Σ весов всех категорий × 100%.</p>
-            <p>Если срабатывает ограничение, оценка категории не превышает установленный предел.</p>
+          <div className="method-details-body">
+            <div className="method-rule-metric">
+              <div>
+                <span className="method-formula-eyebrow">Входные данные</span>
+                <div className="mt-1 font-semibold text-ink">Каждая доступная метрика получает значение от 0 до 1</div>
+                <p className="mt-1 text-[12.5px] text-muted">Неизвестное значение помечаем «нет данных» — оно не становится нулём.</p>
+              </div>
+              <span className="method-rule-metric-value" aria-label="Значение метрики от нуля до единицы">0 ≤ m<sub>i</sub> ≤ 1</span>
+            </div>
+
+            <div className="method-rule-grid mt-3">
+              <div className="method-rule-card">
+                <div className="method-formula-eyebrow">01 / Балл категории</div>
+                <div className="method-rule-equation" role="img" aria-label="Базовый балл категории равен 100, умноженным на сумму произведений веса и значения доступных метрик, делённую на сумму весов доступных метрик">
+                  <span className="method-rule-symbol" aria-hidden="true">S<sub>c</sub><sup>0</sup></span><span aria-hidden="true">= 100 ×</span>
+                  <span className="method-fraction" aria-hidden="true"><span>Σ (w<sub>i</sub> · m<sub>i</sub>)</span><span>Σ w<sub>i</sub> доступных</span></span>
+                </div>
+                <p>Это базовый балл. После поправок и ограничений получаем итоговый S<sub>c</sub>.</p>
+              </div>
+              <div className="method-rule-card">
+                <div className="method-formula-eyebrow">02 / Достаточность данных</div>
+                <div className="method-rule-equation" role="img" aria-label={`Доля веса доступных метрик категории равна сумме их весов, делённой на сумму весов всех метрик категории. Порог участия — ${Math.round(m.min_category_coverage * 100)} процентов`}>
+                  <span className="method-rule-symbol" aria-hidden="true">cov<sub>c</sub></span><span aria-hidden="true">=</span>
+                  <span className="method-fraction" aria-hidden="true"><span>Σ w<sub>i</sub> доступных</span><span>Σ w<sub>i</sub> всех</span></span>
+                </div>
+                <p><span className="method-rule-threshold">Порог участия: ≥ {Math.round(m.min_category_coverage * 100)}%.</span> При меньшем охвате категория получает статус «нет данных». Доказанное отсутствие CI — отдельное исключение.</p>
+              </div>
+              <div className="method-rule-card">
+                <div className="method-formula-eyebrow">03 / Общий Score</div>
+                <div className="method-rule-equation" role="img" aria-label="Score равен сумме произведений веса категории и её итогового балла, делённой на сумму весов оценённых категорий">
+                  <span className="method-rule-symbol" aria-hidden="true">Score</span><span aria-hidden="true">=</span>
+                  <span className="method-fraction" aria-hidden="true"><span>Σ (W<sub>c</sub> · S<sub>c</sub>)</span><span>Σ W<sub>c</sub> оценённых</span></span>
+                </div>
+                <p>В расчёте участвуют только оценённые категории. Их итоговый балл — от 0 до 100.</p>
+              </div>
+              <div className="method-rule-card">
+                <div className="method-formula-eyebrow">04 / Достоверность</div>
+                <div className="method-rule-equation" role="img" aria-label="Достоверность равна сумме весов оценённых категорий, делённой на сумму весов всех категорий, умноженной на 100 процентов">
+                  <span className="method-rule-symbol" aria-hidden="true">D</span><span aria-hidden="true">=</span>
+                  <span className="method-fraction" aria-hidden="true"><span>Σ W<sub>c</sub> оценённых</span><span>Σ W<sub>c</sub> всех</span></span>
+                  <span className="method-rule-threshold" aria-hidden="true">× 100%</span>
+                </div>
+                <p>Это доля охвата методики, а не вероятность точности Score.</p>
+              </div>
+            </div>
+            <div className="method-rule-cap">
+              <span className="method-formula-eyebrow">Когда срабатывает ограничение</span>
+              <span className="method-rule-cap-equation" role="img" aria-label="Итоговый балл категории не превышает установленный предел: берётся минимум из балла после поправок и предела">
+                S<sub>c</sub> = min(балл после поправок, предел)
+              </span>
+            </div>
+            <div className="method-rule-footnote">
+              <span><b>m<sub>i</sub></b> — значение метрики</span>
+              <span><b>w<sub>i</sub></b> — вес метрики</span>
+              <span><b>S<sub>c</sub><sup>0</sup></b> — базовый балл</span>
+              <span><b>S<sub>c</sub></b> — итоговый балл</span>
+              <span><b>W<sub>c</sub></b> — вес категории</span>
+              <span><b>D</b> — достоверность</span>
+            </div>
           </div>
         </details>
 
         {categories.map((c) => (
           <details key={c.id} className="method-details">
-            <summary>{c.title} <span className="text-muted text-[12px]">{c.weight}% · метрик: {m.metrics.filter((x) => x.category === c.id).length}</span></summary>
+            <summary>{c.title} <span className="text-muted text-[12px]">{c.weight}% веса · {metricCountText(m.metrics.filter((x) => x.category === c.id).length)}</span></summary>
             <div className="overflow-x-auto">
               <table className="tbl min-w-[600px]">
                 <thead><tr><th>Метрика</th><th>Единица</th><th className="num">Вес</th><th>Нормализация</th></tr></thead>
