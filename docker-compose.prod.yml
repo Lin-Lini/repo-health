@@ -42,6 +42,8 @@ services:
   api:
     build: .
     restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
     mem_limit: 1536m
     cpus: "1.0"
     env_file: .env
@@ -65,6 +67,8 @@ services:
   worker:
     build: .
     restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
     mem_limit: 3g
     cpus: "2.0"
     env_file: .env
@@ -76,6 +80,8 @@ services:
   worker-heavy:
     build: .
     restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
     mem_limit: 4g
     cpus: "2.0"
     env_file: .env
@@ -87,6 +93,8 @@ services:
   scheduler:
     build: .
     restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
     mem_limit: 512m
     cpus: "0.5"
     env_file: .env
@@ -100,6 +108,8 @@ services:
       args:
         NEXT_PUBLIC_API_BASE: https://${SITE_DOMAIN}
     restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
     mem_limit: 768m
     cpus: "1.0"
     environment:
