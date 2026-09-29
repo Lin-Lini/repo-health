@@ -46,7 +46,7 @@ export default async function PortfolioPage({ params }: { params: Promise<{ org:
       </section>
     </div>
     <section className="card p-5"><h2 className="text-lg font-semibold">Репозитории</h2>
-      <div className="mt-4 divide-y divide-line">{data.repos.map((repo) => <Link key={repo.slug} href={`/repo/${repo.org}/${repo.slug}`} className="flex flex-wrap items-center justify-between gap-2 py-3 hover:text-accent transition-colors">
+      <div className="mt-4 divide-y divide-line">{data.repos.map((repo) => <Link key={repo.slug} href={`/repo/${repo.org}/${repo.slug}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md px-2 py-3 hover:bg-accent-soft hover:text-accent transition-colors duration-200 motion-reduce:transition-none">
         <span className="min-w-0 break-all">{repo.full_name}{repo.decline && <span className="text-xs text-bad ml-2">↓ подтверждённое снижение</span>}</span>
         <span className="flex items-center gap-3"><span className="text-xs text-muted">{repo.confidence == null ? "нет данных" : `охват ${Math.round(repo.confidence * 100)}%`}</span><strong className="tabular-nums" style={{ color: scoreColor(repo.total) }}>{repo.total ?? "—"}</strong></span>
       </Link>)}</div>

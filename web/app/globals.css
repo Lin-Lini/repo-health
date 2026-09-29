@@ -253,7 +253,7 @@ body {
 }
 .method-details summary::-webkit-details-marker { display: none; }
 .method-details summary::after { content: "+"; grid-column: 3; justify-self: end; color: var(--accent); font-size: 19px; font-weight: 400; }
-.method-details[open] summary::after { content: "−"; }
+.method-details[open] summary::after { color: var(--accent); }
 .method-details summary > span { grid-column: 2; text-align: left; }
 .method-details-body { padding: 0 0 18px; color: var(--ink-2); }
 .method-rule-metric {
@@ -874,6 +874,7 @@ body:has(.compare-tray[data-open="true"]) .back-to-top { bottom: 105px; }
 .link {
   color: var(--accent);
   text-underline-offset: 2px;
+  transition: color 220ms ease, text-decoration-color 220ms ease;
 }
 .link:hover {
   text-decoration: underline;
@@ -929,11 +930,13 @@ body:has(.compare-tray[data-open="true"]) .back-to-top { bottom: 105px; }
   background: var(--surface);
   color: var(--muted);
   font-size: 12.5px;
-  transition: all 0.13s ease;
+  transition: background-color 220ms cubic-bezier(.2,.8,.2,1), border-color 220ms ease,
+    color 220ms ease, translate 220ms cubic-bezier(.2,.8,.2,1);
 }
 .chip:hover {
   color: var(--ink);
   border-color: var(--line-strong);
+  translate: 0 -1px;
 }
 .chip[data-active="true"] {
   background: var(--accent-solid);
@@ -1121,7 +1124,7 @@ details::details-content {
 }
 details[open]::details-content { block-size: auto; opacity: 1; }
 .method-details summary::after { transition: transform 260ms cubic-bezier(.2,.8,.2,1); }
-.method-details[open] summary::after { transform: rotate(180deg); }
+.method-details[open] summary::after { transform: rotate(45deg); }
 
 .ai-summary-icon {
   display: inline-block;
@@ -1153,6 +1156,12 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 .ai-summary-result { animation: analysis-tab-enter 300ms cubic-bezier(.2,.8,.2,1) both; }
 
 @media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
   :where(button, a.btn, label.btn, summary),
   details::details-content,
   .method-details summary::after,

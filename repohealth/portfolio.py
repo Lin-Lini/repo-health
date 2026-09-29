@@ -15,28 +15,36 @@ from repohealth.public_visibility import public_scope
 def _decline(session: Session, repo: m.Repository, current: m.Score | None) -> dict | None:
     if current is None or current.total is None:
         return None
-    previous = session.scalars(select(m.Score).join(m.AnalysisRun, m.AnalysisRun.score_id == m.Score.id).where(
-        m.Score.repo_id == repo.id, m.Score.id != current.id,
-        m.AnalysisRun.requested_by.is_(None), m.AnalysisRun.status.in_(["done", "partial"]),
-        m.Score.computed_at < current.computed_at,
-    ).order_by(m.Score.computed_at.desc()).limit(8)).all()
     after_snapshot = session.get(m.Snapshot, current.snapshot_id)
     if after_snapshot is None:
         return None
-    for old in previous:
-        before_snapshot = session.get(m.Snapshot, old.snapshot_id)
-        if before_snapshot is None or before_snapshot.id == after_snapshot.id:
-            continue
-        change = explain_change(old, before_snapshot, [], current, after_snapshot, [])
-        if change is None:
-            return None  # Do not skip an intervening methodology change.
-        if (change["cause"] == "evidence" and change["comparable"] and change["delta"] <= -5
-                and current.confidence >= old.confidence - 0.01
-                and any((category["delta"] or 0) < 0 for category in change["category_changes"])):
-            return {"before": change["before"], "after": change["after"], "delta": change["delta"],
-                    "from": change["from"], "to": change["to"],
-                    "category_changes": change["category_changes"], "metric_changes": change["metric_changes"]}
+    public_before = select(m.Score).join(m.AnalysisRun, m.AnalysisRun.score_id == m.Score.id).where(
+        m.Score.repo_id == repo.id, m.Score.id != current.id,
+        m.AnalysisRun.requested_by.is_(None), m.AnalysisRun.status.in_(["done", "partial"]),
+        m.Score.computed_at < current.computed_at)
+    last = session.scalar(public_before.order_by(m.Score.computed_at.desc()).limit(1))
+    if last is None or last.methodology_version != current.methodology_version:
         return None
+    last_snapshot = session.get(m.Snapshot, last.snapshot_id)
+    if last_snapshot and last_snapshot.content_hash == after_snapshot.content_hash and last.total != current.total:
+        return None  # The latest movement was time-only, not a change in repository evidence.
+    old = session.scalar(public_before.join(m.Snapshot, m.Snapshot.id == m.Score.snapshot_id)
+                         .where(m.Snapshot.content_hash != after_snapshot.content_hash)
+                         .order_by(m.Score.computed_at.desc()).limit(1))
+    if old is None:
+        return None
+    before_snapshot = session.get(m.Snapshot, old.snapshot_id)
+    if before_snapshot is None:
+        return None
+    change = explain_change(old, before_snapshot, [], current, after_snapshot, [])
+    if change is None:
+        return None
+    if (change["cause"] == "evidence" and change["comparable"] and change["delta"] <= -5
+            and current.confidence >= old.confidence - 0.01
+            and any((category["delta"] or 0) < 0 for category in change["category_changes"])):
+        return {"before": change["before"], "after": change["after"], "delta": change["delta"],
+                "from": change["from"], "to": change["to"],
+                "category_changes": change["category_changes"], "metric_changes": change["metric_changes"]}
     return None
 
 

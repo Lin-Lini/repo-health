@@ -60,6 +60,27 @@ def test_portfolio_alert_requires_public_comparable_evidence():
         assert build_portfolio(session, "team")["alerts"] == []
 
 
+def test_decline_notice_survives_unchanged_rescan():
+    engine = create_engine("sqlite://")
+    m.Base.metadata.create_all(engine)
+    now = datetime.now(UTC)
+    with Session(engine) as session:
+        session.add(m.Repository(id="r", org_slug="team", slug="app", web_url="https://sourcecraft.dev/team/app",
+                                 visibility="public", is_active=True, current_score_id="repeat", current_total=55,
+                                 current_categories={"docs": {"status": "ok", "score": 55}}))
+        for sid, sha, total, offset in [("old", "hash-old", 70, -2), ("new", "hash-new", 55, -1),
+                                        ("repeat", "hash-new", 55, 0)]:
+            stamp = now + timedelta(days=offset)
+            session.add(m.Snapshot(id=sid, repo_id="r", collected_at=stamp, content_hash=sha,
+                                   schema_version="1", size_class="small", coverage={}, data={}))
+            session.add(m.Score(id=sid, repo_id="r", snapshot_id=sid, methodology_version="1", total=total,
+                                confidence=.8, categories={"docs": {"status": "ok", "score": total}},
+                                explanation={}, computed_at=stamp))
+            session.add(m.AnalysisRun(repo_id="r", trigger="schedule", status="done", score_id=sid, snapshot_id=sid))
+        session.commit()
+        assert build_portfolio(session, "team")["alerts"][0]["decline"]["delta"] == -15
+
+
 def test_signed_sourcecraft_push_only_accepts_default_branch(monkeypatch):
     key = "secret-key-for-sourcecraft-webhook-123"
     monkeypatch.setenv("SOURCECRAFT_WEBHOOK_KEYS", json.dumps({"42": key}))
