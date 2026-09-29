@@ -84,22 +84,25 @@ def compute_raw(snap: Snapshot, now: datetime | None = None, *, max_security_sca
     files = snap.files if _ok(snap, "files") else None
     tree = snap.tree if _ok(snap, "tree") else None
     if code and code.code_lines > 0:
-        raw["code.todo_density"] = code.todo_total / code.code_lines * 1000
-        ev["code.todo_density"] = ["code.todo_total", "code.lines"]
-        if code.todo_total == 0:
-            raw["code.todo_old_share"] = 0.0
-        elif code.todo_blamed:
-            raw["code.todo_old_share"] = (code.todo_old_180d or 0) / code.todo_blamed
-        ev["code.todo_old_share"] = ["code.todo_old_180d"]
-        test_lines = code.test_lines if code.test_files else 0
-        if code.test_files:
-            raw["code.tests_ratio"] = test_lines / max(code.code_lines, 1)
+        if not code.truncated:
+            raw["code.todo_density"] = code.todo_total / code.code_lines * 1000
+            ev["code.todo_density"] = ["code.todo_total", "code.lines"]
+            if code.todo_total == 0:
+                raw["code.todo_old_share"] = 0.0
+            elif code.todo_blamed:
+                raw["code.todo_old_share"] = (code.todo_old_180d or 0) / code.todo_blamed
+            ev["code.todo_old_share"] = ["code.todo_old_180d"]
+            raw["code.heavy_files_share"] = (code.large_files + code.binary_files) / max(code.files_scanned + code.files_skipped_large, 1)
+        if code.test_files and code.truncated:
+            raw["code.tests_ratio"] = 0.0001  # presence only; sample ratio is not representative
+        elif code.test_files:
+            raw["code.tests_ratio"] = code.test_lines / max(code.code_lines, 1)
         elif tree and tree.test_paths:
             raw["code.tests_ratio"] = 0.0001
-        else:
+        elif not code.truncated:
             raw["code.tests_ratio"] = 0.0
-        ev["code.tests_ratio"] = ["code.test_files"]
-        raw["code.heavy_files_share"] = (code.large_files + code.binary_files) / max(code.files_scanned + code.files_skipped_large, 1)
+        if "code.tests_ratio" in raw:
+            ev["code.tests_ratio"] = ["code.test_files", "tree.files"]
     if files:
         if files.lockfile_required_manifests is None:
             lockfile_present = bool(files.lockfiles) if files.dependency_manifests else None
@@ -126,7 +129,7 @@ def compute_raw(snap: Snapshot, now: datetime | None = None, *, max_security_sca
         ev["activity.meaningful_commits_90d"] = ["git.meaningful_commits_90d"]
         ev["activity.human_authors_365d"] = ["git.human_authors_365d"]
         ev["activity.bus_factor"] = ["git.bus_factor_365d"]
-    if pulls is not None:
+    if pulls is not None and snap.source_status("pulls") == SourceStatus.OK:
         merged = [p for p in pulls.items if p.status == "merged"]
         raw["activity.merged_prs_90d"] = sum(1 for p in merged if _days(now, p.updated_at or p.created_at) <= 90)
         raw["activity.pr_authors_365d"] = len({p.author for p in merged if _days(now, p.updated_at or p.created_at) <= 365 and p.author})
@@ -141,8 +144,8 @@ def compute_raw(snap: Snapshot, now: datetime | None = None, *, max_security_sca
         q = 0.0
         if r.present and r.length > 0:
             q = 0.2 + 0.6 * min(len([s for s in r.sections if s != "description"]), 5) / 5 + (0.2 if r.length >= 500 else 0.05 if r.length >= 200 else 0.0)
-        raw["docs.readme_quality"] = round(min(q, 1.0), 3) if r.present or files.inventory_complete else None
-        raw["docs.readme_length"] = r.length if r.present else (0 if files.inventory_complete else None)
+        raw["docs.readme_quality"] = round(min(q, 1.0), 3) if files.readme_readable and (r.present or files.inventory_complete) else None
+        raw["docs.readme_length"] = (r.length if r.present else (0 if files.inventory_complete else None)) if files.readme_readable else None
         raw["docs.license"] = (1.0 if files.license_spdx else (0.7 if files.license_present else (0.0 if files.inventory_complete else None))) if snap.meta.visibility == "public" else None
         practices = sum([files.contributing, files.codeowners, files.changelog, files.security_md])
         raw["docs.practices"] = practices if files.inventory_complete else None
@@ -206,7 +209,7 @@ def compute_raw(snap: Snapshot, now: datetime | None = None, *, max_security_sca
 
     # ---------- Issues ----------
     iss = snap.issues if _ok(snap, "issues") else None
-    if iss and iss.items:
+    if iss and iss.items and snap.source_status("issues") == SourceStatus.OK:
         open_items = [i for i in iss.items if i.status_type in ("initial", "in_progress")]
         if open_items:
             raw["issues.stale_share"] = round(sum(1 for i in open_items if _days(now, i.updated_at or i.created_at) > 60) / len(open_items), 3)
@@ -219,7 +222,9 @@ def compute_raw(snap: Snapshot, now: datetime | None = None, *, max_security_sca
             if i.first_response_hours is not None:
                 resp.append(i.first_response_hours)
             elif i.status_type in ("initial", "in_progress") and _days(now, i.created_at) > 7:
-                resp.append(336.0)  # без ответа больше недели — считаем как две недели
+                # Pending issues contribute the time already waited, not an
+                # invented fixed response time. It is a censored lower bound.
+                resp.append(round(max(0.0, (now - i.created_at).total_seconds() / 3600), 2))
         raw["issues.first_response_median_h"] = round(median(resp), 1) if resp else None
         closed_recent = [i for i in iss.items if i.status_type == "completed" and i.closed_at and _days(now, i.closed_at) <= 180]
         durations_d = [max(0.0, (i.closed_at - i.created_at).total_seconds() / 86400) for i in closed_recent if i.closed_at]

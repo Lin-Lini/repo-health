@@ -185,7 +185,7 @@ def connect_token(request: Request, session: DB, user: CurrentUser, body: Annota
     """Проверяет токен обращением к SourceCraft и сохраняет его в зашифрованном виде."""
     s = get_settings()
     try:
-        with SourceCraftClient(body.token.strip(), s.sc_api_base, s.sc_rate_limit_rps) as client:
+        with SourceCraftClient(body.token.strip(), s.sc_api_base, s.sc_rate_limit_rps, redis_url=s.redis_url) as client:
             profile = client.user()
     except ApiError as exc:
         raise HTTPException(400, f"SourceCraft не принял токен: {exc.message or exc.code or exc.status}") from exc
@@ -211,7 +211,7 @@ def my_repos(session: DB, user: CurrentUser) -> list[dict]:
     token = user_token(session, user)
     s = get_settings()
     try:
-        with SourceCraftClient(token, s.sc_api_base, s.sc_rate_limit_rps) as client:
+        with SourceCraftClient(token, s.sc_api_base, s.sc_rate_limit_rps, redis_url=s.redis_url) as client:
             repos = list(client.my_repos())
     except ApiError as exc:
         log.warning("auth.repos_unavailable", user_id=user.id, status=exc.status, code=exc.code)
@@ -257,7 +257,7 @@ def analyze_my_repo(org: str, slug: str, session: DB, user: CurrentUser) -> dict
     token = decrypt_token(cred.encrypted_token)
     s = get_settings()
     try:
-        with SourceCraftClient(token, s.sc_api_base, s.sc_rate_limit_rps) as client:
+        with SourceCraftClient(token, s.sc_api_base, s.sc_rate_limit_rps, redis_url=s.redis_url) as client:
             raw = client.repo(org, slug)
     except ApiError as exc:
         raise HTTPException(403, f"нет доступа к репозиторию по вашему токену: {exc.message or exc.status}") from exc
@@ -297,7 +297,8 @@ async def upload_security(org: str, slug: str, session: DB, user: CurrentUser, f
         raise HTTPException(400, "не подключён персональный токен SourceCraft")
     s = get_settings()
     try:
-        with SourceCraftClient(decrypt_token(cred.encrypted_token), s.sc_api_base, s.sc_rate_limit_rps) as client:
+        with SourceCraftClient(decrypt_token(cred.encrypted_token), s.sc_api_base, s.sc_rate_limit_rps,
+                               redis_url=s.redis_url) as client:
             raw = client.repo(org, slug)
     except ApiError as exc:
         raise HTTPException(403, "нет доступа к репозиторию по вашему токену") from exc
@@ -327,7 +328,8 @@ def _current_sourcecraft_access(session: Session, user: m.User, repo: m.Reposito
         return False
     settings = get_settings()
     try:
-        with SourceCraftClient(decrypt_token(cred.encrypted_token), settings.sc_api_base, settings.sc_rate_limit_rps) as client:
+        with SourceCraftClient(decrypt_token(cred.encrypted_token), settings.sc_api_base, settings.sc_rate_limit_rps,
+                               redis_url=settings.redis_url) as client:
             current = client.repo(repo.org_slug, repo.slug)
     except ApiError as exc:
         if exc.status in (401, 403, 404):

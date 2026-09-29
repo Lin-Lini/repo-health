@@ -90,6 +90,12 @@ def _summary(r: m.Repository, rank: int | None = None) -> RepoSummary:
     )
 
 
+def _global_score_order():
+    """One stable order for current places, history, and filtered views."""
+    return (m.Repository.current_total.desc(), m.Repository.current_confidence.desc().nullslast(),
+            m.Repository.last_updated.desc().nullslast(), m.Repository.likes_total.desc(), m.Repository.id.asc())
+
+
 def _repo_or_404(session: Session, org: str, slug: str, request: Request | None = None) -> m.Repository:
     repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug))
     if repo is None:
@@ -286,15 +292,20 @@ def leaderboard(
     """Рейтинг здоровья. Здоровье — главный фактор: лайки только вторичная сортировка и отдельная колонка."""
     stmt = _leaderboard_statement(language, include_unscored, min_confidence, with_ci, security_status, q)
     order = {
-        "score": (m.Repository.current_total.desc().nullslast(), m.Repository.current_confidence.desc().nullslast(),
-                  m.Repository.last_updated.desc().nullslast(), m.Repository.likes_total.desc()),
+        "score": _global_score_order(),
         "likes": (m.Repository.likes_total.desc(), m.Repository.current_total.desc().nullslast()),
         "activity": (m.Repository.last_updated.desc().nullslast(), m.Repository.current_total.desc().nullslast()),
     }[sort]
     rows = session.scalars(stmt.order_by(*order).offset((page - 1) * page_size).limit(page_size)).all()
-    base = (page - 1) * page_size
-    out = [_summary(r, base + i + 1 if sort == "score" and r.current_total is not None else None)
-           for i, r in enumerate(rows)]
+    rank_map: dict[str, int] = {}
+    if sort == "score" and rows:
+        global_ranks = (select(m.Repository.id.label("repo_id"),
+                               func.row_number().over(order_by=_global_score_order()).label("place"))
+                        .where(m.Repository.is_active.is_(True), m.Repository.visibility == "public",
+                               m.Repository.current_total.is_not(None)).subquery())
+        rank_map = dict(session.execute(select(global_ranks.c.repo_id, global_ranks.c.place)
+                                        .where(global_ranks.c.repo_id.in_([r.id for r in rows]))).all())
+    out = [_summary(r, rank_map.get(r.id)) for r in rows]
     if rows:
         point_rows = session.scalars(
             select(m.ScoreHistory).where(m.ScoreHistory.repo_id.in_([r.id for r in rows]),
@@ -434,7 +445,7 @@ class WhatIfRequest(BaseModel):
 @app.post("/api/v1/repos/{org}/{slug}/whatif", tags=["Репозиторий"])
 def whatif(org: str, slug: str, session: DB, request: Request, body: Annotated[WhatIfRequest, Body()]) -> dict:
     """Пересчёт Score по той же методике, как если бы выбранные рекомендации были выполнены."""
-    from repohealth.methodology.engine import comparable_score_delta, score_snapshot
+    from repohealth.methodology.engine import comparable_score_delta, load_methodology, score_snapshot
     from repohealth.recommend.engine import known_rule_ids, overrides_for_rules
     from repohealth.snapshot.models import Snapshot as SnapModel
 
@@ -444,6 +455,8 @@ def whatif(org: str, slug: str, session: DB, request: Request, body: Annotated[W
     snap_row = session.get(m.Snapshot, score.snapshot_id) if score else None
     if snap_row is None:
         raise HTTPException(404, "нет снапшота для расчёта")
+    if score.methodology_version != str(load_methodology()["version"]):
+        raise HTTPException(409, "оценка рассчитана по прежней методике; сначала требуется пересчёт")
     rule_ids = list(dict.fromkeys(body.rule_ids))
     if body.recommendation_ids:
         if not score_id:
@@ -465,6 +478,11 @@ def whatif(org: str, slug: str, session: DB, request: Request, body: Annotated[W
     overrides = {**overrides_for_rules(rule_ids), **body.overrides}
     snapshot = SnapModel.model_validate(snap_row.data)
     base = score_snapshot(snapshot, with_recommendations=False)
+    if base.total != score.total or set(score.categories or {}) != set(base.categories) or any(
+        base.categories[cid].status != stored.get("status") or base.categories[cid].score != stored.get("score")
+        for cid, stored in (score.categories or {}).items()
+    ):
+        raise HTTPException(409, "сохранённая оценка не совпадает с повторным расчётом; сначала требуется пересчёт")
     simulated = score_snapshot(snapshot, overrides=overrides, with_recommendations=False)
     delta = comparable_score_delta(base, simulated)
     return {

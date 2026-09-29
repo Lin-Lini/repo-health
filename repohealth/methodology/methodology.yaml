@@ -1,9 +1,9 @@
 # Методика Repo Health Score. Единственный источник правды для весов, порогов и правил.
 # Объяснение расчёта в интерфейсе и документации генерируется из этого файла.
-version: "1.5"
+version: "1.6"
 scale: 100
 min_category_coverage: 0.5      # категория участвует, если доступно >= 50% веса её метрик
-low_confidence_categories: 3    # меньше трёх доступных категорий → «низкая достоверность»
+low_confidence_categories: 3    # меньше трёх доступных категорий → малый охват данных
 max_security_scan_age_days: 90  # старый импорт не доказывает текущее состояние безопасности
 max_ci_run_age_days: 90         # старые прогоны не доказывают текущее состояние CI
 
@@ -243,7 +243,7 @@ metrics:
   - id: issues.first_response_median_h
     category: issues
     weight: 3
-    title: "Медианное время до первого ответа"
+    title: "Медиана первого ответа или текущего ожидания"
     unit: "ч"
     display: number
     normalize: { fn: linear, lo: 336, hi: 24 }

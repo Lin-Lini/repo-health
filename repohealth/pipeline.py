@@ -116,6 +116,7 @@ def build_snapshot(client: SourceCraftClient, meta: RepoMeta, kind: str, setting
             results[name] = fut.result()
     tree_data = results["tree"].data
     tree_files = tree_data.files if tree_data else None
+    ctx.extra["tree_status"] = results["tree"].status
     ctx.extra["pulls_stats"] = results["pulls"].data
 
     # 2. Git-клон (только полный анализ)
@@ -196,7 +197,8 @@ def analyze_repository(org: str, slug: str, trigger: str = "cli", requested_by: 
     shared_result = requested_by is None
     t_start = time.monotonic()
     with SourceCraftClient(api_token, settings.sc_api_base, settings.sc_rate_limit_rps,
-                           settings.sc_timeout_s, settings.sc_max_retries) as client:
+                           settings.sc_timeout_s, settings.sc_max_retries, None,
+                           getattr(settings, "redis_url", None)) as client:
         meta = parse_repo(client.repo(org, slug))
         meta.head_sha = _head_sha(client, meta)
         kind = decide_kind(meta, force_full)
@@ -315,7 +317,10 @@ def _discover_catalog_unlocked(limit: int | None, enqueue: Any | None) -> dict[s
         session.flush()
         run_id = run.id
     try:
-        with SourceCraftClient(sourcecraft_service_token(settings=settings), settings.sc_api_base, settings.sc_rate_limit_rps) as client:
+        with SourceCraftClient(sourcecraft_service_token(settings=settings), settings.sc_api_base,
+                               settings.sc_rate_limit_rps, getattr(settings, "sc_timeout_s", 60.0),
+                               getattr(settings, "sc_max_retries", 6), None,
+                               getattr(settings, "redis_url", None)) as client:
             cycle_started = _crawl_public_catalog(client, limit, started, seen_ids, counts, enqueue, run_id)
             if limit is None:
                 for org in priority_orgs:

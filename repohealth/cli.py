@@ -171,7 +171,8 @@ def main(argv: list[str] | None = None) -> int:
 
         st = get_settings()
         token = sourcecraft_service_token(settings=st)
-        with SourceCraftClient(token, st.sc_api_base, st.sc_rate_limit_rps) as client:
+        with SourceCraftClient(token, st.sc_api_base, st.sc_rate_limit_rps,
+                               st.sc_timeout_s, st.sc_max_retries, None, st.redis_url) as client:
             meta = parse_repo(client.repo(org, slug))
             meta.head_sha = _head_sha(client, meta)
             snap = build_snapshot(client, meta, decide_kind(meta, args.full), st, git_token=token)

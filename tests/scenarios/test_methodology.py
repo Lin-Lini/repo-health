@@ -18,6 +18,22 @@ def test_healthy_baseline_is_high():
     assert r.confidence == 1.0 and not r.flags
 
 
+def test_snapshot_score_is_anchored_to_collection_time():
+    snap = healthy()
+    snap.git.last_commit_at = NOW - timedelta(days=80)
+    snap.git.commits_90d = 3
+    snap.git.meaningful_commits_90d = 3
+    anchored = score_snapshot(snap)
+    assert anchored.total == score_snapshot(snap, now=NOW).total
+    assert anchored.raw == score_snapshot(snap, now=NOW).raw
+    assert anchored.raw != score_snapshot(snap, now=NOW + timedelta(days=60)).raw
+
+
+def test_expression_boolean_logic_short_circuits():
+    assert _eval("True or raw['missing'] > 0", {}, {}, {}) is True
+    assert _eval("False and raw['missing'] > 0", {}, {}, {}) is False
+
+
 def test_critical_vulnerability_drops_security_and_total():
     base = score(healthy())
     snap = healthy()
@@ -126,6 +142,33 @@ def test_truncated_file_inventory_does_not_turn_unknown_files_into_defects():
                for rec in result.recommendations)
 
 
+def test_truncated_code_does_not_prove_missing_tests_or_sample_ratios():
+    snap = healthy()
+    snap.code.truncated = True
+    snap.code.test_files = 0
+    snap.code.test_lines = 0
+    snap.tree.test_paths = 0
+    snap.coverage["code"] = Coverage(status=SourceStatus.PARTIAL, completeness=0.25)
+    raw, _ = compute_raw(snap, now=NOW)
+    assert "code.tests_ratio" not in raw
+    assert "code.todo_density" not in raw
+    assert "code.heavy_files_share" not in raw
+    assert all(rec["rule_id"] != "code.no_tests" for rec in score(snap).recommendations)
+
+    snap.code.test_files = 2
+    assert compute_raw(snap, now=NOW)[0]["code.tests_ratio"] == 0.0001
+
+
+def test_truncated_issues_and_pulls_do_not_report_biased_ratios():
+    snap = healthy()
+    snap.coverage["issues"] = Coverage(status=SourceStatus.PARTIAL, completeness=0.5)
+    snap.coverage["pulls"] = Coverage(status=SourceStatus.PARTIAL, completeness=0.5)
+    raw, _ = compute_raw(snap, now=NOW)
+    assert not any(key.startswith("issues.") for key in raw)
+    assert "activity.merged_prs_90d" not in raw
+    assert "activity.pr_authors_365d" not in raw
+
+
 def test_release_recommendation_requires_confirmed_absence():
     snap = healthy()
     snap.releases = ReleasesStats()
@@ -164,6 +207,18 @@ def test_stale_issues_lower_issues_category():
             i.created_at = NOW - timedelta(days=200)
     r = score(snap)
     assert r.categories["issues"].score < score(healthy()).categories["issues"].score - 20
+
+
+def test_unanswered_issue_uses_actual_elapsed_wait_not_fixed_proxy():
+    snap = healthy()
+    pending = next(issue for issue in snap.issues.items if issue.status_type == "initial")
+    pending.created_at = NOW - timedelta(days=8)
+    pending.first_response_hours = None
+    for issue in snap.issues.items:
+        if issue is not pending:
+            issue.comments = None
+    raw, _ = compute_raw(snap, now=NOW)
+    assert raw["issues.first_response_median_h"] == 192.0
 
 
 def test_empty_commit_spam_does_not_raise_activity():

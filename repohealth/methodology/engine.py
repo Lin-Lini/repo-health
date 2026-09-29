@@ -9,7 +9,7 @@ import ast
 import math
 import operator
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -120,11 +120,10 @@ def _safe_expr(node: ast.AST, scope: dict[str, Any]) -> Any:
             return {"True": True, "False": False, "None": None}[node.id]
         raise ValueError(f"name is not allowed: {node.id}")
     if isinstance(node, ast.BoolOp):
-        values = [_safe_expr(v, scope) for v in node.values]
         if isinstance(node.op, ast.And):
-            return all(values)
+            return all(_safe_expr(value, scope) for value in node.values)
         if isinstance(node.op, ast.Or):
-            return any(values)
+            return any(_safe_expr(value, scope) for value in node.values)
         raise ValueError("bool op is not allowed")
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
         return not _safe_expr(node.operand, scope)
@@ -246,9 +245,10 @@ def _jsonable(d: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------- расчёт
 def score_snapshot(snap: Snapshot, overrides: dict[str, Any] | None = None, methodology: dict[str, Any] | None = None,
                    now: datetime | None = None, with_recommendations: bool = True) -> ScoreResult:
-    """overrides — подмена сырых метрик (what-if). with_recommendations — считать ли рекомендации."""
+    """Evaluate evidence as of collection time, unless a scenario explicitly supplies another time."""
     meth = methodology or load_methodology()
-    raw, evidence = compute_raw(snap, now=now,
+    reference_at = now or snap.collected_at
+    raw, evidence = compute_raw(snap, now=reference_at,
                                 max_security_scan_age_days=int(meth.get("max_security_scan_age_days", 90)),
                                 max_ci_run_age_days=int(meth.get("max_ci_run_age_days", 90)))
     if overrides:
@@ -340,11 +340,11 @@ def score_snapshot(snap: Snapshot, overrides: dict[str, Any] | None = None, meth
     weaknesses = [_mref(m) for m in all_metrics if m.norm is not None and m.norm <= wk and m.weight >= 2 and categories[m.category].status == "ok"]
     no_data = [{"id": m.id, "category": m.category, "title": m.title, "reason": categories[m.category].reason or _metric_reason(snap, m.id)}
                for m in all_metrics if m.norm is None and "empty_repository" not in flags]
-    result = ScoreResult(str(meth["version"]), total, confidence, coverage_pct, categories, raw, sorted(set(flags)), strengths, weaknesses, no_data, computed_at=now)
+    result = ScoreResult(str(meth["version"]), total, confidence, coverage_pct, categories, raw, sorted(set(flags)), strengths, weaknesses, no_data, computed_at=datetime.now(UTC))
     if with_recommendations and total is not None:
         from repohealth.recommend.engine import recommend
 
-        result.recommendations = recommend(snap, result, methodology=meth, now=now)
+        result.recommendations = recommend(snap, result, methodology=meth, now=reference_at)
     return result
 
 
@@ -376,12 +376,26 @@ def _no_data_reason(snap: Snapshot, cid: str, raw: dict[str, Any]) -> str:
         return f"источник временно недоступен: {cov.error[:120]}" if cov.error else "источник временно недоступен"
     if cid == "security":
         return "подтверждённые результаты AppSec недоступны; отсутствие записей не означает отсутствие уязвимостей"
+    if cid == "issues" and cov.status == "partial":
+        return "список issues усечён; доли и времена по неполной выборке могут ввести в заблуждение"
+    if cid == "code_health" and snap.code and snap.code.truncated:
+        return "просмотрена только часть кода; отсутствие тестов и плотность TODO не подтверждены"
     if cid == "code_health":
         return "в репозитории не найден код на поддерживаемых языках"
     return "недостаточно данных для расчёта категории"
 
 
 def _metric_reason(snap: Snapshot, metric_id: str) -> str:
+    if snap.code and snap.code.truncated and metric_id in {
+        "code.todo_density", "code.todo_old_share", "code.tests_ratio", "code.heavy_files_share"
+    }:
+        return "просмотрена только часть кода; показатель не рассчитан по неполной выборке"
+    if snap.source_status("pulls") == SourceStatus.PARTIAL and metric_id in {
+        "activity.merged_prs_90d", "activity.pr_authors_365d"
+    }:
+        return "список pull requests усечён; счётчик по неполной выборке не показан"
+    if snap.source_status("issues") == SourceStatus.PARTIAL and metric_id.startswith("issues."):
+        return "список issues усечён; показатель по неполной выборке не рассчитан"
     if metric_id == "docs.license" and snap.meta.visibility != "public":
         return "для приватного репозитория публичная лицензия не требуется"
     reasons = {

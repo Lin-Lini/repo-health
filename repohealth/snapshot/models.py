@@ -163,6 +163,7 @@ class ReadmeFeatures(BaseModel):
 
 class FilesStats(BaseModel):
     inventory_complete: bool = True
+    readme_readable: bool = True
     readme: ReadmeFeatures = Field(default_factory=ReadmeFeatures)
     license_present: bool = False
     license_spdx: str | None = None
@@ -277,6 +278,10 @@ class Snapshot(BaseModel):
     def content_hash(self) -> str:
         """Хеш содержательной части: одинаковые данные → одинаковый hash независимо от времени сбора."""
         payload = self.model_dump(mode="json", exclude=self.VOLATILE)
+        # The methodology reads source status: a complete list and a capped
+        # list with the same first records are different evidence. Durations,
+        # transient errors, and textual notes are not part of that evidence.
+        payload["source_statuses"] = {name: item.status.value for name, item in self.coverage.items()}
         for section in ("git",):
             if payload.get(section):
                 payload[section].pop("clone_seconds", None)

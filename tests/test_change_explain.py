@@ -32,11 +32,15 @@ def _recommendation(score_id: str, rule_id: str = "readme") -> m.Recommendation:
                             evidence=[], expected_delta=None, delta_note="", effort="low")
 
 
-def test_change_ignores_rescore_of_same_snapshot_and_method_change():
+def test_change_distinguishes_time_from_rescore_and_method_change():
     t = datetime.now(UTC)
     first, second = _snapshot("repo", t, "same"), _snapshot("repo", t + timedelta(days=1), "same")
+    first.id, second.id = "one", "two"
     a, b = _score("repo", "one", 50, 50), _score("repo", "two", 80, 80)
+    assert explain_change(a, first, [], b, second, [])["cause"] == "time"
+    second.id = first.id
     assert explain_change(a, first, [], b, second, []) is None
+    second.id = "two"
     second.content_hash = "different"
     b.methodology_version = "1.6"
     assert explain_change(a, first, [], b, second, []) is None
@@ -48,6 +52,7 @@ def test_change_distinguishes_score_progress_from_lost_data():
     a, b = _score("repo", "one", 50, 50), _score("repo", "two", 80, 80)
     old_rec = _recommendation("one")
     change = explain_change(a, first, [old_rec], b, second, [])
+    assert change["cause"] == "evidence"
     assert change["delta"] == 30
     assert change["metric_changes"][0]["before"] == "50 символов"
     assert change["recommendation_changes"][0]["status"] == "no_longer_triggered"

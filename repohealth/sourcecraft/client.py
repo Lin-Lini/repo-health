@@ -1,12 +1,15 @@
 """Клиент публичного REST API SourceCraft.
 
-Ключевые свойства (см. ТЗ 4.1): одно keep-alive соединение на клиента (сервер обрывает новые TLS-рукопожатия),
-token-bucket лимитер, ретраи с экспоненциальной паузой на обрывы/429/5xx, единая пагинация по page_token.
+Ключевые свойства (см. ТЗ 4.1): keep-alive соединение на клиента, общий Redis-лимит запросов
+для процессов сервиса, ретраи с экспоненциальной паузой на обрывы/429/5xx,
+единая пагинация по page_token.
 Сырые ответы не сохраняются, клиент возвращает dict/list.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import random
 import threading
 import time
@@ -58,6 +61,50 @@ class RateLimiter:
             time.sleep(wait)
 
 
+class RedisRateLimiter:
+    """Shared pacing for service workers on different hosts/processes.
+
+    Redis TIME is the clock so differing worker clocks cannot increase throughput.
+    A token digest is used in the key; the credential itself never enters Redis.
+    """
+
+    _ACQUIRE = """
+local clock = redis.call('TIME')
+local now = clock[1] * 1000 + math.floor(clock[2] / 1000)
+local next_at = tonumber(redis.call('GET', KEYS[1]) or '0')
+if now < next_at then return next_at - now end
+redis.call('SET', KEYS[1], now + tonumber(ARGV[1]), 'PX', tonumber(ARGV[1]) * 4)
+return 0
+"""
+
+    def __init__(self, token: str, rps: float, redis_url: str):
+        import redis
+
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        self.key = f"repohealth:sourcecraft:pace:{digest}"
+        self.interval_ms = max(1, math.ceil(1000 / max(rps, 0.1)))
+        self.redis = redis.Redis.from_url(redis_url, socket_connect_timeout=2, socket_timeout=2)
+
+    def acquire(self) -> None:
+        from redis.exceptions import RedisError
+
+        while True:
+            try:
+                wait_ms = self.redis.eval(self._ACQUIRE, 1, self.key, self.interval_ms)
+            except RedisError as exc:
+                raise ApiError(503, "rate_limiter_unavailable", "лимитер Redis недоступен", "rate_limiter") from exc
+            if wait_ms <= 0:
+                return
+            time.sleep(wait_ms / 1000)
+
+    def close(self) -> None:
+        self.redis.close()
+
+
+def service_limiter(token: str, rps: float, redis_url: str | None) -> RateLimiter | RedisRateLimiter:
+    return RedisRateLimiter(token, rps, redis_url) if redis_url else shared_limiter(token, rps)
+
+
 _SHARED_LIMITERS: dict[str, RateLimiter] = {}
 _LIMITERS_LOCK = threading.Lock()
 
@@ -92,13 +139,15 @@ class SourceCraftClient:
         rps: float = 8.0,
         timeout: float = 60.0,
         max_retries: int = 6,
-        limiter: RateLimiter | None = None,
+        limiter: RateLimiter | RedisRateLimiter | None = None,
+        redis_url: str | None = None,
     ):
         if not token:
             raise ValueError("SourceCraft token is empty")
         self.base_url = base_url.rstrip("/")
         self.max_retries = max_retries
-        self.limiter = limiter or shared_limiter(token, rps)
+        self._owns_limiter = limiter is None
+        self.limiter = limiter or service_limiter(token, rps, redis_url)
         self.stats = ClientStats()
         self._client = httpx.Client(
             base_url=self.base_url,
@@ -114,6 +163,8 @@ class SourceCraftClient:
     # --- низкоуровневое -------------------------------------------------
     def close(self) -> None:
         self._client.close()
+        if self._owns_limiter and isinstance(self.limiter, RedisRateLimiter):
+            self.limiter.close()
 
     def __enter__(self) -> SourceCraftClient:
         return self
@@ -185,9 +236,13 @@ class SourceCraftClient:
         params = dict(params or {})
         params["page_size"] = page_size
         token: str | None = None
+        seen_tokens: set[str] = set()
         yielded = 0
         while True:
             if token:
+                if token in seen_tokens:
+                    raise ApiError(200, "pagination_cycle", "API repeated a page token", path)
+                seen_tokens.add(token)
                 params["page_token"] = token
             data = self.get(path, params)
             for item in data.get(key, []) or []:

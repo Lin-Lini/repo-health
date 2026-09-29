@@ -53,7 +53,7 @@ function ChangePanel({ change }: { change: AnalysisChange | null }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="change-heading" className="text-[16px] font-semibold">Что изменилось после нового анализа</h2>
-          <p className="text-[12px] text-muted mt-1">{formatDate(change.from)} → {formatDate(change.to)} · одинаковая методика, новые данные</p>
+          <p className="text-[12px] text-muted mt-1">{formatDate(change.from)} → {formatDate(change.to)} · {change.cause === "time" ? "факты не изменились; оценка изменилась из-за времени" : "одинаковая методика, новые данные"}</p>
         </div>
         {change.comparable && change.delta !== null ? (
           <div className="text-right tabular-nums">
@@ -72,7 +72,7 @@ function ChangePanel({ change }: { change: AnalysisChange | null }) {
       </div>
       {change.metric_changes.length > 0 && (
         <details className="mt-4 group border-t border-line pt-3">
-          <summary className="cursor-pointer text-[13px] font-medium text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">Какие факты изменились <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90 motion-reduce:transition-none">›</span></summary>
+          <summary className="cursor-pointer text-[13px] font-medium text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">Какие показатели изменились <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90 motion-reduce:transition-none">›</span></summary>
           <ul className="mt-3 grid gap-2 sm:grid-cols-2 text-[12.5px]">
             {change.metric_changes.map((item) => <li key={item.id} className="rounded-lg bg-surface-2 px-3 py-2">
               <span className="text-muted">{item.title}</span><br /><b>{item.before}</b> → <b>{item.after}</b>
@@ -89,15 +89,17 @@ function ChangePanel({ change }: { change: AnalysisChange | null }) {
             {unverifiable.map((item) => <span key={item.rule_id} className="pill bg-surface-2 border-line text-muted">Нет данных для проверки: {item.title}</span>)}
             {stillOpen > 0 && <span className="pill bg-surface-2 border-line text-muted">По-прежнему актуальны: {stillOpen}</span>}
           </div>
-          {resolved.length > 0 && <p className="mt-2 text-muted">Рекомендация перестала срабатывать на новых данных. Это не доказывает, что причина устранена навсегда.</p>}
+          {resolved.length > 0 && <p className="mt-2 text-muted">Рекомендация перестала срабатывать после анализа. Это не доказывает, что причина устранена навсегда.</p>}
         </div>
       )}
     </section>
   );
 }
 
-function MetricsTable({ category }: { category: Category }) {
+function MetricsTable({ category, facts, org, slug }: { category: Category; facts: Fact[]; org: string; slug: string }) {
   const ok = category.status === "ok";
+  const base = `https://sourcecraft.dev/${encodeURIComponent(org)}/${encodeURIComponent(slug)}`;
+  const section = { security: "/security/overview", ci: "/cicd/runs", issues: "/issues" }[category.id] ?? "";
   return (
     <div id={`metric-${category.id}`} className="card metric-detail overflow-hidden scroll-mt-24">
       <div className="px-4 py-3 bg-surface-2 border-b border-line flex items-baseline gap-2.5 flex-wrap">
@@ -124,7 +126,15 @@ function MetricsTable({ category }: { category: Category }) {
           {category.metrics.map((mt) => (
             <tr key={mt.id} className={mt.has_data ? "" : "text-none"}>
               <td>{mt.title}</td>
-              <td className={mt.has_data ? "font-medium" : ""}>{mt.raw_text}</td>
+              <td className={mt.has_data ? "font-medium" : ""}>
+                {mt.has_data ? (() => {
+                  const factUrl = facts.find((fact) => mt.evidence.includes(fact.key) && fact.url.startsWith("https://sourcecraft.dev/"))?.url;
+                  return <a className="link" href={factUrl ?? `${base}${section}`} target="_blank" rel="noreferrer"
+                    title={factUrl ? "Открыть подтверждающий факт в SourceCraft" : "Открыть источник в SourceCraft; текущие данные могут отличаться от момента анализа"}>
+                    {mt.raw_text} <span aria-hidden="true" className="text-[11px]">↗</span>
+                  </a>;
+                })() : mt.raw_text}
+              </td>
               <td className="num">
                 {mt.has_data ? (
                   <span className="inline-flex items-center gap-1.5">
@@ -439,7 +449,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
               content: (
                 <div className="space-y-3">
                   {categories.map((c) => (
-                    <MetricsTable key={c.id} category={c} />
+                    <MetricsTable key={c.id} category={c} facts={facts} org={org} slug={slug} />
                   ))}
                 </div>
               ),

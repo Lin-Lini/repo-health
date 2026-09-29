@@ -73,7 +73,9 @@ def request_public_repository(session: Session, ref: str, actor: str) -> dict:
     session.commit()
 
     try:
-        with SourceCraftClient(token, settings.sc_api_base, settings.sc_rate_limit_rps) as client:
+        with SourceCraftClient(token, settings.sc_api_base, settings.sc_rate_limit_rps,
+                               getattr(settings, "sc_timeout_s", 60.0), getattr(settings, "sc_max_retries", 6),
+                               None, getattr(settings, "redis_url", None)) as client:
             raw = client.repo(org, slug)
     except ApiError as exc:
         if exc.status in {403, 404}:

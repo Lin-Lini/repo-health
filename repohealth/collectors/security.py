@@ -26,7 +26,8 @@ def _from_sourcecraft(ctx: Context, stats: SecurityStats) -> str | None:
     with SourceCraftClient(token, base_url=ctx.settings.sc_appsec_base,
                            rps=ctx.settings.sc_rate_limit_rps,
                            timeout=ctx.settings.sc_timeout_s,
-                           max_retries=ctx.settings.sc_max_retries) as client:
+                           max_retries=ctx.settings.sc_max_retries,
+                           redis_url=getattr(ctx.settings, "redis_url", None)) as client:
         page_token: str | None = None
         groups: list[dict] = []
         for _ in range(APPSEC_PAGE_LIMIT):

@@ -42,7 +42,7 @@ def refresh_ranks(now: datetime | None = None) -> int:
         repos = session.scalars(
             select(m.Repository).where(m.Repository.is_active.is_(True), m.Repository.visibility == "public", m.Repository.current_total.is_not(None))
             .order_by(m.Repository.current_total.desc(), m.Repository.current_confidence.desc().nullslast(),
-                      m.Repository.last_updated.desc().nullslast())
+                      m.Repository.last_updated.desc().nullslast(), m.Repository.likes_total.desc(), m.Repository.id.asc())
         ).all()
         rows = {r.repo_id: r for r in session.scalars(select(m.ScoreHistory).where(m.ScoreHistory.day == day))}
         updated = 0

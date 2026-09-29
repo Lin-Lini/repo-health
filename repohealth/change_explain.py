@@ -11,8 +11,12 @@ def explain_change(
     before: m.Score, before_snapshot: m.Snapshot, before_recommendations: list[m.Recommendation],
     after: m.Score, after_snapshot: m.Snapshot, after_recommendations: list[m.Recommendation],
 ) -> dict[str, Any] | None:
-    """A changed hash and an identical method are required to attribute a change to fresh data."""
-    if before.methodology_version != after.methodology_version or before_snapshot.content_hash == after_snapshot.content_hash:
+    """Compare analyses at one method version; label time-only changes explicitly."""
+    if (before.methodology_version != after.methodology_version or before_snapshot is after_snapshot
+            or (before_snapshot.id is not None and before_snapshot.id == after_snapshot.id)):
+        return None
+    evidence_changed = before_snapshot.content_hash != after_snapshot.content_hash
+    if not evidence_changed and before.total == after.total and before.categories == after.categories:
         return None
 
     old_categories = before.categories or {}
@@ -76,6 +80,7 @@ def explain_change(
     recommendation_changes.sort(key=lambda item: ({"no_longer_triggered": 0, "unverifiable": 1, "new": 2, "still_open": 3}[item["status"]], item["title"]))
 
     return {
+        "cause": "evidence" if evidence_changed else "time",
         "from": before_snapshot.collected_at, "to": after_snapshot.collected_at,
         "before": before.total, "after": after.total,
         "delta": round(after.total - before.total, 1) if comparable else None,

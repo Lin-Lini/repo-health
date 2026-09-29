@@ -97,6 +97,7 @@ export interface HistoryImpact {
 }
 
 export interface AnalysisChange {
+  cause: "evidence" | "time";
   from: string;
   to: string;
   before: number | null;

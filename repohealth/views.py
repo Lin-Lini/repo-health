@@ -10,8 +10,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from repohealth.db import models as m
 from repohealth.change_explain import explain_change
+from repohealth.db import models as m
 from repohealth.format import fmt_value
 
 CATEGORY_ORDER = ["security", "code_health", "activity", "docs", "ci", "issues"]
@@ -197,7 +197,6 @@ def build_repo_view(session: Session, org: str, slug: str, user_id: str | None =
             .where(m.Score.repo_id == repo.id,
                    m.Score.methodology_version == score_row.methodology_version,
                    m.Snapshot.collected_at < snap_row.collected_at,
-                   m.Snapshot.content_hash != snap_row.content_hash,
                    m.AnalysisRun.requested_by == (user_id if use_personal else None))
             .order_by(m.Snapshot.collected_at.desc()).limit(1)
         ).first()

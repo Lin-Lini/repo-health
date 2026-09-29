@@ -2,7 +2,7 @@ import httpx
 import pytest
 import respx
 
-from repohealth.sourcecraft.client import AccessDenied, ApiError, RateLimiter, SourceCraftClient
+from repohealth.sourcecraft.client import AccessDenied, ApiError, RateLimiter, RedisRateLimiter, SourceCraftClient
 
 BASE = "https://api.test"
 
@@ -17,6 +17,17 @@ def test_paginate_follows_tokens():
         ids = [r["id"] for r in c.discover_public_repos()]
     assert ids == ["1", "2", "3"]
     assert respx.calls[1].request.url.params["page_token"] == "t2"
+
+
+@respx.mock
+def test_paginate_rejects_repeated_token():
+    route = respx.get(f"{BASE}/repos").mock(return_value=httpx.Response(200, json={
+        "repositories": [{"id": "one"}], "next_page_token": "same",
+    }))
+    with SourceCraftClient("tok", BASE, rps=1000) as client, pytest.raises(ApiError) as exc:
+        list(client.discover_public_repos())
+    assert exc.value.code == "pagination_cycle"
+    assert route.call_count == 2
 
 
 @respx.mock
@@ -92,3 +103,29 @@ def test_rate_limiter_allows_burst_then_throttles():
     rl.acquire()
     rl.acquire()
     assert rl.tokens < 1
+
+
+def test_distributed_limiter_shares_hashed_key_and_waits(monkeypatch):
+    waits = []
+
+    class FakeRedis:
+        values = [125, 0]
+
+        def eval(self, script, key_count, key, interval):
+            assert "redis.call('TIME')" in script
+            assert key_count == 1 and interval == 125
+            return self.values.pop(0)
+
+        def close(self):
+            pass
+
+    fake = FakeRedis()
+    monkeypatch.setattr("redis.Redis.from_url", lambda *_args, **_kwargs: fake)
+    monkeypatch.setattr("repohealth.sourcecraft.client.time.sleep", waits.append)
+    first = RedisRateLimiter("private-token", 8, "redis://unused")
+    second = RedisRateLimiter("private-token", 8, "redis://unused")
+    other = RedisRateLimiter("different-token", 8, "redis://unused")
+    assert first.key == second.key != other.key
+    assert "private-token" not in first.key
+    first.acquire()
+    assert waits == [0.125]

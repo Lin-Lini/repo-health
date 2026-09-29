@@ -5,6 +5,7 @@ Discovery answers "what exists"; screening answers "what should be analyzed next
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Select, and_, func, or_, select
@@ -19,6 +20,7 @@ from repohealth.snapshot.models import RepoMeta
 log = get_logger(__name__)
 
 TIERS = ("hot", "warm", "cold", "no_signal")
+SCREENING_RECHECK_INTERVAL = timedelta(days=7)
 
 
 def _pct(part: int | float | None, total: int | float | None) -> float:
@@ -116,12 +118,19 @@ def select_screening_candidates(session: Session, limit: int = 200, per_tier: in
     if limit <= 0:
         return []
     per_tier = max(1, per_tier)
+    now = datetime.now(UTC)
     base = [
         m.Repository.is_active.is_(True),
         m.Repository.visibility == "public",
         m.Repository.is_empty.is_(False),
         _needs_screening(min_confidence),
-        active_claim_filter(),
+        active_claim_filter(now),
+        # A complete run with sparse evidence does not gain evidence if retried
+        # five minutes later. The tier scheduler still refreshes it normally.
+        or_(m.Repository.last_analyzed_at.is_(None),
+            m.Repository.last_run_status.in_(["failed", "partial"]),
+            m.Repository.last_analyzed_at < now - SCREENING_RECHECK_INTERVAL,
+            m.Repository.last_updated > m.Repository.last_analyzed_at),
     ]
     seen: set[str] = set()
     by_tier: dict[str, list[m.Repository]] = {tier: [] for tier in TIERS}

@@ -5,7 +5,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from repohealth.db import models as m
-from repohealth.rescore import _latest_snapshot
+from repohealth.methodology.engine import score_snapshot
+from repohealth.rescore import _latest_snapshot, _persist_score
+from tests.scenarios.factory import healthy
 
 
 def test_rescore_selects_shared_snapshot_even_when_user_snapshot_is_newer():
@@ -26,4 +28,26 @@ def test_rescore_selects_shared_snapshot_even_when_user_snapshot_is_newer():
                                    size_class="small", coverage={}, data={}))
         session.flush()
         assert _latest_snapshot(session, repo).content_hash == "shared"
+    engine.dispose()
+
+
+def test_rescore_updates_hash_contract_and_uses_collection_time():
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    m.Base.metadata.create_all(engine)
+    snap = healthy()
+    snap.git.last_commit_at = snap.collected_at - timedelta(days=80)
+    with Session(engine) as session:
+        repo = m.Repository(id="h", org_slug="org", slug="healthy",
+                            web_url="https://sourcecraft.dev/org/healthy", visibility="public",
+                            current_snapshot_hash="legacy")
+        session.add(repo)
+        session.flush()
+        row = m.Snapshot(repo_id=repo.id, collected_at=snap.collected_at,
+                         content_hash="legacy", schema_version=snap.schema_version,
+                         size_class=snap.size_class, coverage={}, data=snap.model_dump(mode="json"))
+        session.add(row)
+        session.flush()
+        score = _persist_score(session, repo, row)
+        assert score.total == score_snapshot(snap).total
+        assert row.content_hash == repo.current_snapshot_hash == snap.content_hash()
     engine.dispose()

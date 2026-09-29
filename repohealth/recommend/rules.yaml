@@ -324,7 +324,7 @@ rules:
     severity: medium
     effort: low
     title: "Отвечать в issues быстрее"
-    problem: "Медианное время первого ответа {fmt[issues.first_response_median_h]} ч."
+    problem: "Медиана до первого ответа или уже прошедшего ожидания: {fmt[issues.first_response_median_h]} ч."
     why: "Первый ответ в течение суток-двух удерживает контрибьюторов."
     action: "Назначьте дежурного по issues, включите уведомления, используйте шаблоны ответов."
     evidence: [issues.open, issues.closed]

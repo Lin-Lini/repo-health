@@ -84,11 +84,14 @@ def test_large_metadata_routes_to_heavy_queue():
 
 def test_select_screening_candidates_balances_tiers_and_skips_healthy_scored_repos():
     session = _session()
+    old_cold = _repo(4, "cold", total=40.0, confidence=0.3, analyzed=True)
+    old_cold.last_analyzed_at = datetime.now(UTC) - timedelta(days=10)
+    old_cold.last_updated = old_cold.last_analyzed_at - timedelta(days=1)
     session.add_all([
         _repo(1, "hot", total=80.0, confidence=0.9, analyzed=True),
         _repo(2, "hot"),
         _repo(3, "warm"),
-        _repo(4, "cold", total=40.0, confidence=0.3, analyzed=True),
+        old_cold,
         _repo(5, "no_signal"),
         _repo(6, "empty", empty=True),
     ])
@@ -103,11 +106,14 @@ def test_select_screening_candidates_balances_tiers_and_skips_healthy_scored_rep
 
 def test_select_screening_candidates_fills_without_duplicates():
     session = _session()
+    old_cold = _repo(4, "cold", total=30.0, confidence=0.2, analyzed=True)
+    old_cold.last_analyzed_at = datetime.now(UTC) - timedelta(days=10)
+    old_cold.last_updated = old_cold.last_analyzed_at - timedelta(days=1)
     session.add_all([
         _repo(1, "hot"),
         _repo(2, "hot"),
         _repo(3, "warm"),
-        _repo(4, "cold", total=30.0, confidence=0.2, analyzed=True),
+        old_cold,
     ])
     session.commit()
 
@@ -115,6 +121,36 @@ def test_select_screening_candidates_fills_without_duplicates():
 
     assert len(candidates) == 4
     assert len({r.id for r in candidates}) == 4
+
+
+def test_recent_low_coverage_score_waits_for_new_evidence():
+    session = _session()
+    sparse = _repo(1, "hot", total=40.0, confidence=0.2, analyzed=True)
+    sparse.last_analyzed_at = datetime.now(UTC) - timedelta(hours=2)
+    sparse.last_updated = sparse.last_analyzed_at - timedelta(days=1)
+    session.add(sparse)
+    session.commit()
+
+    assert select_screening_candidates(session) == []
+
+    sparse.last_updated = datetime.now(UTC)
+    session.commit()
+    assert [repo.id for repo in select_screening_candidates(session)] == ["r1"]
+
+
+def test_recent_complete_run_without_a_score_is_not_retried_immediately():
+    session = _session()
+    repo = _repo(1, "no_signal", analyzed=True)
+    repo.last_analyzed_at = datetime.now(UTC) - timedelta(hours=2)
+    repo.last_updated = repo.last_analyzed_at - timedelta(days=1)
+    repo.last_run_status = "done"
+    session.add(repo)
+    session.commit()
+    assert select_screening_candidates(session) == []
+
+    repo.last_run_status = "partial"
+    session.commit()
+    assert [row.id for row in select_screening_candidates(session)] == ["r1"]
 
 
 def test_enqueue_screening_routes_heavy_repositories():

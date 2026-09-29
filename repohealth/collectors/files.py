@@ -116,7 +116,12 @@ def collect_files(ctx: Context) -> CollectorResult:
     else:
         return CollectorResult("files", SourceStatus.UNAVAILABLE, FilesStats(), error="нет ни клона, ни sha для RAW")
     if not paths:
+        if ctx.extra.get("tree_status") in (SourceStatus.UNAVAILABLE, SourceStatus.ACCESS_RESTRICTED, SourceStatus.PARTIAL):
+            return CollectorResult("files", SourceStatus.UNAVAILABLE, FilesStats(),
+                                   error="дерево файлов недоступно; отсутствие файлов не подтверждено")
         return CollectorResult("files", SourceStatus.NOT_APPLICABLE, FilesStats(), note="нет файлов")
+
+    unreadable: set[str] = set()
 
     def present(names: list[str]) -> str | None:
         for n in names:
@@ -132,13 +137,17 @@ def collect_files(ctx: Context) -> CollectorResult:
         if not name:
             return ""
         data = reader(name)
-        return data.decode("utf-8", errors="ignore") if data else ""
+        if data is None:
+            unreadable.add(name)
+            return ""
+        return data.decode("utf-8", errors="ignore")
 
     stats = FilesStats(inventory_complete=bool(ctx.clone_path) or not ctx.extra.get("tree_truncated", False))
     readme_name = present(README_NAMES)
     if readme_name:
         text = read_text(readme_name)
         stats.readme = _readme_features(text) if text.strip() else ReadmeFeatures(present=True, length=0)
+        stats.readme_readable = readme_name not in unreadable
     license_name = present(LICENSE_NAMES)
     if license_name:
         stats.license_present = True
@@ -155,7 +164,8 @@ def collect_files(ctx: Context) -> CollectorResult:
     stats.branch_policy = ".sourcecraft/branches.yaml" in paths
     stats.ci_config = ".sourcecraft/ci.yaml" in paths
     if stats.ci_config:
-        ctx.extra["ci_config"] = _parse_ci_config(read_text(".sourcecraft/ci.yaml"))
+        ci_text = read_text(".sourcecraft/ci.yaml")
+        ctx.extra["ci_config"] = None if ".sourcecraft/ci.yaml" in unreadable else _parse_ci_config(ci_text)
     else:
         ctx.extra["ci_config"] = {} if stats.inventory_complete else None
     stats.dependency_manifests, stats.lockfiles, stats.lockfile_required_manifests, stats.unlocked_manifests = _dependency_files(paths)
@@ -172,6 +182,8 @@ def collect_files(ctx: Context) -> CollectorResult:
                 stats.linters.append(name)
     stats.editorconfig = any(PurePosixPath(p).name == ".editorconfig" for p in project_paths)
     stats.gitignore = ".gitignore" in paths
+    if unreadable:
+        stats.inventory_complete = False
     facts = [
         fact("files.readme", {"present": stats.readme.present, "length": stats.readme.length, "sections": stats.readme.sections}, "files", ctx.url(f"/-/blob/{ctx.meta.default_branch}/{readme_name or 'README.md'}")),
         fact("files.license", {"present": stats.license_present, "spdx": stats.license_spdx}, "files", ctx.url()),
@@ -180,6 +192,8 @@ def collect_files(ctx: Context) -> CollectorResult:
         fact("files.dependencies", {"manifests": stats.dependency_manifests, "lockfiles": stats.lockfiles, "unlocked": stats.unlocked_manifests}, "files", ctx.url()),
         fact("files.tooling", {"linters": stats.linters, "editorconfig": stats.editorconfig}, "files", ctx.url()),
     ]
+    note = source_note if stats.inventory_complete else (
+        "не удалось прочитать: " + ", ".join(sorted(unreadable)[:5]) if unreadable
+        else "дерево файлов усечено: отсутствие файлов не подтверждено")
     return CollectorResult("files", SourceStatus.OK if stats.inventory_complete else SourceStatus.PARTIAL, stats,
-                           completeness=1.0 if stats.inventory_complete else 0.7,
-                           note=source_note if stats.inventory_complete else "дерево файлов усечено: отсутствие файлов не подтверждено", facts=facts)
+                           completeness=1.0 if stats.inventory_complete else 0.7, note=note, facts=facts)

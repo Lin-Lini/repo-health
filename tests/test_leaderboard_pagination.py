@@ -40,6 +40,23 @@ def test_leaderboard_count_matches_filtered_pages():
     engine.dispose()
 
 
+def test_filtered_leaderboard_preserves_global_place():
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    m.Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.add_all([
+            m.Repository(id="a", org_slug="demo", slug="go", web_url="https://example.invalid/go",
+                         visibility="public", is_active=True, language="Go", current_total=95),
+            m.Repository(id="b", org_slug="demo", slug="python", web_url="https://example.invalid/python",
+                         visibility="public", is_active=True, language="Python", current_total=85),
+        ])
+        session.commit()
+        filtered = leaderboard(session, language="Python", include_unscored=False, min_confidence=0,
+                               with_ci=None, security_status=None, q=None, sort="score", page=1, page_size=50)
+        assert [(row.slug, row.rank) for row in filtered] == [("python", 2)]
+    engine.dispose()
+
+
 def test_leaderboard_delta_starts_at_current_methodology_version():
     engine = create_engine("sqlite+pysqlite:///:memory:")
     m.Base.metadata.create_all(engine)

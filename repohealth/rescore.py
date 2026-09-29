@@ -1,7 +1,6 @@
 """Пересчёт Score по сохранённым снапшотам: смена методики не требует повторного сбора данных."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -27,13 +26,17 @@ def _latest_snapshot(session: Any, repo: m.Repository) -> m.Snapshot | None:
 def _persist_score(session: Any, repo: m.Repository, snap_row: m.Snapshot) -> m.Score:
     """Persist a recalculated score. Callers lock the repository row before invoking this."""
     snapshot = Snapshot.model_validate(snap_row.data)
-    result = score_snapshot(snapshot, now=datetime.now(UTC))
+    # Align the stored change detector with the current snapshot hash contract.
+    # This is metadata migration; the immutable collected facts are untouched.
+    snap_row.content_hash = snapshot.content_hash()
+    result = score_snapshot(snapshot)
     score_row = m.Score(repo_id=repo.id, snapshot_id=snap_row.id, **result.as_row())
     session.add(score_row)
     session.flush()
     for rec in result.recommendations:
         session.add(m.Recommendation(score_id=score_row.id, **rec))
     repo.current_score_id, repo.current_total, repo.current_confidence, repo.current_categories = score_row.id, score_row.total, score_row.confidence, score_row.categories
+    repo.current_snapshot_hash = snap_row.content_hash
     record_point(session, repo, score_row)
     return score_row
 
@@ -87,7 +90,7 @@ def score_from_db(org: str, slug: str) -> dict[str, Any]:
         snap = _latest_snapshot(session, repo) if repo else None
         if not snap:
             return {"error": "no snapshot"}
-        result = score_snapshot(Snapshot.model_validate(snap.data), now=datetime.now(UTC))
+        result = score_snapshot(Snapshot.model_validate(snap.data))
         row = result.as_row()
         return {"total": row["total"], "confidence": row["confidence"], "flags": row["flags"], "categories": row["categories"],
                 "formula": row["explanation"]["formula"], "strengths": row["strengths"], "weaknesses": row["weaknesses"], "no_data": row["explanation"]["no_data"],
