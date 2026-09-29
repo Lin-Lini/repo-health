@@ -1,8 +1,8 @@
 # Развёртывание Repo Health из SourceCraft
 
-Инструкция рассчитана на Ubuntu 24.04, домен и доступ на чтение к приватному репозиторию решения. SourceCraft хранит исходники и историю коммитов; работающий сайт запускается на выбранном командой сервере. Клонирование репозитория само по себе не публикует сервис.
+Инструкция рассчитана на Ubuntu 24.04 и доступ на чтение к приватному репозиторию решения. Текущий стенд работает по адресу `https://89.23.102.94.sslip.io/`. Для другого сервера замените домен и IP в приведённых командах.
 
-Всё поднимается одной командой в контейнерах: интерфейс, API, воркеры, планировщик, PostgreSQL, Redis и обратный прокси Caddy, который сам выпускает сертификат HTTPS.
+Docker Compose запускает интерфейс, API, воркеры, планировщик, PostgreSQL, Redis и обратный прокси Caddy. Caddy получает сертификат HTTPS для указанного домена.
 
 Фронтенд и API живут на одном домене, поэтому cookie сессии не считается сторонней, а CORS не нужен:
 
@@ -22,7 +22,7 @@ Linux-сервер с Docker Compose (инструкция ниже рассчи
 Для публичного стенда нужен домен, указывающий на IP сервера, чтобы получить HTTPS-сертификат.
 
 - **Свой домен**: A-запись на IP сервера.
-- **Без покупки домена**: сервис `sslip.io` отдаёт имя по IP. Для `203.0.113.10` домен будет `203-0-113-10.sslip.io` — он уже указывает на ваш сервер, и Caddy выпустит для него сертификат.
+- **Без покупки домена**: `sslip.io` связывает имя с IP. Для этого стенда используется `89.23.102.94.sslip.io`; Caddy получает HTTPS-сертификат для этого имени.
 
 ## 3. Доступ к приватному репозиторию
 
@@ -31,7 +31,7 @@ Linux-сервер с Docker Compose (инструкция ниже рассчи
 На сервере сначала установите Git и создайте отдельный ключ. Команда спросит, защищать ли закрытый ключ парольной фразой; если она задана, перед клонированием добавьте ключ в `ssh-agent`.
 
 ```bash
-ssh root@SERVER_IP
+ssh root@89.23.102.94
 apt-get update
 apt-get install -y git ca-certificates curl
 mkdir -p /root/.ssh
@@ -54,18 +54,18 @@ git remote -v
 
 ## 4. Установка Docker и запуск
 
-До запуска укажите A-запись домена на IP сервера и разрешите входящие TCP 80/443 у провайдера. Caddy использует их для выдачи сертификата. Скрипт `bootstrap.sh` устанавливает Docker и настраивает UFW. Вместо домена из примера укажите собственный:
+Для собственного домена создайте A-запись на IP сервера. Для `89.23.102.94.sslip.io` отдельная DNS-запись не требуется. Разрешите входящие TCP 80/443 у провайдера: Caddy использует их для выдачи сертификата. Скрипт `bootstrap.sh` устанавливает Docker и настраивает UFW.
 
 ```bash
 cd /opt/repo-health
 bash deploy/bootstrap.sh
-bash deploy/make-env.sh repo-health.example.com
+bash deploy/make-env.sh 89.23.102.94.sslip.io
 chmod 600 .env
 ```
 
 Откройте `.env` в редакторе **на сервере**. Заполните `SOURCECRAFT_API_TOKEN`, `YANDEX_OAUTH_CLIENT_ID` и `YANDEX_OAUTH_CLIENT_SECRET`. Первый токен — собственный токен экземпляра сервиса для открытого каталога; он не даёт доступа ко всем закрытым репозиториям. Пользовательский PAT вводится отдельно в личном кабинете. `.env` игнорируется Git и не должен появиться в документации, истории команд или скриншотах. Для непрерывного фонового анализа срок серверного токена должен оставаться действующим.
 
-В OAuth-приложении Яндекс ID типа «Веб-сервисы» укажите права `login:info`, `login:email` и `login:avatar`, если нужен портрет пользователя. Redirect URI: `https://repo-health.example.com/auth/yandex/callback` с вашим доменом. Client ID и Client secret записываются только в серверный `.env`. Для внешнего стенда используйте отдельное production-приложение, а не секрет локального демо-приложения.
+В OAuth-приложении Яндекс ID типа «Веб-сервисы» укажите права `login:info`, `login:email` и `login:avatar`. Redirect URI для этого стенда: `https://89.23.102.94.sslip.io/auth/yandex/callback`. Client ID и Client secret записываются только в серверный `.env`. Для внешнего стенда используется отдельное приложение Яндекс ID.
 
 ```bash
 docker compose -f docker-compose.prod.yml config --quiet
@@ -74,12 +74,12 @@ docker compose -f docker-compose.prod.yml ps
 docker compose -f docker-compose.prod.yml logs -f caddy
 ```
 
-После выпуска сертификата откройте сайт, `https://repo-health.example.com/health` и `https://repo-health.example.com/api/docs`. Затем проверьте готовность и соединения:
+После выпуска сертификата откройте сайт, `https://89.23.102.94.sslip.io/health` и `https://89.23.102.94.sslip.io/api/docs`. Затем проверьте готовность и соединения:
 
 ```bash
 docker compose -f docker-compose.prod.yml exec api python -m repohealth doctor --production --network
-curl -fsS https://repo-health.example.com/health
-curl -fsS 'https://repo-health.example.com/api/v1/readiness?production=true'
+curl -fsS https://89.23.102.94.sslip.io/health
+curl -fsS 'https://89.23.102.94.sslip.io/api/v1/readiness?production=true'
 ```
 
 Проверка `doctor` должна подтвердить БД, Redis, методику, PDF и SourceCraft. В браузере проверьте вход через Яндекс ID, подключение личного PAT и список доступных репозиториев. Интерфейс и API работают на одном домене.
@@ -114,7 +114,7 @@ docker compose -f docker-compose.prod.yml up -d --build   # пересобрат
 docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U repohealth repohealth | gzip > backup.sql.gz
 ```
 
-Перед обновлением проверьте срок сдачи: после стоп-кода нельзя менять сданный репозиторий или рабочий прототип. До стоп-кода обычное обновление — `git pull --ff-only` из `/opt/repo-health`, затем `docker compose -f docker-compose.prod.yml up -d --build` и повторная проверка `doctor`.
+Обычное обновление — `git pull --ff-only` из `/opt/repo-health`, затем `docker compose -f docker-compose.prod.yml up -d --build` и повторная проверка `doctor`. Если развёрнутый экземпляр зафиксирован для внешней оценки, обновляйте его по правилам этой оценки.
 
 Для восстановления нужны дамп PostgreSQL, постоянный volume `workdir` с ключами экземпляра и серверный `.env`. Один дамп БД без ключа шифрования не позволит прочитать сохранённые пользовательские токены. `workdir` и `pgdata` нельзя удалять обычным `docker compose down -v`, если данные ещё нужны.
 
