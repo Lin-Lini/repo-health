@@ -332,6 +332,12 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
     : null;
   const facts = (snapshot?.facts ?? []).filter((f: Fact) => f.value !== null && f.value !== undefined);
   const noDataCount = score?.no_data.length ?? 0;
+  const securitySection = snapshot?.sections.security;
+  const appsecScanAt = sourceTime(securitySection, "last_scan_at");
+  const securityNote = securitySection && typeof securitySection === "object"
+    && (securitySection as Record<string, unknown>).source === "sourcecraft_appsec" && appsecScanAt
+    ? `Скан SourceCraft от ${formatDate(appsecScanAt)}. Балл учитывает известные находки; полный охват проверок не подтверждён.`
+    : null;
 
   return (
     <div className="space-y-6">
@@ -430,7 +436,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
 
       <section className="space-y-3">
         <h2 className="text-[17px] font-semibold">Оценки по категориям</h2>
-        <CategoryGrid categories={categories} />
+        <CategoryGrid categories={categories} securityNote={securityNote} />
         {score && <ScoreFormula score={score} categories={categories} />}
       </section>
 

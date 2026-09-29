@@ -70,7 +70,7 @@ def compute_raw(snap: Snapshot, now: datetime | None = None, *, max_security_sca
         raw["security.open_high_nonsecret"] = sum(1 for f in nonsecret if f.severity == "high")
         resolved = [f for f in sec.findings if f.status == "resolved" and f.resolved_at and _days(now, f.resolved_at) <= 90]
         total_recent = len(resolved) + len(open_f)
-        # The SourceCraft defect-groups endpoint is queried for OPEN only; it cannot
+        # Current-scan groups cover unresolved statuses; the collector does not
         # establish how many findings were resolved in the last 90 days.
         raw["security.resolved_ratio_90d"] = (
             None if sec.source == "sourcecraft_appsec"

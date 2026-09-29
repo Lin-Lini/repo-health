@@ -10,15 +10,71 @@ from repohealth.sourcecraft.client import AccessDenied, ApiError, SourceCraftCli
 NO_DATA_NOTE = ("подтверждённые результаты AppSec недоступны; отсутствие записей не означает "
                 "отсутствие уязвимостей")
 APPSEC_PAGE_LIMIT = 100
-APPSEC_SEVERITIES = {1: "low", 2: "medium", 3: "high", 4: "critical"}
-APPSEC_ENGINES = {1: "secret", 2: "sca", 3: "sast", 4: "dast"}
+OPEN_STATUSES = ["OPEN", "TRIAGE_IN_PROGRESS", "TRIAGED_TP", "FIX_IN_PROGRESS"]
+SEVERITIES = {"LOW": "low", "MEDIUM": "medium", "HIGH": "high", "CRITICAL": "critical"}
+ENGINES = {"SECRETS": "secret", "SCA": "sca", "SAST": "sast", "DAST": "dast"}
+
+
+def _scan_groups(client: SourceCraftClient, repo_id: str, scan_uuid: str,
+                 *, severity: str | None = None, engine: str | None = None) -> list[dict]:
+    """Read a complete filtered scan result; a partial page cannot prove absence."""
+    page_token: str | None = None
+    seen_tokens: set[str] = set()
+    groups: list[dict] = []
+    for _ in range(APPSEC_PAGE_LIMIT):
+        params: dict[str, object] = {
+            "gitRepo": repo_id, "scanUuid": scan_uuid, "pageSize": 100,
+            "status": OPEN_STATUSES,
+        }
+        if severity:
+            params["severity"] = severity
+        if engine:
+            params["type"] = engine
+        if page_token:
+            params["pageToken"] = page_token
+        response = client.get("/v1/defect-groups", params)
+        if not isinstance(response, dict) or not isinstance(response.get("data"), list):
+            raise ValueError("неожиданный формат ответа SourceCraft AppSec")
+        groups.extend(response["data"])
+        token = response.get("nextPageToken") or None
+        if not token:
+            total = response.get("totalSize")
+            if isinstance(total, int) and total != len(groups):
+                raise ValueError("SourceCraft AppSec вернул неполный список находок")
+            return groups
+        if not isinstance(token, str) or token in seen_tokens:
+            raise ValueError("SourceCraft AppSec повторил токен страницы")
+        seen_tokens.add(token)
+        page_token = token
+    raise ValueError("список SourceCraft AppSec превысил лимит страниц")
+
+
+def _group_ids(groups: list[dict]) -> set[str]:
+    ids = [str(group.get("uuid") or "") for group in groups if isinstance(group, dict)]
+    if not all(ids) or len(ids) != len(set(ids)):
+        raise ValueError("SourceCraft AppSec вернул находки без уникального UUID")
+    return set(ids)
+
+
+def _scan_time(value: object) -> datetime | None:
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
+        return None
+    # The OpenAPI field is int64 without a declared unit. Accept ordinary Unix
+    # seconds and milliseconds, but reject implausible dates rather than scoring.
+    timestamp = value / 1000 if value >= 100_000_000_000 else value
+    try:
+        parsed = datetime.fromtimestamp(timestamp, UTC)
+    except (OverflowError, OSError, ValueError):
+        return None
+    return parsed if 2000 <= parsed.year <= 2100 else None
 
 
 def _from_sourcecraft(ctx: Context, stats: SecurityStats) -> str | None:
-    """Read the latest AppSec defect groups without persisting codeBlock or other raw response fields.
+    """Tie AppSec groups to a finished scan of the current HEAD.
 
-    A blank list does not establish that a successful scan ever happened. Unknown enums and
-    truncated pagination are errors, so they cannot accidentally improve Security Score.
+    The documented group response encodes severity, status and engine as numbers
+    without publishing their numeric mapping. Query by named filters instead of
+    guessing enum values. Never persist codeBlock or other raw response fields.
     """
     token = ctx.extra.get("appsec_token")
     if not token or not ctx.meta.id:
@@ -28,57 +84,60 @@ def _from_sourcecraft(ctx: Context, stats: SecurityStats) -> str | None:
                            timeout=ctx.settings.sc_timeout_s,
                            max_retries=ctx.settings.sc_max_retries,
                            redis_url=getattr(ctx.settings, "redis_url", None)) as client:
-        page_token: str | None = None
-        groups: list[dict] = []
-        for _ in range(APPSEC_PAGE_LIMIT):
-            params = {"gitRepo": ctx.meta.id, "pageSize": 100, "status": "OPEN"}
-            if page_token:
-                params["pageToken"] = page_token
-            response = client.get("/v1/defect-groups", params)
-            if not isinstance(response, dict) or not isinstance(response.get("data"), list):
-                raise ValueError("неожиданный формат ответа SourceCraft AppSec")
-            groups.extend(response["data"])
-            page_token = response.get("nextPageToken") or None
-            if not page_token:
-                break
-        else:
-            raise ValueError("список SourceCraft AppSec превысил лимит страниц")
+        summary = client.get("/v1/scans/latest", {"gitRepo": ctx.meta.id})
+        scan_uuid = summary.get("uuid") if isinstance(summary, dict) else None
+        if not isinstance(scan_uuid, str) or not scan_uuid:
+            raise ValueError("SourceCraft AppSec не подтвердил последнее сканирование")
+        scan = client.get(f"/v1/scans/{scan_uuid}", {"gitRepo": ctx.meta.id})
+        if not isinstance(scan, dict) or scan.get("uuid") != scan_uuid:
+            raise ValueError("SourceCraft AppSec вернул несогласованные данные сканирования")
+        if scan.get("status") != "FINISHED":
+            return "последнее сканирование SourceCraft AppSec не завершено успешно"
+        if not ctx.meta.head_sha or scan.get("commitHash") != ctx.meta.head_sha:
+            stats.current_head_unverified = True
+            return "последнее сканирование SourceCraft AppSec относится к другому коммиту"
+        finished = _scan_time(scan.get("timeFinished"))
+        if finished is None:
+            raise ValueError("SourceCraft AppSec не вернул дату завершения сканирования")
+        stats.last_scan_at = finished
 
-    if not groups:
-        return "SourceCraft AppSec не вернул находок; успешный чистый скан не подтверждён"
-    head_sha = ctx.meta.head_sha
-    current_groups = [raw for raw in groups if raw.get("latestCommit") == head_sha] if head_sha else []
-    if not current_groups:
-        stats.current_head_unverified = True
-        stats.prior_open_count = len(groups)
-        return (f"SourceCraft AppSec хранит {len(groups)} открытых находок, но на текущем "
-                "коммите их актуальность не подтверждена; Security не входит в Score")
+        groups = _scan_groups(client, ctx.meta.id, scan_uuid)
+        group_ids = _group_ids(groups)
+        classified: dict[str, str] = {}
+        if groups:
+            for label, severity in SEVERITIES.items():
+                for group_id in _group_ids(_scan_groups(client, ctx.meta.id, scan_uuid, severity=label)):
+                    if group_id not in group_ids or group_id in classified:
+                        raise ValueError("SourceCraft AppSec вернул несогласованную критичность")
+                    classified[group_id] = severity
+            if set(classified) != group_ids:
+                raise ValueError("SourceCraft AppSec вернул находки с неизвестной критичностью")
+            kinds: dict[str, str] = {}
+            for label, kind in ENGINES.items():
+                for group_id in _group_ids(_scan_groups(client, ctx.meta.id, scan_uuid, engine=label)):
+                    if group_id not in group_ids or group_id in kinds:
+                        raise ValueError("SourceCraft AppSec вернул несогласованный тип находки")
+                    kinds[group_id] = kind
+        else:
+            kinds = {}
+
     findings: list[SecurityFinding] = []
-    for raw in current_groups:
-        status = raw.get("status")
-        severity = raw.get("severity")
-        engine = raw.get("engineType")
-        if status != 0 or severity not in APPSEC_SEVERITIES:
-            raise ValueError("SourceCraft AppSec вернул неизвестный статус или критичность")
+    for raw in groups:
+        group_id = str(raw["uuid"])
         location = str(raw.get("fileName") or "")
         if location and isinstance(raw.get("startLine"), int) and raw["startLine"] > 0:
             location += f":{raw['startLine']}"
-        seen = raw.get("latestTimeFound")
-        detected_at = datetime.fromtimestamp(seen / 1000, UTC) if isinstance(seen, (int, float)) and seen > 0 else None
+        detected_at = _scan_time(raw.get("latestTimeFound"))
         findings.append(SecurityFinding(
-            severity=APPSEC_SEVERITIES[severity], kind=APPSEC_ENGINES.get(engine, "other"),
+            severity=classified[group_id], kind=kinds.get(group_id, "other"),
             status="open", title=str(raw.get("ruleName") or ""),
             location=location, detected_at=detected_at,
         ))
     stats.source = "sourcecraft_appsec"
     stats.findings = findings
     stats.scanning_enabled = True
-    # latestTimeFound belongs to a finding, not to the scan. Keep scan freshness unknown.
-    stale_count = len(groups) - len(current_groups)
-    note = "SourceCraft AppSec: открытые находки; дата скана и число исправленных не подтверждены"
-    if stale_count:
-        note += f"; исторических находок вне текущего коммита: {stale_count}"
-    return note
+    return (f"SourceCraft AppSec: успешный скан текущего коммита {stats.last_scan_at:%d.%m.%Y}; "
+            f"открытых групп: {len(findings)}. Доля исправленных за 90 дней недоступна")
 
 
 def _parse_dt(value: object) -> datetime | None:
@@ -127,9 +186,11 @@ def collect_security(ctx: Context) -> CollectorResult:
             appsec_error = f"SourceCraft AppSec недоступен (HTTP {exc.status})"
         except ValueError as exc:
             appsec_error = str(exc)
-    if not stats.findings and uploads:
+    # A verified clean AppSec scan is still authoritative. Its empty findings
+    # must not be replaced by an older user upload or by PR comment counts.
+    if not stats.scanning_enabled and uploads:
         note = _from_uploads(stats, uploads)
-    elif not stats.findings and pulls:
+    elif not stats.scanning_enabled and pulls:
         comment_count = sum(p.appsec_comments or 0 for p in pulls.items)
         if comment_count:
             stats.source = "pr_comments"
@@ -148,8 +209,12 @@ def collect_security(ctx: Context) -> CollectorResult:
                 fact("security.open_by_severity", {}, "security", ctx.url("/security/overview")),
                 fact("security.source", stats.source, "security", ctx.url("/security/overview")),
             ]
-            return CollectorResult("security", SourceStatus.OK, stats, facts=facts, note=note or f"источник: {stats.source}, открытых findings нет")
-        status = SourceStatus.ACCESS_RESTRICTED if appsec_error and "нет прав" in appsec_error else SourceStatus.NOT_APPLICABLE
+            status = SourceStatus.PARTIAL if stats.source == "sourcecraft_appsec" else SourceStatus.OK
+            return CollectorResult("security", status, stats, facts=facts,
+                                   note=note or f"источник: {stats.source}, открытых findings нет")
+        status = SourceStatus.ACCESS_RESTRICTED if appsec_error and (
+            "нет прав" in appsec_error or "HTTP 401" in appsec_error or "HTTP 403" in appsec_error
+        ) else SourceStatus.NOT_APPLICABLE
         facts = ([fact("security.prior_open_count", stats.prior_open_count, "security", ctx.url("/security/overview"))]
                  if stats.current_head_unverified else [])
         return CollectorResult("security", status, stats, facts=facts, note=note or appsec_error or NO_DATA_NOTE)

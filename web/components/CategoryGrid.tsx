@@ -2,7 +2,7 @@ import type { Category } from "@/lib/api";
 import { scoreColor } from "@/lib/api";
 import { NoDataIcon, ScoreBar } from "./ScoreRing";
 
-export function CategoryGrid({ categories }: { categories: Category[] }) {
+export function CategoryGrid({ categories, securityNote }: { categories: Category[]; securityNote?: string | null }) {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
       {categories.map((c) => {
@@ -31,6 +31,7 @@ export function CategoryGrid({ categories }: { categories: Category[] }) {
             )}
             <ScoreBar value={c.score} status={c.status} />
             {c.reason && <div className="text-[11.5px] text-muted mt-2 leading-snug">{c.reason}</div>}
+            {c.id === "security" && securityNote && <div className="text-[11.5px] text-muted mt-2 leading-snug">{securityNote}</div>}
             {ok && gates.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1">
                 {gates.map((g) => (

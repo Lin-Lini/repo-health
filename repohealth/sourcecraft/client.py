@@ -276,6 +276,12 @@ class SourceCraftClient:
     def org_repos(self, org: str, limit: int | None = None) -> Iterator[dict[str, Any]]:
         return self.paginate(f"/orgs/{org}/repos", "repositories", limit=limit)
 
+    def organization(self, org: str) -> dict[str, Any]:
+        return self.get(f"/orgs/{org}")
+
+    def project(self, org: str, slug: str) -> dict[str, Any]:
+        return self.get(f"/orgs/{org}/projects/{slug}")
+
     def repo(self, org: str, slug: str) -> dict[str, Any]:
         return self.get(f"/repos/{org}/{slug}")
 

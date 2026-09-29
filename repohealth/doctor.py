@@ -84,10 +84,10 @@ def _required_secret(check_id: str, title: str, present: bool, env_name: str) ->
 
 
 def _service_token_check(s: Settings, production: bool = False) -> Check:
-    if s.sourcecraft_pat or (not production and sourcecraft_pat_configured(settings=s)):
-        return Check("sourcecraft_pat", "SourceCraft PAT", "ok", "подключён")
-    return Check("sourcecraft_pat", "SourceCraft PAT", "fail" if production else "warn", "не подключён",
-                 "администратор должен задать SOURCECRAFT_PAT в окружении сервера")
+    if s.sourcecraft_api_token or s.sourcecraft_pat or (not production and sourcecraft_pat_configured(settings=s)):
+        return Check("sourcecraft_pat", "SourceCraft API", "ok", "подключён")
+    return Check("sourcecraft_pat", "SourceCraft API", "fail" if production else "warn", "не подключён",
+                 "администратор должен задать SOURCECRAFT_API_TOKEN или SOURCECRAFT_PAT в окружении сервера")
 
 
 def _stable_secret(check_id: str, title: str, present: bool, env_name: str, production: bool) -> Check:
@@ -184,13 +184,13 @@ def _redis_check(redis_url: str) -> Check:
 def _sourcecraft_check(s: Settings) -> Check:
     token = sourcecraft_service_token(settings=s)
     if not token:
-        return Check("sourcecraft_api", "SourceCraft API", "fail", "токен не подключён", "задайте SOURCECRAFT_PAT на сервере")
+        return Check("sourcecraft_api", "SourceCraft API", "fail", "токен не подключён", "задайте SOURCECRAFT_API_TOKEN или SOURCECRAFT_PAT на сервере")
     try:
         from repohealth.sourcecraft.client import SourceCraftClient
 
         with SourceCraftClient(token, s.sc_api_base, s.sc_rate_limit_rps) as client:
             profile = client.user()
     except Exception as exc:  # noqa: BLE001
-        return Check("sourcecraft_api", "SourceCraft API", "fail", str(exc), "проверьте PAT и доступ к api.sourcecraft.tech")
+        return Check("sourcecraft_api", "SourceCraft API", "fail", str(exc), "проверьте токен и доступ к api.sourcecraft.tech")
     login = profile.get("username") or profile.get("login") or "пользователь"
     return Check("sourcecraft_api", "SourceCraft API", "ok", f"токен принят ({login})")

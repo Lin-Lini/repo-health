@@ -178,6 +178,61 @@ def test_repos_use_accessible_list_and_preserve_visibility(client, user, monkeyp
     ]
 
 
+def test_repo_outside_personal_list_can_be_analyzed_after_direct_access_check(client, user, monkeypatch):
+    from repohealth.api.security import encrypt_token
+    from repohealth.db import models as m
+    from repohealth.db.session import session_scope
+    from repohealth.sourcecraft.client import ApiError
+    from repohealth.worker import tasks
+
+    queued = []
+
+    class DirectAccessClient:
+        empty = False
+        unavailable = False
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def repo(self, org, slug):
+            assert (org, slug) == ("shared", "outside")
+            if self.unavailable:
+                raise ApiError(503, "unavailable", "temporary failure", "/repos/shared/outside")
+            return {"visibility": "private", "is_empty": self.empty}
+
+    class FakeActor:
+        def send(self, *args):
+            queued.append(args)
+
+    monkeypatch.setattr("repohealth.api.auth.SourceCraftClient", DirectAccessClient)
+    monkeypatch.setattr(tasks, "analyze_repo_for_user", FakeActor())
+    with session_scope() as session:
+        session.add(m.UserCredential(user_id=user, provider="sourcecraft_pat", encrypted_token=encrypt_token("test-pat")))
+    client.cookies.set("repohealth_session", session_cookie({"user_id": user}))
+
+    response = client.post("/api/v1/me/repos/shared/outside/analyze")
+    assert response.status_code == 200
+    assert response.json()["repo"] == "shared/outside"
+    assert queued[0][:3] == ("shared", "outside", user)
+
+    DirectAccessClient.empty = True
+    empty = client.post("/api/v1/me/repos/shared/outside/analyze")
+    assert empty.status_code == 400
+    assert len(queued) == 1
+
+    DirectAccessClient.empty = False
+    DirectAccessClient.unavailable = True
+    unavailable = client.post("/api/v1/me/repos/shared/outside/analyze")
+    assert unavailable.status_code == 502
+    assert len(queued) == 1
+
+
 def test_sourcecraft_list_failure_has_readable_response(client, user, monkeypatch):
     from repohealth.api.security import encrypt_token
     from repohealth.db import models as m

@@ -3,10 +3,12 @@ from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from repohealth.doctor import format_doctor, run_doctor
+from repohealth.runtime_settings import sourcecraft_service_token
 
 
 def settings(**overrides):
     base = dict(
+        sourcecraft_api_token="",
         sourcecraft_pat="pat",
         session_secret="session",
         token_encryption_key="token-key",
@@ -44,7 +46,7 @@ def test_doctor_production_rejects_localhost_and_generated_secrets():
     assert result["status"] == "fail"
 
 
-def test_production_readiness_requires_server_pat_and_oauth():
+def test_production_readiness_requires_server_api_credential_and_oauth():
     result = run_doctor(
         production=True,
         settings=settings(sourcecraft_pat="", yandex_oauth_client_id="", yandex_oauth_client_secret=""),
@@ -54,6 +56,18 @@ def test_production_readiness_requires_server_pat_and_oauth():
     failed = {check["id"] for check in result["checks"] if check["status"] == "fail"}
     assert {"sourcecraft_pat", "yandex_oauth"}.issubset(failed)
     assert result["status"] == "fail"
+
+
+def test_production_readiness_accepts_non_pat_bearer_token():
+    result = run_doctor(
+        production=True,
+        settings=settings(sourcecraft_api_token="iam-token", sourcecraft_pat=""),
+        include_db=False,
+        include_redis=False,
+    )
+    check = next(check for check in result["checks"] if check["id"] == "sourcecraft_pat")
+    assert check["status"] == "ok"
+    assert sourcecraft_service_token(settings=settings(sourcecraft_api_token="iam-token")) == "iam-token"
 
 
 def test_format_doctor_is_human_readable():

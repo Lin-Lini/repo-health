@@ -107,3 +107,45 @@ def test_sourcecraft_outage_never_discloses_detail_or_downgrades_visibility(sess
     assert exc.value.status_code == 503
     session.refresh(repo)
     assert repo.is_active and repo.current_total == 90
+
+
+@pytest.mark.parametrize("org_visibility,project_visibility,expected", [
+    ("public", "public", None),
+    ("private", "public", 404),
+    ("public", "internal", 404),
+])
+def test_public_repo_requires_public_parent_organization_and_project(
+    session, monkeypatch, org_visibility, project_visibility, expected,
+):
+    repo = _repo(session)
+    monkeypatch.setattr("repohealth.public_visibility.sourcecraft_service_token", lambda **kwargs: "service-token")
+
+    class Client:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def repo(self, org, slug):
+            return {"id": "r", "visibility": "public", "project": {"slug": "sample"}}
+
+        def organization(self, org):
+            return {"visibility": org_visibility}
+
+        def project(self, org, slug):
+            return {"visibility": project_visibility}
+
+    monkeypatch.setattr("repohealth.public_visibility.SourceCraftClient", Client)
+    if expected is None:
+        verify_public_repo(session, repo)
+        assert repo.is_active and repo.current_total == 90
+    else:
+        with pytest.raises(HTTPException) as exc:
+            verify_public_repo(session, repo)
+        assert exc.value.status_code == expected
+        session.refresh(repo)
+        assert not repo.is_active and repo.current_total is None

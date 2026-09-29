@@ -36,14 +36,15 @@ cd /opt/repo-health
 
 bash deploy/bootstrap.sh              # Docker и файрвол
 bash deploy/make-env.sh <ваш-домен>   # домен, БД и базовые параметры сервера
-# Заполните в .env SOURCECRAFT_PAT, YANDEX_OAUTH_CLIENT_ID и YANDEX_OAUTH_CLIENT_SECRET.
+# Заполните в .env SOURCECRAFT_API_TOKEN или SOURCECRAFT_PAT, а также ключи Yandex OAuth.
 
 docker compose -f docker-compose.prod.yml up -d --build
 docker compose -f docker-compose.prod.yml logs -f caddy   # дождаться выпуска сертификата
 ```
 
-Перед запуском заполните в `.env` серверные переменные `SOURCECRAFT_PAT`,
+Перед запуском заполните в `.env` серверную переменную `SOURCECRAFT_API_TOKEN` (или `SOURCECRAFT_PAT`),
 `YANDEX_OAUTH_CLIENT_ID`, `YANDEX_OAUTH_CLIENT_SECRET`; файл создаёт `deploy/make-env.sh` с правами `0600`.
+Для постоянного фонового анализа токен должен оставаться действующим или автоматически обновляться.
 После старта сервис доступен по `https://<ваш-домен>`. В кабинете пользователи вводят только свой
 персональный SourceCraft PAT после входа через Яндекс ID. Запись служебных настроек через публичный API отключена.
 

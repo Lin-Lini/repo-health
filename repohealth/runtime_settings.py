@@ -43,6 +43,8 @@ def runtime_set(session: Session, key: str, value: str, *, encrypted: bool = Fal
 
 def sourcecraft_service_token(session: Session | None = None, settings: Settings | None = None) -> str:
     s = settings or get_settings()
+    if s.sourcecraft_api_token:
+        return s.sourcecraft_api_token
     if s.sourcecraft_pat:
         return s.sourcecraft_pat
     close = False

@@ -54,6 +54,16 @@ def verify_public_repo(session: Session, repo: m.Repository) -> None:
                                settings.sc_timeout_s, settings.sc_max_retries,
                                redis_url=settings.redis_url) as client:
             current = client.repo(repo.org_slug, repo.slug)
+            if str(current.get("id")) == repo.id and current.get("visibility") == "public":
+                # DiscoverRepositories includes only public organizations and
+                # public projects. A repository's own visibility is insufficient.
+                organization = client.organization(repo.org_slug)
+                if organization.get("visibility") != "public":
+                    current = None
+                elif (current.get("project") or {}).get("slug"):
+                    project = client.project(repo.org_slug, current["project"]["slug"])
+                    if project.get("visibility") != "public":
+                        current = None
     except ApiError as exc:
         if exc.status in (403, 404):
             current = None

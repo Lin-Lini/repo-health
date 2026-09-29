@@ -263,7 +263,11 @@ def analyze_my_repo(org: str, slug: str, session: DB, user: CurrentUser) -> dict
         with SourceCraftClient(token, s.sc_api_base, s.sc_rate_limit_rps, redis_url=s.redis_url) as client:
             raw = client.repo(org, slug)
     except ApiError as exc:
-        raise HTTPException(403, f"нет доступа к репозиторию по вашему токену: {exc.message or exc.status}") from exc
+        if exc.status in (401, 403, 404):
+            raise HTTPException(403, "репозиторий не найден или недоступен по вашему токену") from exc
+        raise HTTPException(502, "SourceCraft не ответил. Попробуйте запустить анализ позже.") from exc
+    if raw.get("is_empty"):
+        raise HTTPException(400, "пустой репозиторий нельзя анализировать")
     analyze_repo_for_user.send(org, slug, user.id, cred.id)
     log.info("analysis.user_requested", user_id=user.id, repo=f"{org}/{slug}", visibility=raw.get("visibility"))
     return {"status": "queued", "repo": f"{org}/{slug}", "visibility": raw.get("visibility")}
@@ -304,7 +308,9 @@ async def upload_security(org: str, slug: str, session: DB, user: CurrentUser, f
                                redis_url=s.redis_url) as client:
             raw = client.repo(org, slug)
     except ApiError as exc:
-        raise HTTPException(403, "нет доступа к репозиторию по вашему токену") from exc
+        if exc.status in (401, 403, 404):
+            raise HTTPException(403, "репозиторий не найден или недоступен по вашему токену") from exc
+        raise HTTPException(502, "SourceCraft не ответил. Попробуйте позже.") from exc
     if raw.get("visibility") == "public":
         raise HTTPException(400, "загрузка SARIF/SBOM для публичного рейтинга отключена: пользовательский файл нельзя проверить как результат AppSec SourceCraft")
     data = await file.read()

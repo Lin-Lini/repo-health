@@ -23,6 +23,7 @@ API_BASE_URL=https://$DOMAIN
 
 # Служебные ключи задаёт администратор в этом файле, пользовательский кабинет их не меняет.
 POSTGRES_PASSWORD=$(rand 18)
+SOURCECRAFT_API_TOKEN=
 SOURCECRAFT_PAT=
 YANDEX_OAUTH_CLIENT_ID=
 YANDEX_OAUTH_CLIENT_SECRET=
@@ -35,5 +36,5 @@ ENVEOF
 
 chmod 600 .env
 echo "Создан .env для $DOMAIN."
-echo "Перед запуском заполните в .env SOURCECRAFT_PAT и ключи Yandex OAuth."
+echo "Перед запуском заполните в .env SOURCECRAFT_API_TOKEN или SOURCECRAFT_PAT и ключи Yandex OAuth."
 echo "Redirect URI для приложения Яндекс ID: https://$DOMAIN/auth/yandex/callback"

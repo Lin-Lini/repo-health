@@ -8,6 +8,7 @@ from repohealth.sourcecraft.client import AccessDenied
 from tests.scenarios.factory import healthy
 
 NOW = datetime(2026, 9, 28, tzinfo=UTC)
+SCAN_TIME = int(NOW.timestamp() * 1000)
 
 
 def _ctx(upload: dict):
@@ -19,7 +20,6 @@ def _ctx(upload: dict):
 
 def test_empty_sarif_upload_is_clean_security_scan():
     result = collect_security(_ctx({"source": "sarif", "uploaded_at": NOW.isoformat(), "last_scan_at": NOW.isoformat(), "findings": []}))
-
     assert result.status == SourceStatus.OK
     assert result.data.scanning_enabled is True
     assert result.data.open_by_severity == {}
@@ -36,7 +36,6 @@ def test_upload_time_does_not_prove_scan_time():
 
 def test_sbom_without_vulnerabilities_is_not_appsec_scan():
     result = collect_security(_ctx({"source": "sbom", "uploaded_at": NOW.isoformat(), "packages": 12, "findings": []}))
-
     assert result.status == SourceStatus.NOT_APPLICABLE
     assert "SBOM" in result.note
 
@@ -74,14 +73,9 @@ def _appsec_ctx():
     return ctx
 
 
-def test_sourcecraft_appsec_findings_are_scored_without_persisting_code(monkeypatch):
-    pages = [
-        {"data": [{"status": 0, "severity": 3, "engineType": 3, "ruleName": "Unsafe input",
-                   "fileName": "app.py", "startLine": 5, "latestTimeFound": 1_700_000_000_000,
-                   "latestCommit": "current-sha", "codeBlock": "PRIVATE SOURCE CONTENT"}], "nextPageToken": "next"},
-        {"data": [{"status": 0, "severity": 1, "engineType": 1, "ruleName": "Secret",
-                   "fileName": "settings.py", "startLine": 2, "latestCommit": "current-sha"}], "nextPageToken": ""},
-    ]
+def _fake_appsec(monkeypatch, *, groups=None, scan_status="FINISHED", scan_sha="current-sha", error=None):
+    groups = groups if groups is not None else []
+    requests = []
 
     class FakeClient:
         def __init__(self, *args, **kwargs):
@@ -94,109 +88,99 @@ def test_sourcecraft_appsec_findings_are_scored_without_persisting_code(monkeypa
             pass
 
         def get(self, path, params):
-            assert path == "/v1/defect-groups"
+            requests.append((path, params))
+            if error:
+                raise error
             assert params["gitRepo"] == "repo-id"
-            assert params["status"] == "OPEN"
-            assert params.get("pageToken") == ("next" if len(pages) == 1 else None)
-            return pages.pop(0)
+            if path == "/v1/scans/latest":
+                return {"uuid": "scan-uuid", "status": 2}
+            if path == "/v1/scans/scan-uuid":
+                return {"uuid": "scan-uuid", "status": scan_status, "commitHash": scan_sha,
+                        "timeFinished": SCAN_TIME}
+            assert path == "/v1/defect-groups"
+            assert params["scanUuid"] == "scan-uuid"
+            assert params["status"] == ["OPEN", "TRIAGE_IN_PROGRESS", "TRIAGED_TP", "FIX_IN_PROGRESS"]
+            rows = groups
+            if "severity" in params:
+                rows = [r for r in rows if r["filter_severity"] == params["severity"]]
+            if "type" in params:
+                rows = [r for r in rows if r.get("filter_type") == params["type"]]
+            rows = [{k: v for k, v in r.items() if k not in ("filter_severity", "filter_type")} for r in rows]
+            return {"data": rows, "nextPageToken": "", "totalSize": len(rows)}
 
     monkeypatch.setattr("repohealth.collectors.security.SourceCraftClient", FakeClient)
-    result = collect_security(_appsec_ctx())
+    return requests
 
+
+def test_current_finished_clean_appsec_scan_is_scored(monkeypatch):
+    requests = _fake_appsec(monkeypatch)
+    result = collect_security(_appsec_ctx())
     assert result.status == SourceStatus.PARTIAL
-    assert result.data.open_by_severity == {"high": 1, "low": 1}
+    assert result.data.scanning_enabled is True
+    assert result.data.last_scan_at == NOW
+    assert result.data.open_by_severity == {}
+    assert [path for path, _ in requests] == ["/v1/scans/latest", "/v1/scans/scan-uuid", "/v1/defect-groups"]
+
+
+def test_verified_clean_appsec_scan_is_not_replaced_by_upload_or_pr_comments(monkeypatch):
+    _fake_appsec(monkeypatch)
+    ctx = _appsec_ctx()
+    ctx.extra["security_uploads"] = [{
+        "source": "sarif", "uploaded_at": NOW.isoformat(), "last_scan_at": NOW.isoformat(),
+        "findings": [{"severity": "critical", "status": "open"}],
+    }]
+    ctx.extra["pulls_stats"] = PullsStats(items=[PullRec(
+        slug="1", status="merged", created_at=NOW, appsec_comments=3,
+    )])
+    result = collect_security(ctx)
+    assert result.status == SourceStatus.PARTIAL
+    assert result.data.source == "sourcecraft_appsec"
+    assert result.data.findings == []
+    assert "открытых групп: 0" in result.note
+
+
+def test_current_findings_use_named_filters_instead_of_numeric_enum_guesses(monkeypatch):
+    groups = [
+        {"uuid": "high", "status": 7, "severity": 17, "engineType": 29,
+         "filter_severity": "HIGH", "filter_type": "SAST", "ruleName": "Unsafe input", "fileName": "app.py",
+         "startLine": 5, "latestTimeFound": SCAN_TIME, "codeBlock": "PRIVATE SOURCE CONTENT"},
+        {"uuid": "secret", "status": 99, "severity": 42, "engineType": 123,
+         "filter_severity": "CRITICAL", "filter_type": "SECRETS", "ruleName": "Secret"},
+    ]
+    requests = _fake_appsec(monkeypatch, groups=groups)
+    result = collect_security(_appsec_ctx())
+    assert result.status == SourceStatus.PARTIAL  # resolved history remains unavailable
+    assert result.data.open_by_severity == {"high": 1, "critical": 1}
     assert result.data.open_secrets == 1
-    assert result.data.last_scan_at is None
+    assert {f.kind for f in result.data.findings} == {"sast", "secret"}
+    assert result.data.last_scan_at == NOW
+    assert next(f for f in result.data.findings if f.title == "Unsafe input").detected_at == NOW
     assert "PRIVATE SOURCE CONTENT" not in result.data.model_dump_json()
     assert result.facts[0].url.endswith("/security/overview")
+    assert {params.get("severity") for path, params in requests if path == "/v1/defect-groups"} == {
+        None, "LOW", "MEDIUM", "HIGH", "CRITICAL",
+    }
 
 
-def test_historical_appsec_groups_are_excluded_from_current_findings(monkeypatch):
-    class FakeClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            pass
-
-        def get(self, *_args):
-            return {"data": [
-                {"status": 0, "severity": 2, "engineType": 3,
-                 "latestCommit": "current-sha"},
-                {"status": 0, "severity": 3, "engineType": 3,
-                 "latestCommit": "old-sha"},
-            ], "nextPageToken": ""}
-
-    monkeypatch.setattr("repohealth.collectors.security.SourceCraftClient", FakeClient)
-    result = collect_security(_appsec_ctx())
-    assert result.status == SourceStatus.PARTIAL
-    assert result.data.open_by_severity == {"medium": 1}
-    assert "исторических находок вне текущего коммита: 1" in result.note
-
-
-def test_old_appsec_groups_do_not_lower_current_repository_score(monkeypatch):
-    class FakeClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            pass
-
-        def get(self, *_args):
-            return {"data": [{"status": 0, "severity": 3, "engineType": 3,
-                              "latestCommit": "old-sha"}], "nextPageToken": ""}
-
-    monkeypatch.setattr("repohealth.collectors.security.SourceCraftClient", FakeClient)
+def test_scan_from_another_commit_is_not_counted(monkeypatch):
+    requests = _fake_appsec(monkeypatch, scan_sha="old-sha")
     result = collect_security(_appsec_ctx())
     assert result.status == SourceStatus.NOT_APPLICABLE
     assert result.data.findings == []
     assert result.data.current_head_unverified is True
-    assert result.data.prior_open_count == 1
-    assert result.facts[0].key == "security.prior_open_count"
-    assert "текущем коммите" in result.note
+    assert "другому коммиту" in result.note
+    assert len(requests) == 2
 
 
-def test_empty_appsec_list_is_not_claimed_as_clean_scan(monkeypatch):
-    class FakeClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            pass
-
-        def get(self, *_args):
-            return {"data": [], "nextPageToken": ""}
-
-    monkeypatch.setattr("repohealth.collectors.security.SourceCraftClient", FakeClient)
+def test_unfinished_scan_does_not_prove_clean_security(monkeypatch):
+    _fake_appsec(monkeypatch, scan_status="FAILED")
     result = collect_security(_appsec_ctx())
     assert result.status == SourceStatus.NOT_APPLICABLE
-    assert "не подтверждён" in result.note
+    assert "не завершено" in result.note
 
 
 def test_appsec_denied_does_not_score_security(monkeypatch):
-    class FakeClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            pass
-
-        def get(self, *_args):
-            raise AccessDenied(403, "denied", "test", "/v1/defect-groups")
-
-    monkeypatch.setattr("repohealth.collectors.security.SourceCraftClient", FakeClient)
+    _fake_appsec(monkeypatch, error=AccessDenied(403, "denied", "test", "/v1/scans/latest"))
     result = collect_security(_appsec_ctx())
     assert result.status == SourceStatus.ACCESS_RESTRICTED
     assert result.data.findings == []

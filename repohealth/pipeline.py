@@ -100,7 +100,7 @@ def build_snapshot(client: SourceCraftClient, meta: RepoMeta, kind: str, setting
     """Сбор всех источников и сборка снапшота. Ничего не пишет в БД."""
     ctx = Context(client=client, settings=settings, meta=meta)
     ctx.extra["security_uploads"] = security_uploads or []
-    ctx.extra["appsec_token"] = git_token or settings.sourcecraft_pat
+    ctx.extra["appsec_token"] = git_token or settings.sourcecraft_api_token or settings.sourcecraft_pat
     results: dict[str, CollectorResult] = {}
     snap = Snapshot(collected_at=datetime.now(UTC), meta=meta)
     if kind == "empty":
@@ -123,7 +123,8 @@ def build_snapshot(client: SourceCraftClient, meta: RepoMeta, kind: str, setting
     if kind == "full":
         shallow_since = settings.git_shallow_since if needs_shallow_clone(meta, results["tree"], settings) else None
         try:
-            clone = gitmod.clone_bare(meta.org, meta.slug, meta.default_branch, git_token or settings.sourcecraft_pat, settings.workdir,
+            clone = gitmod.clone_bare(meta.org, meta.slug, meta.default_branch,
+                                      git_token or settings.sourcecraft_api_token or settings.sourcecraft_pat, settings.workdir,
                                       host=settings.sc_git_host, shallow_since=shallow_since, timeout=settings.git_clone_timeout_s)
             ctx.clone_path, ctx.clone_shallow = clone.path, clone.shallow
             ctx.extra["clone_seconds"], ctx.extra["clone_bytes"] = clone.seconds, clone.size_bytes

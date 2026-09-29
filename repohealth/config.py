@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     # SourceCraft
+    sourcecraft_api_token: str = Field(default="", alias="SOURCECRAFT_API_TOKEN")
     sourcecraft_pat: str = Field(default="", alias="SOURCECRAFT_PAT")
     sc_api_base: str = "https://api.sourcecraft.tech"
     sc_git_host: str = "git.sourcecraft.dev"

@@ -285,15 +285,18 @@ function RepoList({
   busy,
   onReload,
   onAnalyze,
+  onAnalyzeByPath,
   onUpload,
 }: {
   repos: MyRepo[] | null;
   busy: string | null;
   onReload: () => Promise<void>;
   onAnalyze: (repo: MyRepo) => Promise<void>;
+  onAnalyzeByPath: (path: string) => Promise<void>;
   onUpload: (repo: MyRepo, file: File) => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
+  const [manualPath, setManualPath] = useState("");
   const [visibility, setVisibility] = useState<(typeof VISIBILITY_FILTERS)[number]>("all");
 
   const filtered = useMemo(() => {
@@ -414,8 +417,29 @@ function RepoList({
         </div>
       )}
 
+      <details className="group border-t border-line px-5 py-3 text-[12.5px]">
+        <summary className="cursor-pointer text-accent hover:text-ink focus-ring w-fit transition-colors">
+          Нет нужного репозитория в списке?
+        </summary>
+        <p className="mt-2 text-muted max-w-[640px]">
+          SourceCraft может не включить проект из другой организации. Укажите его адрес — сервис проверит доступ вашим токеном перед запуском анализа.
+        </p>
+        <form className="mt-3 flex flex-wrap gap-2" onSubmit={(event) => {
+          event.preventDefault();
+          void onAnalyzeByPath(manualPath);
+        }}>
+          <label className="sr-only" htmlFor="manual-repo-path">Адрес репозитория SourceCraft</label>
+          <input id="manual-repo-path" value={manualPath} onChange={(event) => setManualPath(event.target.value)}
+            placeholder="org/slug" autoComplete="off"
+            className="min-w-0 flex-1 max-w-[360px] px-3 py-1.5 rounded-md border border-line bg-surface text-[13px] focus-ring" />
+          <button type="submit" disabled={busy === "manual"} className="btn !py-1.5">
+            {busy === "manual" ? "Проверяем…" : "Запустить анализ"}
+          </button>
+        </form>
+      </details>
+
       <div className="px-5 py-3 border-t border-line text-muted text-[12px]">
-        AppSec-данные учитываются только из SourceCraft Security Bot или загруженных SARIF/SBOM. Собственное сканирование сервис не подменяет.
+        Для безопасности сервис проверяет завершённый скан SourceCraft AppSec текущего коммита. Для закрытых проектов можно добавить SARIF/SBOM; источник такой выгрузки сервис не подтверждает.
       </div>
     </section>
   );
@@ -431,6 +455,7 @@ export function CabinetClient() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(oauthError);
   const [notice, setNotice] = useState<string | null>(null);
+  const [manualReport, setManualReport] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const reloadTimer = useRef<number | null>(null);
 
@@ -474,6 +499,7 @@ export function CabinetClient() {
     setBusy("token");
     setError(null);
     setNotice(null);
+    setManualReport(null);
     try {
       const res = await call<{ sourcecraft_username: string }>("/api/v1/me/token", {
         method: "POST",
@@ -494,6 +520,7 @@ export function CabinetClient() {
   async function disconnect() {
     setBusy("token");
     setError(null);
+    setManualReport(null);
     try {
       await call("/api/v1/me/token", { method: "DELETE" });
       setRepos(null);
@@ -510,6 +537,7 @@ export function CabinetClient() {
     await call("/api/v1/auth/logout", { method: "POST" });
     setRepos(null);
     setNotice(null);
+    setManualReport(null);
     setError(null);
     await loadMe();
   }
@@ -519,9 +547,37 @@ export function CabinetClient() {
     setBusy(repo.id);
     setError(null);
     setNotice(null);
+    setManualReport(null);
     try {
       await call(`/api/v1/me/repos/${repo.org}/${repo.slug}/analyze`, { method: "POST" });
       setNotice(`Анализ ${repo.full_name} поставлен в очередь. Статус обновится автоматически.`);
+      if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
+      reloadTimer.current = window.setTimeout(() => void loadRepos(), 8000);
+    } catch (e) {
+      setError(requestError(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function analyzeByPath(path: string) {
+    const value = path.trim();
+    const normalized = value.startsWith("https://sourcecraft.dev/")
+      ? value.slice("https://sourcecraft.dev/".length).replace(/\/$/, "") : value;
+    const parts = normalized.split("/");
+    if (parts.length !== 2 || parts.some((part) => !/^[\p{L}\p{N}._-]+$/u.test(part))) {
+      setError("Укажите адрес в формате org/slug или ссылку на репозиторий sourcecraft.dev.");
+      return;
+    }
+    const [org, slug] = parts;
+    setBusy("manual");
+    setError(null);
+    setNotice(null);
+    setManualReport(null);
+    try {
+      await call(`/api/v1/me/repos/${encodeURIComponent(org)}/${encodeURIComponent(slug)}/analyze`, { method: "POST" });
+      setNotice(`Доступ к ${org}/${slug} подтверждён. Анализ поставлен в очередь.`);
+      setManualReport(`/repo/${encodeURIComponent(org)}/${encodeURIComponent(slug)}`);
       if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current);
       reloadTimer.current = window.setTimeout(() => void loadRepos(), 8000);
     } catch (e) {
@@ -535,6 +591,7 @@ export function CabinetClient() {
     setBusy(repo.id);
     setError(null);
     setNotice(null);
+    setManualReport(null);
     const form = new FormData();
     form.append("file", file);
     try {
@@ -583,7 +640,9 @@ export function CabinetClient() {
       </section>
 
       {error && <div className="card p-3.5 text-bad text-[13px] border-bad/25 bg-bad-soft">Не удалось выполнить запрос: {error}</div>}
-      {notice && <div className="card p-3.5 text-[13px] border-good/20 bg-good-soft text-good">{notice}</div>}
+      {notice && <div className="card p-3.5 text-[13px] border-good/20 bg-good-soft text-good">
+        {notice}{manualReport && <Link href={manualReport} className="ml-2 underline underline-offset-2">Открыть результат после завершения →</Link>}
+      </div>}
 
       {!me.authenticated ? (
         <LoginCard configured={me.oauth_configured} />
@@ -600,7 +659,8 @@ export function CabinetClient() {
             connect={connect}
             disconnect={disconnect}
           />
-          {me.token_connected && <RepoList repos={repos} busy={busy} onReload={loadRepos} onAnalyze={analyze} onUpload={upload} />}
+          {me.token_connected && <RepoList repos={repos} busy={busy} onReload={loadRepos} onAnalyze={analyze}
+            onAnalyzeByPath={analyzeByPath} onUpload={upload} />}
         </>
       )}
     </div>

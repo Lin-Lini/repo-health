@@ -11,7 +11,7 @@
 | Обход публичного каталога | `discover_catalog` обновляет метаданные, scheduler ставит новые/изменившиеся в ограниченную очередь через `analysis_claims` | `tests/test_screening.py`, `tests/test_queueing.py`, `/api/v1/stats`, `/api/v1/screening` |
 | 6 категорий анализа | `methodology.yaml`: security, code_health, activity, docs, ci, issues | `docs/methodology.md`, `tests/scenarios/test_methodology.py` |
 | Score 0-100, детерминированность, no-data отдельно | `score_snapshot` привязан к `collected_at`, хеш учитывает статусы источников, охват данных и `no_data` отделены от плохой оценки | `tests/test_snapshot.py`, `tests/scenarios/test_methodology.py` |
-| Security только из проверяемых AppSec/SARIF | Коллектор открытых групп SourceCraft AppSec с правами пользователя или службы; SARIF/SBOM для закрытых проектов. Пустой ответ не выдаётся за чистый скан, старые группы на другом коммите не входят в Score, неизвестная дата скана и доля исправленных не выдумываются | Реальный личный прогон: 45 исторических групп демо-репозитория, Security остаётся `no_data`; `tests/test_security_collector.py` |
+| Security только из проверяемых AppSec/SARIF | Коллектор подтверждает успешный скан текущего коммита через `/v1/scans/latest` и `/v1/scans/{scanUuid}`, затем читает группы конкретного скана. Критичность и тип выводятся по именованным фильтрам API, а не по недокументированным числовым enum; доля исправленных остаётся без данных. SARIF/SBOM допускаются для закрытых личных проектов | Личный API-прогон: последнее сканирование демо-репозитория относится к старому коммиту, поэтому Security остаётся `no_data`; `tests/test_security_collector.py` |
 | Рекомендации с причиной, фактами, приоритетом и эффектом | `recommend/rules.yaml`, `recommend/engine.py`, what-if пересчёт | `tests/test_whatif.py`, страница репозитория |
 | Страница анализа репозитория | `web/app/repo/[org]/[slug]/page.tsx`: score, категории, факты, история, отчёты, what-if | HTML smoke, API `/api/v1/repos/{org}/{slug}` |
 | Публичный рейтинг | `web/app/page.tsx`, `/api/v1/leaderboard`: score, лайки, язык, активность, фильтры | API smoke, `/api/v1/languages` |
@@ -20,7 +20,7 @@
 | Персональные результаты видит только запросивший пользователь | `PrivateAnalysis`, `visibility_guard`, текущая проверка прав SourceCraft, персональные снапшоты/история/отчёты | `tests/test_access.py`, `tests/test_private_results.py`, `tests/test_cabinet_integration.py` |
 | Markdown/PDF отчёты | `reports/render.py`, `reports/store.py`, `/report.md`, `/report.pdf` | `tests/test_reports.py`, `docs/examples/lucx-ui-report.md` и `.pdf` |
 | Публичный API и badge | `/api/docs`, `/api/v1/repos/...`, `/badge/{org}/{slug}.svg` | `tests/test_badge.py`, API smoke |
-| Периодический пересчёт и крупные репозитории | scheduler, ограничение очереди, постоянное резервирование задач, общий Redis-лимит API, default/user/heavy queues; известные счётчики файлов/коммитов/байтов включают shallow clone до дорогого клона | `tests/test_large_repo_routing.py`, `tests/test_screening.py`; живой `divkit/divkit`: 17 506 файлов, shallow git, `large`, 91,5 с; фоновые циклы ждут служебный PAT |
+| Периодический пересчёт и крупные репозитории | scheduler, ограничение очереди, постоянное резервирование задач, общий Redis-лимит API, default/user/heavy queues; известные счётчики файлов/коммитов/байтов включают shallow clone до дорогого клона | `tests/test_large_repo_routing.py`, `tests/test_screening.py`; живой `divkit/divkit`: 17 506 файлов, shallow git, `large`, 91,5 с; фоновые циклы ждут действующий серверный Bearer-токен SourceCraft |
 | Воспроизводимый запуск и деплой | Docker Compose, prod compose, Caddy, `repohealth doctor` | `deploy/README.md`, `/api/v1/readiness` |
 
 ## Дополнительные направления
@@ -44,7 +44,7 @@
 - динамика Score и позиции сравнивается только внутри одной версии методики;
 - живые API-проверки прошли для `/api/v1/stats`, `/api/v1/leaderboard`, `/api/v1/compare`, `/report.md`, `/report.pdf`, `/badge/...svg`;
 - интерфейс вручную открыт в браузере: рейтинг, страница репозитория, сравнение, методика, кабинет и подсказка входа;
-- оставшаяся внешняя проверка перед публичным запуском: служебный SourceCraft PAT и Yandex OAuth keys на HTTPS-сервере, `doctor --production --network`, серверный `verify-cli` и живой отзыв прав на закрытый репозиторий. Локальные Yandex ID, персональный PAT, CLI и анализ закрытого репозитория работают; production OAuth пока не проверен.
+- оставшаяся внешняя проверка перед публичным запуском: действующий серверный доступ SourceCraft (PAT либо обновляемый IAM/CI-токен) и Yandex OAuth keys на HTTPS-сервере, `doctor --production --network`, серверный `verify-cli` и живой отзыв прав на закрытый репозиторий. Локальные Yandex ID, персональный PAT, CLI и анализ закрытого репозитория работают; production OAuth пока не проверен.
 
 Подробный аудит логики, исправления и оставшиеся риски: [`audit_2026-09-29.md`](audit_2026-09-29.md).
 
