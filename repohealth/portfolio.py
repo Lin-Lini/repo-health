@@ -29,7 +29,7 @@ def _decline(session: Session, repo: m.Repository, current: m.Score | None) -> d
             continue
         change = explain_change(old, before_snapshot, [], current, after_snapshot, [])
         if change is None:
-            continue
+            return None  # Do not skip an intervening methodology change.
         if (change["cause"] == "evidence" and change["comparable"] and change["delta"] <= -5
                 and current.confidence >= old.confidence - 0.01
                 and any((category["delta"] or 0) < 0 for category in change["category_changes"])):

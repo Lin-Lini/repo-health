@@ -51,6 +51,10 @@ def test_portfolio_alert_requires_public_comparable_evidence():
         session.commit()
         assert already_analyzed_push(session, repo, "a" * 40)
         session.get(m.Snapshot, "snap-old").content_hash = "old"
+        session.get(m.Score, "old").methodology_version = "0"
+        session.commit()
+        assert build_portfolio(session, "team")["alerts"] == []
+        session.get(m.Score, "old").methodology_version = "1"
         session.scalar(select(m.AnalysisRun).where(m.AnalysisRun.score_id == "old")).requested_by = "user"
         session.commit()
         assert build_portfolio(session, "team")["alerts"] == []
