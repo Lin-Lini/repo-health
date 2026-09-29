@@ -44,6 +44,16 @@ function fmtScore(value: number | null | undefined): string {
   return (Math.round(value * 10) / 10).toString();
 }
 
+function changePeriod(from: string, to: string): string {
+  const fromDay = formatDate(from);
+  const toDay = formatDate(to);
+  if (fromDay !== toDay) return `${fromDay} → ${toDay}`;
+  const time = (value: string) => new Date(value).toLocaleTimeString("ru-RU", {
+    hour: "2-digit", minute: "2-digit", timeZone: "UTC",
+  });
+  return `${fromDay} · ${time(from)} → ${time(to)} UTC`;
+}
+
 function ChangePanel({ change }: { change: AnalysisChange | null }) {
   if (!change) return null;
   const resolved = change.recommendation_changes.filter((item) => item.status === "no_longer_triggered");
@@ -55,7 +65,7 @@ function ChangePanel({ change }: { change: AnalysisChange | null }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="change-heading" className="text-[16px] font-semibold">Что изменилось после нового анализа</h2>
-          <p className="text-[12px] text-muted mt-1">{formatDate(change.from)} → {formatDate(change.to)} · {change.cause === "time" ? "факты не изменились; оценка изменилась из-за времени" : "одинаковая методика, новые данные"}</p>
+          <p className="text-[12px] text-muted mt-1">{changePeriod(change.from, change.to)} · {change.cause === "time" ? "оценка изменилась со временем" : "обновились данные"}</p>
         </div>
         {change.comparable && change.delta !== null ? (
           <div className="text-right tabular-nums">
@@ -327,6 +337,9 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
   const comparableHistory = score?.methodology_version
     ? history.filter((point) => point.methodology_version === score.methodology_version)
     : history;
+  const earlierHistory = score?.methodology_version
+    ? history.filter((point) => point.methodology_version !== score.methodology_version && point.total !== null)
+    : [];
   const movement = comparableHistory.length > 1
     ? Math.round(((comparableHistory.at(-1)?.total ?? 0) - (comparableHistory[0]?.total ?? 0)) * 10) / 10
     : null;
@@ -419,10 +432,24 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
             </div>
           </div>
         )}
-        {history.length > 1 && comparableHistory.length < 2 && score && (
-          <div className="text-[12px] text-muted max-w-[190px]">
-            История изменений появится после следующего анализа: прежние оценки рассчитаны по другим правилам.
-          </div>
+        {earlierHistory.length > 0 && comparableHistory.length < 2 && (
+          <details className="group w-full lg:w-[220px] shrink-0 rounded-xl border border-line bg-surface-2/60 text-[12px]">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2.5 font-medium text-ink transition-colors hover:bg-accent-soft focus-ring [&::-webkit-details-marker]:hidden">
+              <span>Прежние оценки <span className="text-muted">({earlierHistory.length})</span></span>
+              <span aria-hidden="true" className="text-accent transition-transform group-open:rotate-180 motion-reduce:transition-none">⌄</span>
+            </summary>
+            <div className="border-t border-line px-3 pb-3 pt-2.5">
+              <p className="text-muted leading-snug">Эти баллы получены по прежней методике. Разницу с текущим Score не считаем.</p>
+              <ul className="mt-2 max-h-[150px] space-y-1 overflow-y-auto tabular-nums">
+                {earlierHistory.toReversed().map((point) => (
+                  <li key={point.day} className="flex justify-between gap-3">
+                    <span className="text-muted">{formatDate(point.day)}</span>
+                    <strong className="font-semibold">{fmtScore(point.total)}</strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </details>
         )}
       </div>
       {score && <div className="mt-4 flex justify-end border-t border-line pt-3">
