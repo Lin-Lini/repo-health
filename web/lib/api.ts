@@ -96,6 +96,20 @@ export interface HistoryImpact {
   category_deltas: { id: string; before: number; after: number; delta: number }[];
 }
 
+export interface AnalysisChange {
+  from: string;
+  to: string;
+  before: number | null;
+  after: number | null;
+  delta: number | null;
+  comparable: boolean;
+  coverage_before: number;
+  coverage_after: number;
+  category_changes: { id: string; before: number | null; after: number | null; delta: number | null; kind: "changed" | "new_data" | "lost_data" }[];
+  metric_changes: { id: string; category: string; title: string; before: string; after: string }[];
+  recommendation_changes: { rule_id: string; title: string; status: "still_open" | "new" | "no_longer_triggered" | "unverifiable" }[];
+}
+
 export interface ScreeningSummary {
   total: number;
   scored: number;
@@ -147,6 +161,7 @@ export interface RepoView {
   } | null;
   history: { day: string; total: number | null; rank: number | null; categories: Record<string, number | null>; methodology_version?: string }[];
   impact: HistoryImpact | null;
+  change: AnalysisChange | null;
 }
 
 async function get<T>(path: string, revalidate = 0, sessionCookie?: string): Promise<T> {

@@ -49,11 +49,11 @@ export default async function MethodologyPage() {
           <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Как устроена оценка</span>
           <h1 className="mt-3 text-[28px] font-semibold tracking-tight sm:text-[36px]">Что показывает Repo Health Score</h1>
           <p className="mt-3 text-[15px] leading-relaxed text-muted">
-            Score описывает состояние репозитория по доступным признакам. Рядом мы показываем достоверность: насколько широко удалось применить методику к этому проекту.
+            Score описывает состояние репозитория по доступным признакам. Рядом мы показываем охват данных: насколько широко удалось применить методику к этому проекту.
           </p>
           <div className="mt-5 flex flex-wrap gap-2 text-[12px]">
             <a href="#how-score-works" className="btn">Как считаем Score ↓</a>
-            <a href="#confidence" className="btn">Что значит достоверность ↓</a>
+            <a href="#confidence" className="btn">Что значит охват данных ↓</a>
           </div>
         </div>
         <div className="method-hero-orbit" aria-hidden="true"><span /><span /><span /></div>
@@ -93,8 +93,8 @@ export default async function MethodologyPage() {
           </div>
           <div className="method-formula-card">
             <div className="method-formula-eyebrow">Охват методики</div>
-            <h3 className="mt-1 text-[16px] font-semibold">Формула достоверности</h3>
-            <div className="method-equation" role="img" aria-label="Достоверность равна сумме весов оценённых категорий, делённой на сумму весов всех категорий, умноженной на 100 процентов">
+            <h3 className="mt-1 text-[16px] font-semibold">Формула охвата данных</h3>
+            <div className="method-equation" role="img" aria-label="Охват данных равен сумме весов оценённых категорий, делённой на сумму весов всех категорий, умноженной на 100 процентов">
               <span className="method-equation-name" aria-hidden="true">D</span>
               <span className="method-equation-equals" aria-hidden="true">=</span>
               <span className="method-fraction" aria-hidden="true">
@@ -109,17 +109,17 @@ export default async function MethodologyPage() {
       </section>
 
       <section id="confidence" className="card scroll-mt-20 p-5 sm:p-7">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent">02 / Достоверность</span>
+        <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent">02 / Охват данных</span>
         <h2 className="mt-1 text-[21px] font-semibold tracking-tight">Сколько методики удалось применить</h2>
         <p className="mt-2 max-w-[750px] text-[14px] leading-relaxed text-muted">
-          Достоверность — доля суммарного веса категорий, для которых хватило данных. Например, если оценены код (21%), активность (18%) и документация (17%), показатель равен 56%.
+          Охват данных — доля суммарного веса категорий, для которых хватило данных. Например, если оценены код (21%), активность (18%) и документация (17%), показатель равен 56%.
         </p>
         <div className="my-5 rounded-xl border border-accent/25 bg-accent-soft px-4 py-3 text-[13px] leading-relaxed">
           <strong>Важно:</strong> 56% не означает «Score верен с вероятностью 56%». Это мера охвата категорий, а не статистическая гарантия точности или оценка качества самого проекта. Даже 100% не гарантируют безошибочность исходных данных.
         </div>
         <ConfidenceExplorer categories={categories.map(({ id, title, weight }) => ({ id, title, weight }))} />
         <p className="mt-4 text-[12.5px] leading-relaxed text-muted">
-          Сравнивайте Score внимательнее, если достоверность у проектов сильно различается: оценки могут опираться на разные наборы категорий.
+          Сравнивайте Score внимательнее, если охват данных у проектов сильно различается: оценки могут опираться на разные наборы категорий.
         </p>
       </section>
 
@@ -127,7 +127,7 @@ export default async function MethodologyPage() {
         <div className="card p-5">
           <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Нет данных</div>
           <h2 className="mt-2 text-[16px] font-semibold">Мы не знаем, есть ли признак</h2>
-          <p className="mt-2 text-[13px] leading-relaxed text-muted">Неизвестная метрика не получает ноль. Если данных по категории недостаточно, её исключаем из Score — и достоверность снижается.</p>
+          <p className="mt-2 text-[13px] leading-relaxed text-muted">Неизвестная метрика не получает ноль. Если данных по категории недостаточно, её исключаем из Score — и охват данных снижается.</p>
         </div>
         <div className="card p-5">
           <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Подтверждённое отсутствие</div>
@@ -198,8 +198,8 @@ export default async function MethodologyPage() {
                 <p>В расчёте участвуют только оценённые категории. Их итоговый балл — от 0 до 100.</p>
               </div>
               <div className="method-rule-card">
-                <div className="method-formula-eyebrow">04 / Достоверность</div>
-                <div className="method-rule-equation" role="img" aria-label="Достоверность равна сумме весов оценённых категорий, делённой на сумму весов всех категорий, умноженной на 100 процентов">
+                <div className="method-formula-eyebrow">04 / Охват данных</div>
+                <div className="method-rule-equation" role="img" aria-label="Охват данных равен сумме весов оценённых категорий, делённой на сумму весов всех категорий, умноженной на 100 процентов">
                   <span className="method-rule-symbol" aria-hidden="true">D</span><span aria-hidden="true">=</span>
                   <span className="method-fraction" aria-hidden="true"><span>Σ W<sub>c</sub> оценённых</span><span>Σ W<sub>c</sub> всех</span></span>
                   <span className="method-rule-threshold" aria-hidden="true">× 100%</span>
@@ -219,7 +219,7 @@ export default async function MethodologyPage() {
               <span><b>S<sub>c</sub><sup>0</sup></b> — базовый балл</span>
               <span><b>S<sub>c</sub></b> — итоговый балл</span>
               <span><b>W<sub>c</sub></b> — вес категории</span>
-              <span><b>D</b> — достоверность</span>
+              <span><b>D</b> — охват данных</span>
             </div>
           </div>
         </details>

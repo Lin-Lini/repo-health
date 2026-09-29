@@ -37,10 +37,10 @@ export function ConfidenceExplorer({ categories }: { categories: CategoryWeight[
         </div>
         <div className="rounded-xl border border-line bg-surface px-4 py-2 text-right shadow-sm" aria-live="polite" aria-atomic="true">
           <div className="text-[26px] font-bold leading-none tabular-nums text-accent">{confidence}%</div>
-          <div className="mt-1 text-[11px] text-muted">достоверность</div>
+          <div className="mt-1 text-[11px] text-muted">охват данных</div>
         </div>
       </div>
-      <div className="mt-5 flex h-3 overflow-hidden rounded-full bg-surface border border-line" role="img" aria-label={`Достоверность оценки: ${confidence}%`}>
+      <div className="mt-5 flex h-3 overflow-hidden rounded-full bg-surface border border-line" role="img" aria-label={`Охват данных оценки: ${confidence}%`}>
         {categories.map((category) => (
           <span
             key={category.id}

@@ -115,6 +115,20 @@ def test_public_view_keeps_personal_analysis_separate(session):
     assert personal["last_run"]["trigger"] == "user"
 
 
+def test_public_view_does_not_expose_personal_score_from_stale_pointer(session):
+    repo = m.Repository(id="public-id", org_slug="org", slug="public", web_url="https://example.invalid/public",
+                        visibility="public", is_active=True)
+    session.add(repo)
+    session.commit()
+    now = datetime.now(UTC)
+    _score(session, repo, None, 70.0, now - timedelta(days=1))
+    _score(session, repo, "alice", 90.0, now)
+    public = build_repo_view(session, "org", "public")
+    assert public["score"] is None
+    assert public["snapshot"] is None
+    assert public["change"] is None
+
+
 def test_my_analyses_uses_personal_score_not_shared_pointer(session):
     user = m.User(id="alice", yandex_id="alice", login="alice")
     repo = m.Repository(id="public-id", org_slug="org", slug="public", web_url="https://example.invalid/public",

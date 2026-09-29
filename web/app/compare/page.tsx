@@ -43,7 +43,7 @@ function CompareSummary({ repos }: { repos: RepoSummary[] }) {
         <div className="mt-1 text-[13px] text-muted">Повторяющиеся слабые категории выделены в таблице.</div>
       </div>}
       <div className="card p-4">
-        <div className="text-[12px] text-muted">Достоверность</div>
+        <div className="text-[12px] text-muted">Охват данных</div>
         <div className="mt-1 text-[18px] font-semibold">{minConfidence !== null ? `${minConfidence}%` : "—"}</div>
         <div className="mt-1 text-[13px] text-muted">Минимальный охват категорий среди проектов. Это не вероятность точности Score. <Link href="/methodology#confidence" className="link">Подробнее</Link></div>
       </div>
@@ -72,7 +72,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
       {s.repos !== undefined && !tooMany && !duplicate && <CompareSelectionSync names={names} />}
       <div>
         <h1 className="text-[22px] font-semibold tracking-tight">Сравнение</h1>
-        <p className="text-muted mt-1">До пяти репозиториев в одном профиле Score, категорий, достоверности и активности.</p>
+        <p className="text-muted mt-1">До пяти репозиториев в одном профиле Score, категорий, охвата данных и активности.</p>
       </div>
 
       <section className="card p-4">
@@ -190,7 +190,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
                     ))}
                   </tr>
                   <tr>
-                    <td className="text-muted" title="Доля веса категорий, для которых хватило данных; не вероятность точности Score">Достоверность</td>
+                    <td className="text-muted" title="Доля веса категорий, для которых хватило данных; не вероятность точности Score">Охват данных</td>
                     {data.repositories.map((r) => (
                       <td key={r.id} className="tabular-nums">
                         {r.confidence !== null ? `${Math.round(r.confidence * 100)}%` : "—"}

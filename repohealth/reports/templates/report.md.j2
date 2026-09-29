@@ -10,7 +10,7 @@
 |---|---|
 {% if v.score and v.score.total is not none %}
 | **Repo Health Score** | **{{ v.score.total }} / 100** — {{ v.score.verdict }} |
-| Достоверность | {{ (v.score.confidence * 100) | round | int }}% (метрик с данными: {{ v.score.coverage_pct }}%) |
+| Охват данных | {{ (v.score.confidence * 100) | round | int }}% (метрик с данными: {{ v.score.coverage_pct }}%) |
 {% else %}
 | **Repo Health Score** | не рассчитан — {{ v.score.verdict if v.score else 'анализ не выполнен' }} |
 {% endif %}

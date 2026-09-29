@@ -139,7 +139,7 @@ function JourneyPanel({ stats, repos }: { stats: Awaited<ReturnType<typeof api.s
           <div className="text-[12px] text-accent font-medium">SourceCraft Repo Health</div>
           <h1 className="text-[24px] font-semibold tracking-tight mt-1">Рейтинг здоровья репозиториев</h1>
           <p className="text-muted mt-1.5">
-            Score, достоверность и риски по данным SourceCraft. Оценки сообщества показаны отдельно и не входят в Score.
+            Score, охват данных и риски по данным SourceCraft. Оценки сообщества показаны отдельно и не входят в Score.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -200,10 +200,10 @@ function QualitySnapshot({ repos }: { repos: RepoSummary[] }) {
     const cat = attention.categories?.[id];
     return !cat || cat.status !== "ok" || cat.score === null;
   }).map((id) => CATEGORY_TINY[id]);
-  const attentionMeta = `${Math.round((attention.confidence ?? 0) * 100)}% достоверность${missing.length ? ` · нет данных: ${missing.slice(0, 3).join(", ")}` : ""}`;
+  const attentionMeta = `Охват данных ${Math.round((attention.confidence ?? 0) * 100)}%${missing.length ? ` · нет данных: ${missing.slice(0, 3).join(", ")}` : ""}`;
   const compare = scored.slice(0, 3).map((r) => r.full_name);
   const items = [
-    { label: "Лучший на странице", repo: leader, value: leader.total, meta: `${Math.round((leader.confidence ?? 0) * 100)}% достоверность` },
+    { label: "Лучший на странице", repo: leader, value: leader.total, meta: `Охват данных ${Math.round((leader.confidence ?? 0) * 100)}%` },
     { label: "Свежий анализ на странице", repo: latest, value: latest.total, meta: relativeDays(latest.last_analyzed_at) },
     { label: "Данные требуют внимания", repo: attention, value: attention.total, meta: attentionMeta },
   ];
@@ -257,7 +257,7 @@ function Row({ repo, showRank }: { repo: RepoSummary; showRank: boolean }) {
           <span className="text-[17px] font-semibold tabular-nums leading-none" style={{ color: scoreColor(repo.total) }}>
             {repo.total ?? "—"}
           </span>
-          {repo.confidence !== null && <span className="text-[11px] text-muted tabular-nums" title="Достоверность: доля веса категорий, для которых хватило данных; не вероятность точности Score">
+          {repo.confidence !== null && <span className="text-[11px] text-muted tabular-nums" title="Охват данных: доля веса категорий, для которых хватило данных; не вероятность точности Score">
             {Math.round(repo.confidence * 100)}%
           </span>}
         </div>
@@ -297,7 +297,7 @@ function MobileRepoCard({ repo, showRank }: { repo: RepoSummary; showRank: boole
           <div className="text-[24px] font-bold tabular-nums leading-none" style={{ color: scoreColor(repo.total) }}>
             {repo.total ?? "—"}
           </div>
-          <div className="text-[11.5px] text-muted mt-1" title="Доля веса категорий, для которых хватило данных; не вероятность точности Score">{repo.confidence === null ? "не оценён" : `${Math.round(repo.confidence * 100)}% достоверность`}</div>
+          <div className="text-[11.5px] text-muted mt-1" title="Доля веса категорий, для которых хватило данных; не вероятность точности Score">{repo.confidence === null ? "не оценён" : `Охват данных ${Math.round(repo.confidence * 100)}%`}</div>
         </div>
       </div>
       <CategoryStrip repo={repo} />
@@ -366,7 +366,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
       <div id="catalog" className="flex items-end justify-between gap-4 flex-wrap pt-1">
         <div>
           <h2 className="text-[18px] font-semibold tracking-tight">Каталог репозиториев</h2>
-          <p className="text-muted text-[13px] mt-1">Score, категории и динамика по данным SourceCraft. <Link href="/methodology#confidence" className="link">Что значит достоверность?</Link></p>
+          <p className="text-muted text-[13px] mt-1">Score, категории и динамика по данным SourceCraft. <Link href="/methodology#confidence" className="link">Что значит охват данных?</Link></p>
         </div>
         {stats && <StatCard label="средний Score по оценённым" value={stats.average_score ?? "—"} />}
       </div>
@@ -454,7 +454,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
               <th className="text-center" title="Добавить репозиторий к сравнению">Выбрать</th>
               <th>Место</th>
               <th>Репозиторий</th>
-              <th title="Score и достоверность оценки">Score</th>
+              <th title="Score и охват данных">Score</th>
               <th className="!px-2 w-[300px]">
                 <div className="flex gap-[3px]">
                   {CATEGORY_ORDER.map((id) => (

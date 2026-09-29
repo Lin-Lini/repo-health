@@ -415,4 +415,4 @@ def explain_formula(res: ScoreResult) -> str:
     no_data = [c.title for c in res.categories.values() if c.status != "ok"]
     tail = f" Категории без данных ({', '.join(no_data)}) исключены из расчёта, их вес перераспределён." if no_data else ""
     return (f"Score = ({terms}) / {denom} = {res.total}. "
-            f"Достоверность {res.confidence:.0%} — доля веса категорий, по которым есть данные.{tail}")
+            f"Охват данных {res.confidence:.0%} — доля веса категорий, по которым есть данные.{tail}")

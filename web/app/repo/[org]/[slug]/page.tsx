@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
-import { API_BASE, api, CATEGORY_SHORT, formatDate, relativeDays, scoreColor, type Category, type Fact, type HistoryImpact, type RepoView } from "@/lib/api";
+import { API_BASE, api, CATEGORY_SHORT, formatDate, relativeDays, scoreColor, type AnalysisChange, type Category, type Fact, type RepoView } from "@/lib/api";
 import { NoDataIcon, ScoreRing } from "@/components/ScoreRing";
 import { CategoryGrid } from "@/components/CategoryGrid";
 import { Recommendations } from "@/components/WhatIf";
@@ -42,39 +42,56 @@ function fmtScore(value: number | null | undefined): string {
   return (Math.round(value * 10) / 10).toString();
 }
 
-function ImpactPanel({ impact }: { impact: HistoryImpact | null }) {
-  if (!impact) return null;
+function ChangePanel({ change }: { change: AnalysisChange | null }) {
+  if (!change) return null;
+  const resolved = change.recommendation_changes.filter((item) => item.status === "no_longer_triggered");
+  const unverifiable = change.recommendation_changes.filter((item) => item.status === "unverifiable");
+  const added = change.recommendation_changes.filter((item) => item.status === "new");
+  const stillOpen = change.recommendation_changes.filter((item) => item.status === "still_open").length;
   return (
-    <section className="card p-4 flex items-center gap-5 flex-wrap border-l-[3px] border-l-accent">
-      <div className="min-w-[220px]">
-        <div className="text-[12px] text-muted">Изменение за период</div>
-        <div className="mt-1 flex items-baseline gap-2.5">
-          <span className="text-[26px] font-bold tabular-nums leading-none" style={{ color: scoreColor(impact.after) }}>
-            {fmtScore(impact.after)}
-          </span>
-          <span className="text-muted text-[13px]">
-            было {fmtScore(impact.before)} · <Delta value={impact.delta} />
-          </span>
+    <section className="card p-4 sm:p-5 border-l-[3px] border-l-accent" aria-labelledby="change-heading">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="change-heading" className="text-[16px] font-semibold">Что изменилось после нового анализа</h2>
+          <p className="text-[12px] text-muted mt-1">{formatDate(change.from)} → {formatDate(change.to)} · одинаковая методика, новые данные</p>
         </div>
-      </div>
-      <div className="h-10 w-px bg-line hidden md:block" />
-      <div className="flex-1 min-w-[280px]">
-        <div className="text-[13px] font-medium">Что изменилось заметнее всего</div>
-        {impact.category_deltas.length ? (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {impact.category_deltas.map((c) => (
-              <span key={c.id} className="pill bg-surface-2 border-line text-muted">
-                {CATEGORY_SHORT[c.id]}: {fmtScore(c.before)} → {fmtScore(c.after)} <Delta value={c.delta} />
-              </span>
-            ))}
+        {change.comparable && change.delta !== null ? (
+          <div className="text-right tabular-nums">
+            <span className="text-[20px] font-bold" style={{ color: scoreColor(change.after) }}>{fmtScore(change.before)} → {fmtScore(change.after)}</span>
+            <span className="ml-2 text-[13px]"><Delta value={change.delta} /></span>
           </div>
-        ) : (
-          <p className="text-muted text-[12.5px] mt-1.5">Основной вклад дали несколько небольших изменений в разных метриках.</p>
-        )}
+        ) : <span className="pill bg-warn-soft text-warn border-warn/25">Score несопоставим: набор категорий изменился</span>}
       </div>
-      <div className="text-[12px] text-muted">
-        {formatDate(impact.from)} → {formatDate(impact.to)}
+      <div className="mt-4 flex flex-wrap gap-2 text-[12px]">
+        <span className="pill bg-surface-2 border-line text-muted">Охват данных: {change.coverage_before}% → {change.coverage_after}%</span>
+        {change.category_changes.map((item) => (
+          <span key={item.id} className="pill bg-surface-2 border-line text-muted">
+            {CATEGORY_SHORT[item.id] ?? item.id}: {item.kind === "new_data" ? "появились данные" : item.kind === "lost_data" ? "данные недоступны" : <>{fmtScore(item.before)} → {fmtScore(item.after)} <Delta value={item.delta} /></>}
+          </span>
+        ))}
       </div>
+      {change.metric_changes.length > 0 && (
+        <details className="mt-4 group border-t border-line pt-3">
+          <summary className="cursor-pointer text-[13px] font-medium text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">Какие факты изменились <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90 motion-reduce:transition-none">›</span></summary>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2 text-[12.5px]">
+            {change.metric_changes.map((item) => <li key={item.id} className="rounded-lg bg-surface-2 px-3 py-2">
+              <span className="text-muted">{item.title}</span><br /><b>{item.before}</b> → <b>{item.after}</b>
+            </li>)}
+          </ul>
+        </details>
+      )}
+      {(resolved.length > 0 || added.length > 0 || unverifiable.length > 0 || stillOpen > 0) && (
+        <div className="mt-4 border-t border-line pt-3 text-[12.5px]">
+          <div className="font-medium">Рекомендации после проверки</div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {resolved.map((item) => <span key={item.rule_id} className="pill bg-good-soft text-good border-good/20">Больше не срабатывает: {item.title}</span>)}
+            {added.map((item) => <span key={item.rule_id} className="pill bg-warn-soft text-warn border-warn/25">Новая: {item.title}</span>)}
+            {unverifiable.map((item) => <span key={item.rule_id} className="pill bg-surface-2 border-line text-muted">Нет данных для проверки: {item.title}</span>)}
+            {stillOpen > 0 && <span className="pill bg-surface-2 border-line text-muted">По-прежнему актуальны: {stillOpen}</span>}
+          </div>
+          {resolved.length > 0 && <p className="mt-2 text-muted">Рекомендация перестала срабатывать на новых данных. Это не доказывает, что причина устранена навсегда.</p>}
+        </div>
+      )}
     </section>
   );
 }
@@ -143,6 +160,36 @@ function FactValue({ value }: { value: unknown }) {
   return <>{String(value)}</>;
 }
 
+function sourceTime(section: unknown, key: string): string | null {
+  if (!section || typeof section !== "object") return null;
+  const value = (section as Record<string, unknown>)[key];
+  return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;
+}
+
+function FreshnessPanel({ snapshot }: { snapshot: RepoView["snapshot"] }) {
+  if (!snapshot) return null;
+  const scanAt = sourceTime(snapshot.sections.security, "last_scan_at");
+  const ci = snapshot.sections.ci;
+  const runs = ci && typeof ci === "object" ? (ci as Record<string, unknown>).runs : null;
+  const completed = Array.isArray(runs) ? runs.map((run) => sourceTime(run, "finished_at")).filter((v): v is string => v !== null) : [];
+  const lastCiAt = completed.length ? completed.sort((a, b) => Date.parse(b) - Date.parse(a))[0] : null;
+  return (
+    <div className="grid gap-2 sm:grid-cols-3" aria-label="Возраст исходных данных">
+      {[
+        { label: "Сбор сведений", at: snapshot.collected_at, empty: "—", note: "Дата получения данных сервисом" },
+        { label: "Сканирование безопасности", at: scanAt, empty: "дата неизвестна", note: "Дата последнего скана, если доступна" },
+        { label: "Завершённый запуск CI", at: lastCiAt, empty: "дата неизвестна", note: "Дата последнего доступного запуска" },
+      ].map((item) => (
+        <div key={item.label} className="card-flat p-3.5">
+          <div className="text-[11.5px] text-muted">{item.label}</div>
+          <div className="mt-1 font-semibold tabular-nums text-[13px]">{item.at ? formatDate(item.at) : item.empty}</div>
+          <div className="mt-1 text-[11px] text-muted">{item.note}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function StatusDot({ tone }: { tone: "good" | "warn" | "bad" | "none" }) {
   const color = tone === "good" ? "text-good" : tone === "warn" ? "text-warn" : tone === "bad" ? "text-bad" : "text-none";
   return <span className={`score-dot ${color} mt-[5px] shrink-0`} />;
@@ -203,7 +250,7 @@ function DecisionPanel({
             </div>
           </div>
           <div>
-            <div className="text-[11.5px] text-muted" title="Доля веса категорий, для которых хватило данных; не вероятность точности Score">Достоверность</div>
+            <div className="text-[11.5px] text-muted" title="Доля веса категорий, для которых хватило данных; не вероятность точности Score">Охват данных</div>
             <div className="font-semibold mt-0.5">{confidence !== null ? `${confidence}%` : "—"}</div>
           </div>
           <div>
@@ -288,7 +335,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
             <div className="text-[19px] font-semibold">{score?.verdict ?? "Анализ не выполнен"}</div>
             {score && (
               <div className="text-muted text-[13px] mt-1">
-                Достоверность <b className="text-ink">{Math.round(score.confidence * 100)}%</b> — доля веса категорий, для которых хватило данных; не вероятность точности Score
+                Охват данных <b className="text-ink">{Math.round(score.confidence * 100)}%</b> — доля веса категорий, для которых хватило данных; не вероятность точности Score
                 {noDataCount > 0 && <> · показателей без данных: {noDataCount}</>}
                 . <Link href="/methodology#confidence" className="link">Как это работает</Link>
               </div>
@@ -333,7 +380,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
         )}
       </div>
 
-      <ImpactPanel impact={view.impact} />
+      <ChangePanel change={view.change} />
 
       <DecisionPanel repo={repo} score={score} categories={categories} recommendations={recommendations} org={org} slug={slug} />
 
@@ -438,6 +485,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
               label: "Сбор данных",
               content: (
                 <div className="space-y-4">
+                  <FreshnessPanel snapshot={snapshot} />
                   <div className="card overflow-hidden">
                     <table className="tbl">
                       <thead>

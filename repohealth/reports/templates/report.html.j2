@@ -75,7 +75,7 @@
     <div>
       <div class="verdict">{{ v.score.verdict if v.score else 'Анализ не выполнен' }}</div>
       <div class="meta">
-        Достоверность {{ (v.score.confidence * 100) | round | int if v.score else 0 }}% ·
+        Охват данных {{ (v.score.confidence * 100) | round | int if v.score else 0 }}% ·
         метрик с данными {{ v.score.coverage_pct if v.score else 0 }}% ·
         язык {{ v.repository.language or 'не определён' }} ·
         активность {{ v.repository.last_updated | dt(true) }} ·

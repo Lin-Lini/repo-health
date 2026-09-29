@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from repohealth.db import models as m
+from repohealth.change_explain import explain_change
 from repohealth.format import fmt_value
 
 CATEGORY_ORDER = ["security", "code_health", "activity", "docs", "ci", "issues"]
@@ -40,7 +41,7 @@ def verdict(total: float | None, flags: list[str], confidence: float | None = No
 
 FLAG_TITLES = {
     "empty_repository": "Пустой репозиторий",
-    "low_confidence": "Низкая достоверность: доступно меньше трёх категорий",
+    "low_confidence": "Малый охват данных: доступно меньше трёх категорий",
     "artificial_activity": "Признаки искусственной активности",
     "ci_access_restricted": "Запуски CI недоступны: оценка по конфигурации и проверкам pull request",
 }
@@ -126,6 +127,7 @@ def _assemble(repo: dict[str, Any], score: dict[str, Any] | None, snapshot: dict
         "last_run": last_run,
         "history": history,
         "impact": history_impact(history),
+        "change": None,
     }
 
 
@@ -172,9 +174,40 @@ def build_repo_view(session: Session, org: str, slug: str, user_id: str | None =
         run = session.scalar(select(m.AnalysisRun).where(m.AnalysisRun.repo_id == repo.id,
             m.AnalysisRun.requested_by.is_(None)).order_by(m.AnalysisRun.created_at.desc()).limit(1))
         hist = session.scalars(select(m.ScoreHistory).where(m.ScoreHistory.repo_id == repo.id).order_by(m.ScoreHistory.day.asc())).all()
+        if score_row:
+            source_run = session.get(m.AnalysisRun, snap_row.run_id) if snap_row and snap_row.run_id else session.scalar(
+                select(m.AnalysisRun).where(m.AnalysisRun.score_id == score_row.id,
+                                            m.AnalysisRun.repo_id == repo.id,
+                                            m.AnalysisRun.requested_by.is_(None)).limit(1))
+            if source_run is None or source_run.requested_by is not None or source_run.repo_id != repo.id:
+                score_row = None
+                snap_row = session.scalar(
+                    select(m.Snapshot).join(m.AnalysisRun, m.AnalysisRun.id == m.Snapshot.run_id)
+                    .where(m.Snapshot.repo_id == repo.id, m.AnalysisRun.requested_by.is_(None))
+                    .order_by(m.Snapshot.collected_at.desc()).limit(1))
     rec_rows = session.scalars(
         select(m.Recommendation).where(m.Recommendation.score_id == score_row.id).order_by(m.Recommendation.priority.desc())
     ).all() if score_row else []
+    change = None
+    if score_row and snap_row:
+        prior = session.execute(
+            select(m.Score, m.Snapshot)
+            .join(m.Snapshot, m.Snapshot.id == m.Score.snapshot_id)
+            .join(m.AnalysisRun, m.AnalysisRun.score_id == m.Score.id)
+            .where(m.Score.repo_id == repo.id,
+                   m.Score.methodology_version == score_row.methodology_version,
+                   m.Snapshot.collected_at < snap_row.collected_at,
+                   m.Snapshot.content_hash != snap_row.content_hash,
+                   m.AnalysisRun.requested_by == (user_id if use_personal else None))
+            .order_by(m.Snapshot.collected_at.desc()).limit(1)
+        ).first()
+        if prior:
+            previous_score, previous_snapshot = prior
+            previous_recommendations = session.scalars(
+                select(m.Recommendation).where(m.Recommendation.score_id == previous_score.id)
+            ).all()
+            change = explain_change(previous_score, previous_snapshot, previous_recommendations,
+                                    score_row, snap_row, rec_rows)
 
     score = None if score_row is None else {
         "id": score_row.id, "total": score_row.total, "confidence": score_row.confidence,
@@ -208,7 +241,16 @@ def build_repo_view(session: Session, org: str, slug: str, user_id: str | None =
     }
     history = hist if use_personal else [{"day": h.day, "total": h.total, "rank": h.rank,
                                           "categories": h.categories, "methodology_version": h.methodology_version} for h in hist]
-    return _assemble(repo_dict, score, snapshot, recommendations, last_run, history)
+    view = _assemble(repo_dict, score, snapshot, recommendations, last_run, history)
+    view["change"] = change
+    # Daily history may contain methodology-only rescoring of the same snapshot.
+    # Show a delta in the report only when two real analyses are comparable.
+    view["impact"] = None if not change or not change["comparable"] or change["delta"] is None else {
+        "from": change["from"], "to": change["to"], "before": change["before"], "after": change["after"],
+        "delta": change["delta"],
+        "category_deltas": [item for item in change["category_changes"] if item["delta"] is not None][:3],
+    }
+    return view
 
 
 def view_from_score(snapshot: Any, result: Any) -> dict[str, Any]:
