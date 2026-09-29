@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from repohealth.change_explain import explain_change
 from repohealth.db import models as m
 from repohealth.format import fmt_value
+from repohealth.metric_evidence import missing_metric_facts
 
 CATEGORY_ORDER = ["security", "code_health", "activity", "docs", "ci", "issues"]
 
@@ -105,6 +106,13 @@ def _assemble(repo: dict[str, Any], score: dict[str, Any] | None, snapshot: dict
             "reason": cat.get("reason", ""), "gates": cat.get("gates", []), "modifiers": cat.get("modifiers", []),
             "metrics": metrics,
         })
+    derived_facts, derived_links = missing_metric_facts(repo, score, snapshot)
+    if derived_facts and snapshot is not None:
+        snapshot = {**snapshot, "facts": [*(snapshot.get("facts") or []), *derived_facts]}
+        for category in categories:
+            for metric in category["metrics"]:
+                if metric["id"] in derived_links:
+                    metric["evidence"] = [*metric["evidence"], derived_links[metric["id"]]]
     return {
         "repository": repo,
         "score": None if score is None else {
@@ -218,7 +226,7 @@ def build_repo_view(session: Session, org: str, slug: str, user_id: str | None =
         "id": snap_row.id, "collected_at": snap_row.collected_at, "content_hash": snap_row.content_hash,
         "size_class": snap_row.size_class, "coverage": snap_row.coverage,
         "facts": snap_row.data.get("facts", []),
-        "sections": {k: v for k, v in snap_row.data.items() if k not in ("facts", "coverage", "meta")},
+        "sections": {k: v for k, v in snap_row.data.items() if k not in ("facts", "coverage")},
     }
     recommendations = [{
         "id": r.id, "rule_id": r.rule_id, "category": r.category, "priority": r.priority, "severity": r.severity,
@@ -269,7 +277,7 @@ def view_from_score(snapshot: Any, result: Any) -> dict[str, Any]:
     snap = {"id": None, "collected_at": snapshot.collected_at, "content_hash": snapshot.content_hash(),
             "size_class": snapshot.size_class, "coverage": payload.get("coverage", {}),
             "facts": payload.get("facts", []),
-            "sections": {k: v for k, v in payload.items() if k not in ("facts", "coverage", "meta")}}
+            "sections": {k: v for k, v in payload.items() if k not in ("facts", "coverage")}}
     return _assemble(repo, score, snap, result.recommendations, None, [])
 
 

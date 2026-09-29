@@ -54,6 +54,20 @@ def test_private_repo_visible_to_owner(monkeypatch):
     visibility_guard(request_with("u1"), session, PRIVATE)
 
 
+def test_newly_private_repo_falls_back_to_current_personal_access(monkeypatch):
+    repo = SimpleNamespace(id="r", visibility="public", is_active=True)
+
+    def revoked(_session, current):
+        current.visibility = "private"
+        current.is_active = False
+        raise HTTPException(404)
+
+    monkeypatch.setattr("repohealth.public_visibility.verify_public_repo", revoked)
+    monkeypatch.setattr("repohealth.api.auth._current_sourcecraft_access", lambda session, user, repo: True)
+    session = FakeSession(user=SimpleNamespace(id="u1"), owned=SimpleNamespace(run_id="run1"))
+    visibility_guard(request_with("u1"), session, repo)
+
+
 def test_private_repo_hidden_after_access_revoked(monkeypatch):
     monkeypatch.setattr("repohealth.api.auth._current_sourcecraft_access", lambda session, user, repo: False)
     session = FakeSession(user=SimpleNamespace(id="u1"), owned=SimpleNamespace(run_id="run1"))

@@ -20,6 +20,7 @@ from repohealth.config import get_settings
 from repohealth.db import models as m
 from repohealth.db.session import get_sessionmaker
 from repohealth.logging import configure_logging
+from repohealth.public_visibility import public_scope, verify_public_repo
 from repohealth.views import CATEGORY_ORDER, build_repo_view, personal_history
 
 configure_logging()
@@ -137,7 +138,7 @@ def stats(session: DB) -> dict:
     from repohealth.screening import screening_summary
 
     settings = get_settings()
-    public = (m.Repository.is_active.is_(True), m.Repository.visibility == "public")
+    public = public_scope(session)
     total = session.scalar(select(func.count()).select_from(m.Repository).where(*public))
     scored = session.scalar(select(func.count()).select_from(m.Repository).where(*public, m.Repository.current_total.is_not(None)))
     by_tier = dict(session.execute(select(m.Repository.tier, func.count()).where(*public).group_by(m.Repository.tier)).all())
@@ -230,10 +231,10 @@ def methodology_markdown() -> str:
 
 
 # ----------------------------------------------------------------- рейтинг
-def _leaderboard_statement(language: str | None, include_unscored: bool, min_confidence: float,
+def _leaderboard_statement(session: Session, language: str | None, include_unscored: bool, min_confidence: float,
                            with_ci: bool | None, security_status: str | None, q: str | None):
     """Keep the list and its pagination count on exactly the same filters."""
-    stmt = select(m.Repository).where(m.Repository.is_active.is_(True), m.Repository.visibility == "public")
+    stmt = select(m.Repository).where(*public_scope(session))
     if not include_unscored:
         stmt = stmt.where(m.Repository.current_total.is_not(None))
     if min_confidence > 0:
@@ -272,7 +273,7 @@ def leaderboard_count(
     security_status: Literal["ok", "issues", "no_data"] | None = None,
     q: str | None = Query(None),
 ) -> dict[str, int]:
-    stmt = _leaderboard_statement(language, include_unscored, min_confidence, with_ci, security_status, q)
+    stmt = _leaderboard_statement(session, language, include_unscored, min_confidence, with_ci, security_status, q)
     return {"total": session.scalar(select(func.count()).select_from(stmt.subquery())) or 0}
 
 
@@ -290,7 +291,7 @@ def leaderboard(
     page_size: int = Query(50, ge=1, le=200),
 ) -> list[RepoSummary]:
     """Рейтинг здоровья. Здоровье — главный фактор: лайки только вторичная сортировка и отдельная колонка."""
-    stmt = _leaderboard_statement(language, include_unscored, min_confidence, with_ci, security_status, q)
+    stmt = _leaderboard_statement(session, language, include_unscored, min_confidence, with_ci, security_status, q)
     order = {
         "score": _global_score_order(),
         "likes": (m.Repository.likes_total.desc(), m.Repository.current_total.desc().nullslast()),
@@ -301,8 +302,7 @@ def leaderboard(
     if sort == "score" and rows:
         global_ranks = (select(m.Repository.id.label("repo_id"),
                                func.row_number().over(order_by=_global_score_order()).label("place"))
-                        .where(m.Repository.is_active.is_(True), m.Repository.visibility == "public",
-                               m.Repository.current_total.is_not(None)).subquery())
+                        .where(*public_scope(session), m.Repository.current_total.is_not(None)).subquery())
         rank_map = dict(session.execute(select(global_ranks.c.repo_id, global_ranks.c.place)
                                         .where(global_ranks.c.repo_id.in_([r.id for r in rows]))).all())
     out = [_summary(r, rank_map.get(r.id)) for r in rows]
@@ -333,7 +333,7 @@ def leaderboard(
 @app.get("/api/v1/languages", tags=["Рейтинг"])
 def languages(session: DB) -> list[dict]:
     rows = session.execute(
-        select(m.Repository.language, func.count()).where(m.Repository.is_active.is_(True), m.Repository.visibility == "public", m.Repository.current_total.is_not(None))
+        select(m.Repository.language, func.count()).where(*public_scope(session), m.Repository.current_total.is_not(None))
         .group_by(m.Repository.language).order_by(func.count().desc())
     ).all()
     return [{"language": lang or "none", "count": n} for lang, n in rows]
@@ -357,6 +357,7 @@ def compare(session: DB, repos: str = Query(..., description="Список че�
         repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug))
         if repo is None or repo.visibility != "public" or not repo.is_active:
             raise HTTPException(404, f"репозиторий {name} не найден")
+        verify_public_repo(session, repo)
         selected.append(repo)
         score = session.get(m.Score, repo.current_score_id) if repo.current_score_id else None
         versions.append(score.methodology_version if score else None)
@@ -505,6 +506,7 @@ def trigger_analysis(org: str, slug: str, session: DB) -> dict:
                                               m.Repository.visibility == "public", m.Repository.is_active.is_(True)))
     if repo is None:
         raise HTTPException(404, "публичный репозиторий не найден в индексе сервиса")
+    verify_public_repo(session, repo)
     cooldown = timedelta(minutes=get_settings().manual_cooldown_minutes)
     if repo and repo.last_analyzed_at and repo.last_analyzed_at > datetime.now(UTC) - cooldown:
         left = int((repo.last_analyzed_at + cooldown - datetime.now(UTC)).total_seconds() // 60) + 1
@@ -547,6 +549,8 @@ def repo_report(org: str, slug: str, fmt: Literal["md", "html", "pdf"], session:
 def badge(org: str, slug: str, session: DB, label: str = "repo health") -> Response:
     repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug,
                                               m.Repository.visibility == "public", m.Repository.is_active.is_(True)))
+    if repo is not None:
+        verify_public_repo(session, repo)
     svg = score_badge(repo.current_total if repo else None, label=label,
                       link=f"{get_settings().public_base_url}/repo/{org}/{slug}")
     return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
@@ -558,6 +562,8 @@ def badge_category(org: str, slug: str, category: str, session: DB) -> Response:
         raise HTTPException(404, f"неизвестная категория: {category}")
     repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug,
                                               m.Repository.visibility == "public", m.Repository.is_active.is_(True)))
+    if repo is not None:
+        verify_public_repo(session, repo)
     cat = ((repo.current_categories or {}).get(category) or {}) if repo else {}
     svg = category_badge(category, cat.get("score"), cat.get("status", "no_data"),
                          link=f"{get_settings().public_base_url}/repo/{org}/{slug}")

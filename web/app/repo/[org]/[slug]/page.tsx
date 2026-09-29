@@ -96,10 +96,8 @@ function ChangePanel({ change }: { change: AnalysisChange | null }) {
   );
 }
 
-function MetricsTable({ category, facts, org, slug }: { category: Category; facts: Fact[]; org: string; slug: string }) {
+function MetricsTable({ category, facts }: { category: Category; facts: Fact[] }) {
   const ok = category.status === "ok";
-  const base = `https://sourcecraft.dev/${encodeURIComponent(org)}/${encodeURIComponent(slug)}`;
-  const section = { security: "/security/overview", ci: "/cicd/runs", issues: "/issues" }[category.id] ?? "";
   return (
     <div id={`metric-${category.id}`} className="card metric-detail overflow-hidden scroll-mt-24">
       <div className="px-4 py-3 bg-surface-2 border-b border-line flex items-baseline gap-2.5 flex-wrap">
@@ -128,11 +126,21 @@ function MetricsTable({ category, facts, org, slug }: { category: Category; fact
               <td>{mt.title}</td>
               <td className={mt.has_data ? "font-medium" : ""}>
                 {mt.has_data ? (() => {
-                  const factUrl = facts.find((fact) => mt.evidence.includes(fact.key) && fact.url.startsWith("https://sourcecraft.dev/"))?.url;
-                  return <a className="link" href={factUrl ?? `${base}${section}`} target="_blank" rel="noreferrer"
-                    title={factUrl ? "Открыть подтверждающий факт в SourceCraft" : "Открыть источник в SourceCraft; текущие данные могут отличаться от момента анализа"}>
-                    {mt.raw_text} <span aria-hidden="true" className="text-[11px]">↗</span>
-                  </a>;
+                  const fact = facts.find((item) => mt.evidence.includes(item.key) && item.url.startsWith("https://sourcecraft.dev/"));
+                  const derived = facts.find((item) => item.key === `metric.${mt.id}`);
+                  return <>
+                    {fact ? <a className="link" href={fact.url} target="_blank" rel="noreferrer"
+                      title="Открыть источник в SourceCraft; сохранённые данные показаны ниже и могут отличаться от текущих">
+                      {mt.raw_text} <span aria-hidden="true" className="text-[11px]">↗</span>
+                    </a> : <span title="Для этого показателя нет проверенной ссылки на источник">{mt.raw_text}</span>}
+                    {derived && typeof derived.value === "object" && derived.value !== null && (
+                      <details className="text-[11px] text-muted mt-1 max-w-[340px]">
+                        <summary className="cursor-pointer hover:text-foreground">Основание расчёта</summary>
+                        <span>Сохранено на момент анализа. Список примеров может быть сокращён.</span>
+                        <code className="block mt-1 break-words whitespace-pre-wrap">{JSON.stringify((derived.value as Record<string, unknown>).saved_inputs, null, 2)}</code>
+                      </details>
+                    )}
+                  </>;
                 })() : mt.raw_text}
               </td>
               <td className="num">
@@ -449,7 +457,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
               content: (
                 <div className="space-y-3">
                   {categories.map((c) => (
-                    <MetricsTable key={c.id} category={c} facts={facts} org={org} slug={slug} />
+                    <MetricsTable key={c.id} category={c} facts={facts} />
                   ))}
                 </div>
               ),
@@ -470,7 +478,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
                     <tbody>
                       {facts.map((f, i) => (
                         <tr key={`${f.key}-${i}`}>
-                          <td className="font-mono text-[12px]">{f.key}</td>
+                          <td className={f.title ? "text-[12px]" : "font-mono text-[12px]"}>{f.title ?? f.key}</td>
                           <td>
                             <FactValue value={f.value} />
                           </td>

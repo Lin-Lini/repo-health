@@ -81,6 +81,7 @@ export interface Recommendation {
 
 export interface Fact {
   key: string;
+  title?: string;
   value: unknown;
   source: string;
   url: string;

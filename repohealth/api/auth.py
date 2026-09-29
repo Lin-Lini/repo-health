@@ -341,7 +341,17 @@ def _current_sourcecraft_access(session: Session, user: m.User, repo: m.Reposito
 def visibility_guard(request: Request, session: Session, repo: m.Repository) -> None:
     """Private data requires both a personal analysis and current SourceCraft access."""
     if repo.visibility == "public" and repo.is_active:
-        return
+        from repohealth.public_visibility import verify_public_repo
+
+        try:
+            verify_public_repo(session, repo)
+        except HTTPException as exc:
+            if exc.status_code != 404:
+                raise
+            # The repository just became private: continue with personal
+            # ownership and live access checks in this same request.
+        else:
+            return
     user = current_user(request, session)
     if user is None:
         raise HTTPException(404, "репозиторий не найден в индексе сервиса")

@@ -7,6 +7,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
+from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -14,6 +15,7 @@ from repohealth.collectors.repo_meta import parse_repo
 from repohealth.config import get_settings
 from repohealth.db import models as m
 from repohealth.pipeline import _upsert_repository
+from repohealth.public_visibility import verify_public_repo
 from repohealth.queueing import claim, mark_dispatched, pending_count
 from repohealth.runtime_settings import sourcecraft_service_token
 from repohealth.screening import is_heavy
@@ -57,6 +59,10 @@ def request_public_repository(session: Session, ref: str, actor: str) -> dict:
     existing = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug,
         m.Repository.is_active.is_(True), m.Repository.visibility == "public"))
     if existing is not None:
+        try:
+            verify_public_repo(session, existing)
+        except HTTPException as exc:
+            raise CatalogRequestError(exc.status_code, str(exc.detail)) from None
         return {"status": "already_indexed", "org": org, "slug": slug}
 
     settings = get_settings()

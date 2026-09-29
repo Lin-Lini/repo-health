@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from repohealth.config import get_settings
 from repohealth.db import models as m
 from repohealth.logging import get_logger
+from repohealth.public_visibility import public_scope
 from repohealth.queueing import active_claim_filter, claim, mark_dispatched, pending_count
 from repohealth.snapshot.models import RepoMeta
 
@@ -56,7 +57,7 @@ def is_heavy(repo: m.Repository | RepoMeta) -> bool:
 
 def screening_summary(session: Session, min_confidence: float = 0.6) -> dict[str, Any]:
     """Current catalog coverage and remaining screening surface."""
-    base = [m.Repository.is_active.is_(True), m.Repository.visibility == "public"]
+    base = list(public_scope(session))
     total = session.scalar(select(func.count()).select_from(m.Repository).where(*base)) or 0
     scored = session.scalar(select(func.count()).select_from(m.Repository).where(*base, m.Repository.current_total.is_not(None))) or 0
     unanalyzed = session.scalar(select(func.count()).select_from(m.Repository).where(*base, m.Repository.last_analyzed_at.is_(None))) or 0
