@@ -6,6 +6,7 @@ type Summary = {
   status: "ready" | "pending" | "unavailable";
   source?: "yandexgpt" | "rules";
   headline?: string;
+  interpretation?: string;
   note?: string;
   detail?: string;
   items?: { id: string; kind: string; text: string; evidence_url: string }[];
@@ -42,35 +43,42 @@ export function AiSummary({ org, slug }: { org: string; slug: string }) {
   }
 
   return (
-    <details className="card p-4 sm:p-5" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details className="card ai-summary p-4 sm:p-5" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="cursor-pointer list-none flex items-center justify-between gap-3 focus-ring [&::-webkit-details-marker]:hidden">
         <span>
-          <span className="font-semibold text-[15px]">Коротко о репозитории</span>
-          <span className="block text-muted text-[12px] mt-1">AI выбирает главное из проверенных показателей и рекомендаций</span>
+          <span className="font-semibold text-[15px]">Разбор состояния репозитория</span>
+          <span className="block text-muted text-[12px] mt-1">Понятное объяснение оценки, приоритеты и ссылки на исходные факты</span>
         </span>
-        <span aria-hidden="true" className="text-accent text-xl">{open ? "−" : "+"}</span>
+        <span aria-hidden="true" className="ai-summary-icon text-accent text-xl">+</span>
       </summary>
-      <div className="border-t border-line mt-4 pt-4">
+      <div className="ai-summary-body border-t border-line mt-4 pt-4">
         {!result && <button type="button" className="btn btn-primary" onClick={load} disabled={busy}>
-          {busy ? "Готовим сводку…" : "Показать сводку"}
+          {busy ? "Готовим разбор…" : "Подготовить разбор"}
         </button>}
         {error && <p role="alert" className="text-bad text-[12.5px] mt-3">{error}</p>}
         {result?.status === "unavailable" && <p className="text-muted text-[13px]">{result.detail}</p>}
-        {result?.status === "ready" && <div className="space-y-3 text-[13px]">
+        {result?.status === "ready" && <div className="ai-summary-result space-y-4 text-[13px]">
           <div className="flex flex-wrap items-center gap-2">
             <strong className="text-ink">{result.headline}</strong>
             <span className="pill bg-accent-soft text-accent border-accent/20 text-[11px]">
               {result.source === "yandexgpt" ? "YandexGPT" : "По правилам"}
             </span>
           </div>
-          <ul className="space-y-2">
-            {result.items?.map((item) => <li key={item.id} className="flex items-start gap-2">
-              <span aria-hidden="true" className="text-accent">•</span>
-              <span>{item.text} <a className="link whitespace-nowrap" href={item.evidence_url}
-                target={item.evidence_url.startsWith("https://sourcecraft.dev/") ? "_blank" : undefined}
-                rel="noreferrer">Основание ↗</a></span>
-            </li>)}
-          </ul>
+          <p className="ai-summary-interpretation">{result.interpretation}</p>
+          <div>
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">Факты и ближайшие шаги</p>
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {result.items?.map((item) => <li key={item.id} className="ai-summary-fact">
+                <span className="block text-[10px] font-semibold uppercase tracking-[0.08em] text-accent">
+                  {item.kind === "action" ? "Что сделать" : item.kind === "risk" ? "Риск" : item.kind === "strength" ? "Сильная сторона" : item.kind === "limitation" ? "Ограничение" : "Наблюдение"}
+                </span>
+                <p className="mt-1 leading-relaxed">{item.text}</p>
+                <a className="link mt-2 inline-flex" href={item.evidence_url}
+                  target={item.evidence_url.startsWith("https://sourcecraft.dev/") ? "_blank" : undefined}
+                  rel="noreferrer">Проверить основание ↗</a>
+              </li>)}
+            </ul>
+          </div>
           <p className="text-muted text-[11.5px]">{result.note}</p>
         </div>}
       </div>

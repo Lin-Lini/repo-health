@@ -1,12 +1,9 @@
-"""Короткая сводка: модель выбирает только заранее проверенные выводы из сохранённого Score.
-
-Текст выводов и ссылки формируются детерминированно. Ответ модели содержит лишь ID;
-произвольный текст модели никогда не попадает в карточку репозитория.
-"""
+"""AI-разбор сохранённого публичного Score с проверяемыми основаниями."""
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
@@ -21,7 +18,7 @@ from repohealth.db import models as m
 from repohealth.logging import get_logger
 
 log = get_logger(__name__)
-PROMPT_VERSION = "grounded-v1"
+PROMPT_VERSION = "grounded-v2"
 YANDEX_CHAT_URL = "https://ai.api.cloud.yandex.net/v1/chat/completions"
 
 
@@ -61,6 +58,14 @@ def build_candidates(view: dict[str, Any], settings: Settings) -> list[dict[str,
             candidates.append({"id": "strongest", "kind": "observation",
                                "text": f"Самая сильная из оценённых категорий — {strongest['title']}: {strongest['score']}/100.",
                                "evidence_url": category_link(strongest)})
+    for kind, metrics in (("risk", score.get("weaknesses") or []),
+                          ("strength", score.get("strengths") or [])):
+        for index, metric in enumerate(metrics[:2], start=1):
+            keys = metric.get("evidence") or []
+            label = "Зона риска" if kind == "risk" else "Сильная сторона"
+            candidates.append({"id": f"{kind}_{index}", "kind": kind,
+                               "text": f"{label}: {metric['title']} — {metric['text']}.",
+                               "evidence_url": _evidence_url(keys, facts, base + "#metrics")})
     for index, rec in enumerate((view.get("recommendations") or [])[:3], start=1):
         keys = [e.get("key") for e in rec.get("evidence") or [] if isinstance(e, dict) and e.get("key")]
         candidates.append({"id": f"step_{index}", "kind": "action",
@@ -79,55 +84,92 @@ def build_candidates(view: dict[str, Any], settings: Settings) -> list[dict[str,
 
 
 def _fallback_ids(candidates: list[dict[str, str]]) -> list[str]:
-    order = ("weakest", "step_1", "step_2", "strongest", "missing", "step_3", "coverage")
+    order = ("risk_1", "step_1", "strongest", "weakest", "risk_2", "step_2", "strength_1", "missing",
+             "strength_2", "step_3", "coverage")
     known = {item["id"] for item in candidates}
-    return [item for item in order if item in known][:3]
+    return [item for item in order if item in known][:5]
 
 
-def _parse_selection(content: str, candidates: list[dict[str, str]]) -> list[str]:
+def _fallback_interpretation(score: dict[str, Any], candidates: list[dict[str, str]]) -> str:
+    by_id = {item["id"]: item["text"] for item in candidates}
+    sentences = [f"{score['verdict']}: Score {score['total']}/100 при охвате данных "
+                 f"{round(score['confidence'] * 100)}%."]
+    if "strongest" in by_id:
+        sentences.append(by_id["strongest"])
+    if "risk_1" in by_id:
+        sentences.append(by_id["risk_1"])
+    elif "weakest" in by_id:
+        sentences.append(by_id["weakest"])
+    if "step_1" in by_id:
+        sentences.append(f"Первый практический шаг: {by_id['step_1'].removeprefix('Шаг 1: ')}")
+    if "missing" in by_id:
+        sentences.append(by_id["missing"])
+    return " ".join(sentences)
+
+
+def _parse_selection(content: str, candidates: list[dict[str, str]], score: dict[str, Any]) -> tuple[list[str], str]:
     raw = content.strip()
     if raw.startswith("```"):
         raw = raw.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
     data = json.loads(raw)
     ids = data.get("ids") if isinstance(data, dict) else None
-    if not isinstance(ids, list) or not 1 <= len(ids) <= 3:
-        raise ValueError("модель не вернула 1–3 идентификатора")
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 5:
+        raise ValueError("модель не вернула 1–5 идентификаторов")
     allowed = {item["id"] for item in candidates}
     if any(not isinstance(item, str) or item not in allowed for item in ids) or len(ids) != len(set(ids)):
         raise ValueError("модель сослалась на неподтверждённый вывод")
-    return ids
+    interpretation = data.get("interpretation", "")
+    if not isinstance(interpretation, str) or not 80 <= len(interpretation.strip()) <= 900:
+        raise ValueError("модель не вернула содержательный разбор")
+    if re.search(r"https?://|<[^>]+>", interpretation, flags=re.IGNORECASE):
+        raise ValueError("модель добавила внешнюю ссылку или разметку")
+    allowed_numbers = set(re.findall(r"\d+(?:[.,]\d+)?", " ".join(
+        [str(score.get("total", "")), str(round((score.get("confidence") or 0) * 100)),
+         *(item["text"] for item in candidates)])))
+    mentioned_numbers = set(re.findall(r"\d+(?:[.,]\d+)?", interpretation))
+    if not mentioned_numbers.issubset(allowed_numbers):
+        raise ValueError("модель добавила неподтверждённое число")
+    return ids, interpretation.strip()
 
 
-def select_with_yandex(candidates: list[dict[str, str]], settings: Settings) -> list[str]:
-    """Отправляем модели только короткие проверенные тезисы; ответ — набор ID."""
+def select_with_yandex(candidates: list[dict[str, str]], score: dict[str, Any],
+                       settings: Settings) -> tuple[list[str], str]:
+    """Модель объясняет приоритеты по сохранённым фактам; новые числа отклоняются."""
     model = f"gpt://{settings.yandex_ai_folder_id}/{settings.yandex_ai_model}"
     facts = [{"id": item["id"], "kind": item["kind"], "text": item["text"]} for item in candidates]
     prompt = (
-        "Ты готовишь краткую сводку для владельца репозитория. Выбери 1–3 наиболее полезных тезиса "
-        "из списка. Предпочти слабое место и практический шаг; при малом охвате обязательно укажи ограничение. "
-        "Верни только JSON вида {\"ids\":[\"weakest\",\"step_1\"]}. "
-        "Используй только ID из списка. Не добавляй текст, цифры или новые утверждения.\n"
-        + json.dumps(facts, ensure_ascii=False)
+        "Ты аналитик состояния репозиториев. По данным ниже напиши для владельца полезный разбор "
+        "на русском языке: что работает хорошо, какой риск важнее всего, с чего начать улучшение "
+        "и насколько полный набор данных. 3–5 связанных предложений, 300–650 символов. "
+        "Не выдумывай метрики, причины, события и числа. Все числа бери дословно из входных данных. "
+        "Если данных о безопасности нет, не называй репозиторий безопасным. "
+        "Выбери от 1 до 5 ID тезисов, которые подтверждают разбор. "
+        "Верни только JSON с полями ids (массив ID) и interpretation (связный текст); без Markdown и URL.\n"
+        + json.dumps({"score": score.get("total"),
+                      "coverage_percent": round((score.get("confidence") or 0) * 100),
+                      "verdict": score.get("verdict"), "facts": facts}, ensure_ascii=False)
     )
     with httpx.Client(timeout=20.0) as client:
         response = client.post(YANDEX_CHAT_URL,
                                headers={"Authorization": f"Api-Key {settings.yandex_ai_api_key}"},
-                               json={"model": model, "temperature": 0, "max_tokens": 160,
+                               json={"model": model, "temperature": 0.2, "max_tokens": 650,
                                      "messages": [{"role": "user", "content": prompt}]})
         response.raise_for_status()
         content = response.json()["choices"][0]["message"]["content"]
     if not isinstance(content, str):
         raise ValueError("пустой ответ модели")
-    return _parse_selection(content, candidates)
+    return _parse_selection(content, candidates, score)
 
 
-def _result(view: dict[str, Any], candidates: list[dict[str, str]], ids: list[str], source: str) -> dict[str, Any]:
+def _result(view: dict[str, Any], candidates: list[dict[str, str]], ids: list[str], source: str,
+            interpretation: str | None = None) -> dict[str, Any]:
     score = view["score"]
     by_id = {item["id"]: item for item in candidates}
     return {"status": "ready", "score_id": score["id"], "source": source,
             "headline": f"{score['verdict']} · Score {score['total']}/100 · охват {round(score['confidence'] * 100)}%",
+            "interpretation": interpretation or _fallback_interpretation(score, candidates),
             "items": [by_id[item] for item in ids],
-            "note": "AI выбрал приоритеты из проверенных выводов; Score рассчитан независимо от модели."
+            "note": "Разбор создан YandexGPT по сохранённым фактам; Score рассчитан независимо от модели."
             if source == "yandexgpt" else "Сводка собрана по правилам. Для AI-приоритизации нужен ключ Yandex AI Studio."}
 
 
@@ -186,8 +228,8 @@ def get_or_generate(session: Session, view: dict[str, Any], settings: Settings, 
         session.commit()
 
     try:
-        ids = select_with_yandex(candidates, settings)
-        result = _result(view, candidates, ids, "yandexgpt")
+        ids, interpretation = select_with_yandex(candidates, score, settings)
+        result = _result(view, candidates, ids, "yandexgpt", interpretation)
         row = session.get(m.AiSummary, cache_key)
         row.state, row.data, row.updated_at = "ready", result, datetime.now(UTC)
         session.commit()

@@ -1,4 +1,4 @@
-"""AI may select evidence-backed conclusions, but cannot author claims or change a Score."""
+"""AI may explain evidence-backed conclusions but cannot change a Score or add new numbers."""
 import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -21,7 +21,9 @@ def _settings(key=""):
 def _view(score_id="score-1"):
     return {
         "repository": {"org": "org", "slug": "repo"},
-        "score": {"id": score_id, "total": 52.0, "confidence": 0.82, "verdict": "Среднее состояние"},
+        "score": {"id": score_id, "total": 52.0, "confidence": 0.82, "verdict": "Среднее состояние",
+                  "weaknesses": [{"title": "Качество README", "text": "35%", "evidence": ["files.readme"]}],
+                  "strengths": [{"title": "Регулярность изменений", "text": "81%", "evidence": []}]},
         "categories": [
             {"id": "docs", "title": "Документация", "score": 35.0, "status": "ok",
              "metrics": [{"evidence": ["files.readme"]}]},
@@ -38,18 +40,23 @@ def test_model_selection_cannot_inject_unsupported_text():
     candidates = build_candidates(_view(), _settings())
     assert candidates[0]["id"] == "weakest"
     assert candidates[0]["evidence_url"].startswith("https://sourcecraft.dev/")
-    assert _parse_selection('{"ids":["weakest","step_1"]}', candidates) == ["weakest", "step_1"]
+    good = '{"ids":["weakest","step_1"],"interpretation":"Документация получила 35 из 100, поэтому начните с README. Активность проекта оценена выше; этот вывод основан на сохранённых метриках."}'
+    assert _parse_selection(good, candidates, _view()["score"])[0] == ["weakest", "step_1"]
     with pytest.raises(ValueError):
-        _parse_selection('{"ids":["all_good","step_1"]}', candidates)
+        _parse_selection(good.replace("weakest", "all_good"), candidates, _view()["score"])
+    with pytest.raises(ValueError):
+        _parse_selection(good.replace("35 из 100", "999 из 100"), candidates, _view()["score"])
 
 
 @respx.mock
 def test_yandex_request_uses_yandexgpt_and_accepts_only_known_ids():
     route = respx.post(YANDEX_CHAT_URL).mock(return_value=httpx.Response(200, json={
-        "choices": [{"message": {"content": '{"ids":["weakest","step_1"]}'}}],
+        "choices": [{"message": {"content": '{"ids":["weakest","step_1"],"interpretation":"Документация оценена в 35 из 100, что делает её заметной зоной риска. Начните с README; активность проекта выглядит сильнее по сохранённым данным."}'}}],
     }))
     candidates = build_candidates(_view(), _settings())
-    assert select_with_yandex(candidates, _settings("secret")) == ["weakest", "step_1"]
+    ids, interpretation = select_with_yandex(candidates, _view()["score"], _settings("secret"))
+    assert ids == ["weakest", "step_1"]
+    assert "Документация" in interpretation
     request = route.calls[0].request
     assert request.headers["Authorization"] == "Api-Key secret"
     assert request.headers["Content-Type"] == "application/json"
@@ -61,9 +68,9 @@ def test_summary_is_cached_per_score_and_model_text_is_not_displayed(monkeypatch
     m.Base.metadata.create_all(engine)
     calls = []
 
-    def choose(candidates, _settings):
+    def choose(candidates, score, settings):
         calls.append(candidates)
-        return ["weakest", "step_1"]
+        return ["weakest", "step_1"], "Документация сейчас слабее других категорий и требует внимания к README. Данные об активности лучше, поэтому начните именно с описания проекта."
 
     monkeypatch.setattr("repohealth.ai_summary.select_with_yandex", choose)
     with Session(engine) as session:
@@ -78,6 +85,7 @@ def test_summary_is_cached_per_score_and_model_text_is_not_displayed(monkeypatch
         second = get_or_generate(session, _view(), _settings("test-key"))
         assert first == second
         assert first["source"] == "yandexgpt"
+        assert "Документация" in first["interpretation"]
         assert [item["id"] for item in first["items"]] == ["weakest", "step_1"]
         assert len(calls) == 1
         assert session.query(m.AiSummary).count() == 1
@@ -90,5 +98,7 @@ def test_no_key_uses_explicit_rules_fallback_without_cache():
     with Session(engine) as session:
         result = get_or_generate(session, _view(), _settings())
         assert result["source"] == "rules"
+        assert "Качество README" in result["interpretation"]
+        assert "Добавить README" in result["interpretation"]
         assert session.query(m.AiSummary).count() == 0
     engine.dispose()

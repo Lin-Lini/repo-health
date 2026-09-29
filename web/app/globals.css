@@ -1098,3 +1098,64 @@ body:has(.compare-tray[data-open="true"]) .back-to-top { bottom: 105px; }
     background-position: -200% 0;
   }
 }
+
+/* Единый ритм взаимодействий: кнопки, ссылки-кнопки и раскрывающиеся блоки. */
+:where(button:not(:disabled), a.btn, label.btn, summary) {
+  transition-duration: 220ms;
+  transition-timing-function: cubic-bezier(.2,.8,.2,1);
+  transition-property: background-color, border-color, color, box-shadow, opacity, translate, scale;
+}
+:where(button:not(:disabled), a.btn, label.btn):hover { scale: 1.025; }
+:where(button:not(:disabled), a.btn, label.btn):active { scale: .97; }
+:where(summary):hover { translate: 3px 0; }
+:where(summary):active { translate: 0 0; }
+
+/* CSS поддерживает плавное закрытие native details без изменения их доступности. */
+details { interpolate-size: allow-keywords; }
+details::details-content {
+  block-size: 0;
+  overflow: clip;
+  opacity: 0;
+  transition: block-size 300ms cubic-bezier(.2,.8,.2,1), opacity 210ms ease,
+    content-visibility 300ms ease allow-discrete;
+}
+details[open]::details-content { block-size: auto; opacity: 1; }
+.method-details summary::after { transition: transform 260ms cubic-bezier(.2,.8,.2,1); }
+.method-details[open] summary::after { transform: rotate(180deg); }
+
+.ai-summary-icon {
+  display: inline-block;
+  transition: transform 260ms cubic-bezier(.2,.8,.2,1);
+}
+.ai-summary[open] .ai-summary-icon { transform: rotate(45deg); }
+.ai-summary-interpretation {
+  padding: 15px 17px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface));
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.ai-summary-fact {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  transition: border-color 220ms ease, box-shadow 220ms ease, translate 220ms ease;
+}
+.ai-summary-fact:hover {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--line));
+  box-shadow: var(--shadow-sm);
+  translate: 0 -2px;
+}
+.ai-summary-result { animation: analysis-tab-enter 300ms cubic-bezier(.2,.8,.2,1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  :where(button, a.btn, label.btn, summary),
+  details::details-content,
+  .method-details summary::after,
+  .ai-summary-icon,
+  .ai-summary-fact { transition: none !important; translate: none !important; scale: none !important; }
+  .ai-summary-result { animation: none; }
+}
