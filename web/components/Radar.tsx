@@ -59,7 +59,6 @@ export function Radar({ items, size = 380 }: { items: RepoSummary[]; size?: numb
 
   const missingEverywhere = axes.map((_, i) => series.every((s) => s.values[i] === null));
   const activeBest = activeCategoryIndex !== null ? Math.max(...series.map((s) => s.values[activeCategoryIndex] ?? -1)) : -1;
-  const focusedSeries = focusedRepoId ? series.find((s) => s.repo.id === focusedRepoId) : null;
 
   const describePoint = (repo: RepoSummary, categoryIndex: number, score: number) => {
     return `Сравнить категорию ${CATEGORY_SHORT[axes[categoryIndex]]}: ${repo.full_name}, ${score} из 100`;
@@ -253,29 +252,21 @@ export function Radar({ items, size = 380 }: { items: RepoSummary[]; size?: numb
         </div>
       ))}
     </div>}
-    <div className="radar-insight">
-      {activeCategoryIndex === null ? focusedSeries ? <div className="radar-focused-summary">
-        <span className="radar-legend-swatch" style={{ background: focusedSeries.color }} />
-        <strong className="truncate min-w-0">{focusedSeries.repo.full_name}</strong>
-        <span className="text-muted shrink-0">{focusedSeries.values.filter((value) => value !== null).length} из {axes.length} категорий с данными</span>
-      </div> : <span>Выберите категорию или наведите на фигуру проекта.</span> : (
-        <>
-          <div className="font-medium text-ink mb-1">{CATEGORY_SHORT[axes[activeCategoryIndex]]}</div>
-          <div className="radar-category-values">
-            {series.map(({ repo, values, color }) => {
-              const value = values[activeCategoryIndex];
-              const gap = value === null || activeBest < 0 ? null : Math.max(0, activeBest - value);
-              return <div key={repo.id} className="radar-category-value" data-focused={focusedRepoId === repo.id}>
-                <span className="radar-legend-swatch" style={{ background: color }} />
-                <span className="truncate min-w-0">{repo.full_name}</span>
-                <strong className="tabular-nums ml-auto shrink-0">{value === null ? "нет данных" : `${value}/100`}</strong>
-                {gap !== null && gap > 0.05 && <span className="text-muted tabular-nums shrink-0">−{gap.toFixed(1)}</span>}
-              </div>;
-            })}
-          </div>
-        </>
-      )}
-    </div>
+    {activeCategoryIndex !== null && <div className="radar-insight">
+      <div className="font-medium text-ink mb-1">{CATEGORY_SHORT[axes[activeCategoryIndex]]}</div>
+      <div className="radar-category-values">
+        {series.map(({ repo, values, color }) => {
+          const value = values[activeCategoryIndex];
+          const gap = value === null || activeBest < 0 ? null : Math.max(0, activeBest - value);
+          return <div key={repo.id} className="radar-category-value" data-focused={focusedRepoId === repo.id}>
+            <span className="radar-legend-swatch" style={{ background: color }} />
+            <span className="truncate min-w-0">{repo.full_name}</span>
+            <strong className="tabular-nums ml-auto shrink-0">{value === null ? "нет данных" : `${value}/100`}</strong>
+            {gap !== null && gap > 0.05 && <span className="text-muted tabular-nums shrink-0">−{gap.toFixed(1)}</span>}
+          </div>;
+        })}
+      </div>
+    </div>}
     <div className="radar-legend" aria-label="Выбор репозитория на диаграмме">
       {series.map(({ repo, color }) => (
         <div className="radar-legend-row" key={repo.id}>

@@ -78,7 +78,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
       <section className="card p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-[13px] font-medium">Выбранные проекты <span className="text-muted font-normal">{names.length} из 5</span></div>
-          <Link href="/#catalog-results" className="btn">+ Выбрать из рейтинга</Link>
+          <Link href="/?compare=1#catalog-results" className="btn">+ Выбрать из рейтинга</Link>
         </div>
         {names.length > 0 ? <div className="flex flex-wrap gap-2 mt-3">
           {names.map((name, index) => <span key={`${name}-${index}`} className="compare-selected-chip">
@@ -111,7 +111,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
                 ? `Добавьте второй проект к ${names[0]} одним нажатием или укажите его в поле выше.`
                 : "Выберите пару из каталога или укажите от двух до пяти проектов в формате org/slug."}
             </p>
-            <Link href="/" className="btn mt-4">
+            <Link href="/?compare=1#catalog-results" className="btn mt-4">
               Открыть каталог
             </Link>
           </div>

@@ -58,6 +58,53 @@ def test_low_severity_secret_finding_requests_review_without_critical_gate():
     assert "Проверить" in rec["title"]
 
 
+def test_noncritical_appsec_findings_receive_recommendation_without_false_score_promise():
+    snap = healthy()
+    snap.security = SecurityStats(source="sourcecraft_appsec", findings=[
+        SecurityFinding(severity="medium", kind="sast", status="open") for _ in range(4)
+    ] + [SecurityFinding(severity="low", kind="sca", status="open")])
+    result = score(snap)
+    rec = next(r for r in result.recommendations if r["rule_id"] == "sec.appsec_open")
+    assert "5 открытых" in rec["title"]
+    assert rec["expected_delta"] is None  # API не подтверждает чистый скан без новой даты
+    assert "сканирования" in rec["delta_note"]
+
+
+def test_appsec_high_findings_have_higher_recommendation_severity():
+    snap = healthy()
+    snap.security = SecurityStats(source="upload", last_scan_at=NOW, findings=[
+        SecurityFinding(severity="high", kind="sca", status="open"),
+        SecurityFinding(severity="medium", kind="sast", status="open"),
+    ])
+    result = score(snap)
+    rec = next(r for r in result.recommendations if r["rule_id"] == "sec.appsec_open")
+    assert rec["severity"] == "high"
+    assert rec["expected_delta"] is not None and rec["expected_delta"] > 0
+
+
+def test_stale_appsec_findings_prompt_rescan_without_claiming_current_vulnerabilities():
+    snap = healthy()
+    snap.security = SecurityStats(current_head_unverified=True, prior_open_count=40)
+    snap.coverage["security"] = na("находки относятся к предыдущему коммиту")
+    result = score(snap)
+    assert result.categories["security"].status == "no_data"
+    rec = next(r for r in result.recommendations if r["rule_id"] == "sec.refresh_scan")
+    assert rec["expected_delta"] is None
+    assert "текущего коммита" in rec["title"]
+    assert all(r["rule_id"] != "sec.appsec_open" for r in result.recommendations)
+
+
+def test_quiet_project_gets_maintenance_status_advice_without_synthetic_score_delta():
+    snap = healthy()
+    snap.git.last_commit_at = NOW - timedelta(days=150)
+    snap.git.commits_90d = 0
+    snap.git.meaningful_commits_90d = 0
+    result = score(snap)
+    rec = next(r for r in result.recommendations if r["rule_id"] == "activity.maintenance_status")
+    assert rec["expected_delta"] is None
+    assert "README" in rec["action"]
+
+
 def test_fixing_vulnerability_restores_score():
     snap = healthy()
     snap.security = SecurityStats(source="upload", findings=[SecurityFinding(severity="critical", kind="sca", status="open")], last_scan_at=NOW)

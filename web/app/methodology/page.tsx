@@ -124,12 +124,12 @@ export default async function MethodologyPage() {
       </section>
 
       <section className="grid gap-3 md:grid-cols-2">
-        <div className="card p-5">
+        <div className="card method-step p-5">
           <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Нет данных</div>
           <h2 className="mt-2 text-[16px] font-semibold">Мы не знаем, есть ли признак</h2>
           <p className="mt-2 text-[13px] leading-relaxed text-muted">Неизвестная метрика не получает ноль. Если данных по категории недостаточно, её исключаем из Score — и охват данных снижается.</p>
         </div>
-        <div className="card p-5">
+        <div className="card method-step p-5">
           <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Подтверждённое отсутствие</div>
           <h2 className="mt-2 text-[16px] font-semibold">Мы знаем, что признака нет</h2>
           <p className="mt-2 text-[13px] leading-relaxed text-muted">Подтверждённый факт может дать ноль. Например, если полное дерево репозитория доказывает отсутствие SourceCraft CI, категория CI оценивается в 0.</p>

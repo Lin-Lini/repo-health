@@ -39,6 +39,7 @@ function buildQuery(s: Search, patch: Record<string, string | undefined>): strin
     q: one(s, "q"),
     with_ci: one(s, "with_ci"),
     security_status: one(s, "security_status"),
+    compare: one(s, "compare") === "1" ? "1" : undefined,
     ...patch,
   };
   for (const [k, v] of Object.entries(merged)) if (v) params.set(k, v);
@@ -230,10 +231,10 @@ function QualitySnapshot({ repos }: { repos: RepoSummary[] }) {
   );
 }
 
-function Row({ repo, showRank }: { repo: RepoSummary; showRank: boolean }) {
+function Row({ repo, showRank, compareMode }: { repo: RepoSummary; showRank: boolean; compareMode: boolean }) {
   return (
     <tr>
-      <td className="w-[62px] text-center"><CompareToggle name={repo.full_name} available={repo.total !== null} /></td>
+      {compareMode && <td className="w-[62px] text-center"><CompareToggle name={repo.full_name} available={repo.total !== null} /></td>}
       <td className="num !text-left w-[58px]">
         <div className="text-muted tabular-nums">{showRank ? repo.rank : "—"}</div>
         {repo.rank_delta_30d ? (
@@ -283,7 +284,7 @@ function Row({ repo, showRank }: { repo: RepoSummary; showRank: boolean }) {
   );
 }
 
-function MobileRepoCard({ repo, showRank }: { repo: RepoSummary; showRank: boolean }) {
+function MobileRepoCard({ repo, showRank, compareMode }: { repo: RepoSummary; showRank: boolean; compareMode: boolean }) {
   return (
     <article className="card p-4 space-y-3">
       <div className="flex items-start justify-between gap-3">
@@ -319,7 +320,7 @@ function MobileRepoCard({ repo, showRank }: { repo: RepoSummary; showRank: boole
           <div className="font-medium">{relativeDays(repo.last_analyzed_at)}</div>
         </div>
       </div>
-      <CompareToggle name={repo.full_name} available={repo.total !== null} compact />
+      {compareMode && <CompareToggle name={repo.full_name} available={repo.total !== null} compact />}
       <Link href={`/repo/${repo.org}/${repo.slug}`} className="btn justify-center w-full">
         Открыть анализ
       </Link>
@@ -333,6 +334,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
   const requestedPage = Number.isSafeInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
   if (one(s, "page") && requestedPage !== rawPage) redirect(buildQuery(s, { page: undefined }));
   const sort = one(s, "sort") ?? "score";
+  const compareMode = one(s, "compare") === "1";
   const activeFilters = [one(s, "q"), one(s, "language"), one(s, "with_ci"), one(s, "security_status")].filter(Boolean).length;
   const sortLabel = SORTS.find((item) => item.key === sort)?.label ?? SORTS[0].label;
   const countQuery = buildQuery(s, { page: undefined });
@@ -374,6 +376,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
       <CollapsibleFilters activeFilters={activeFilters} sortLabel={sortLabel}>
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(280px,360px)_1fr] gap-3 xl:items-start">
           <form action="/" className="flex items-center gap-2">
+            {compareMode && <input type="hidden" name="compare" value="1" />}
             {sort !== "score" && <input type="hidden" name="sort" value={sort} />}
             {one(s, "language") && <input type="hidden" name="language" value={one(s, "language")} />}
             {one(s, "with_ci") && <input type="hidden" name="with_ci" value={one(s, "with_ci")} />}
@@ -432,7 +435,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
         </div>
         {(activeFilters > 0 || sort !== "score") && (
           <div className="pt-2 border-t border-line">
-            <Link href="/" className="text-[12.5px] link">Сбросить поиск, фильтры и сортировку</Link>
+            <Link href={compareMode ? "/?compare=1#catalog-results" : "/"} className="text-[12.5px] link">Сбросить поиск, фильтры и сортировку</Link>
           </div>
         )}
       </CollapsibleFilters>
@@ -445,13 +448,16 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
           : "По этим условиям совпадений нет"}</span>
         {!loadError && count > 0 && <span>Страница {page} из {totalPages}</span>}
       </div>
-      {!loadError && repos.length > 0 && <p className="text-[12.5px] text-muted">Отметьте от двух до пяти проектов в списке — выбранные останутся при поиске и переходе между страницами.</p>}
+      {compareMode && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/30 bg-accent-soft px-3.5 py-2.5 text-[12.5px]">
+        <span>Режим сравнения: отметьте от двух до пяти проектов. Выбор сохранится при поиске и переходе по страницам.</span>
+        <Link href={`${buildQuery(s, { compare: undefined, page: undefined })}#catalog-results`} className="link shrink-0">Закрыть режим</Link>
+      </div>}
 
       {!loadError && repos.length > 0 && <div className="card overflow-x-auto hidden lg:block">
-        <table className="tbl min-w-[1180px]">
+        <table className={`tbl ${compareMode ? "min-w-[1180px]" : "min-w-[1110px]"}`}>
           <thead>
             <tr>
-              <th className="text-center" title="Добавить репозиторий к сравнению">Выбрать</th>
+              {compareMode && <th className="text-center" title="Добавить репозиторий к сравнению">Выбрать</th>}
               <th>Место</th>
               <th>Репозиторий</th>
               <th title="Score и охват данных">Score</th>
@@ -472,7 +478,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
           </thead>
           <tbody>
             {repos.map((r) => (
-              <Row key={r.id} repo={r} showRank={sort === "score"} />
+              <Row key={r.id} repo={r} showRank={sort === "score"} compareMode={compareMode} />
             ))}
           </tbody>
         </table>
@@ -490,7 +496,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
         <div className="card p-6 md:p-10 text-center">
           <div className="text-[15px] font-medium">Нет репозиториев по этим условиям</div>
           <p className="text-muted mt-1.5 text-[13px]">Измените фильтры или поисковый запрос.</p>
-          {activeFilters > 0 && <Link className="btn mt-4" href="/">Сбросить условия</Link>}
+          {activeFilters > 0 && <Link className="btn mt-4" href={compareMode ? "/?compare=1#catalog-results" : "/"}>Сбросить условия</Link>}
           {one(s, "q") && stats?.can_request_repository && <RequestPublicRepo initialRef={one(s, "q") ?? ""} />}
         </div>
       )}
@@ -498,13 +504,13 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
       {!loadError && repos.length > 0 && (
         <div className="lg:hidden space-y-3">
           {repos.map((r) => (
-            <MobileRepoCard key={r.id} repo={r} showRank={sort === "score"} />
+            <MobileRepoCard key={r.id} repo={r} showRank={sort === "score"} compareMode={compareMode} />
           ))}
         </div>
       )}
 
       {!loadError && count > 0 && <Pagination search={s} page={page} totalPages={totalPages} />}
-      <CompareTray />
+      {compareMode && <CompareTray />}
     </div>
   );
 }

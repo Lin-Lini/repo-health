@@ -14,6 +14,20 @@ rules:
     evidence: [security.open_by_severity]
     whatif: { security.open_critical: 0 }
     link: "/security/overview"
+  - id: sec.appsec_open
+    category: security
+    when: "raw.get('security.open_noncritical_nonsecret', 0) > 0"
+    severity: medium
+    severity_when:
+      - { when: "raw.get('security.open_high_nonsecret', 0) > 0", severity: high }
+    effort: medium
+    title: "Разобрать {raw[security.open_noncritical_nonsecret]} открытых находок AppSec"
+    problem: "SourceCraft AppSec показывает открытые находки в коде, зависимостях или конфигурации."
+    why: "Находки требуют проверки применимости: часть может быть ложным срабатыванием, подтверждённые проблемы нужно исправить."
+    action: "Откройте список AppSec, разберите находки по важности, исправьте подтверждённые и повторите сканирование. Ложные срабатывания закройте в SourceCraft."
+    evidence: [security.open_by_severity]
+    whatif_security: true
+    link: "/security/overview"
   - id: sec.secret_open
     category: security
     when: "raw.get('security.open_secrets', 0) > 0 and raw.get('security.open_secrets_high', 0) == 0"
@@ -39,6 +53,19 @@ rules:
     evidence: [security.open_by_severity]
     whatif: { security.open_secrets_high: 0 }
     link: "/security/secrets"
+  - id: sec.refresh_scan
+    category: security
+    allow_no_data: true
+    when: "raw.get('security.current_head_unverified') is True"
+    severity: low
+    effort: low
+    title: "Проверить AppSec для текущего коммита"
+    problem: "Находки прошлого коммита не подтверждают состояние текущего; Security временно без оценки."
+    why: "После изменения кода находки могли остаться, исчезнуть или появиться заново."
+    action: "Проверьте статус сканирования в SourceCraft. Если новый скан не запущен, запустите его для текущего коммита, затем обновите анализ."
+    delta_note: "Новый скан покажет, какие находки актуальны; изменение Score заранее неизвестно."
+    evidence: [security.prior_open_count]
+    link: "/security/overview"
   - id: ci.no_config
     category: ci
     when: "raw.get('ci.config_present') is False"
@@ -269,6 +296,17 @@ rules:
     action: "Обновите зависимости, закройте или пометьте issues, опубликуйте статус проекта в README (поддерживается / архив)."
     evidence: [git.last_commit_at]
     whatif: { activity.days_since_last_commit: 10, activity.meaningful_commits_90d: 5 }
+    link: "/-/commits/{branch}"
+  - id: activity.maintenance_status
+    category: activity
+    when: "raw.get('activity.last_commit_confirmed') is True and raw.get('activity.days_since_last_commit') is not None and raw['activity.days_since_last_commit'] > 90 and raw['activity.days_since_last_commit'] <= 365 and raw.get('activity.meaningful_commits_90d') == 0"
+    severity: low
+    effort: low
+    title: "Прояснить статус поддержки проекта"
+    problem: "Осмысленных коммитов за 90 дней нет; последний был {days[activity.days_since_last_commit]} дней назад."
+    why: "Длительная пауза не обязательно означает проблему, но пользователю важно понимать, поддерживается ли проект."
+    action: "Укажите в README, поддерживается ли проект и куда сообщать об ошибках. Если работа продолжается, обновите план и публикуйте реальные изменения по мере готовности; если завершена — отметьте это явно."
+    evidence: [git.last_commit_at]
     link: "/-/commits/{branch}"
   - id: activity.bus_factor
     category: activity

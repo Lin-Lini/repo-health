@@ -49,6 +49,8 @@ def _from_sourcecraft(ctx: Context, stats: SecurityStats) -> str | None:
     head_sha = ctx.meta.head_sha
     current_groups = [raw for raw in groups if raw.get("latestCommit") == head_sha] if head_sha else []
     if not current_groups:
+        stats.current_head_unverified = True
+        stats.prior_open_count = len(groups)
         return (f"SourceCraft AppSec хранит {len(groups)} открытых находок, но на текущем "
                 "коммите их актуальность не подтверждена; Security не входит в Score")
     findings: list[SecurityFinding] = []
@@ -95,6 +97,8 @@ def _from_uploads(stats: SecurityStats, uploads: list[dict]) -> str | None:
     if not uploads:
         return None
     latest = max(uploads, key=lambda u: str(u.get("uploaded_at") or ""))
+    stats.current_head_unverified = False
+    stats.prior_open_count = 0
     stats.source = latest.get("source") or latest.get("kind") or "upload"
     stats.scanning_enabled = True
     stats.last_scan_at = _parse_dt(latest.get("last_scan_at"))
@@ -105,7 +109,7 @@ def _from_uploads(stats: SecurityStats, uploads: list[dict]) -> str | None:
         stats.findings.append(SecurityFinding(**fields))
     if not stats.findings and latest.get("packages"):
         return f"загружен SBOM ({latest['packages']} пакетов); сведений об уязвимостях в SPDX нет"
-    return None
+    return "пользовательская выгрузка SARIF; её происхождение сервис не может проверить"
 
 
 def collect_security(ctx: Context) -> CollectorResult:
@@ -146,7 +150,9 @@ def collect_security(ctx: Context) -> CollectorResult:
             ]
             return CollectorResult("security", SourceStatus.OK, stats, facts=facts, note=note or f"источник: {stats.source}, открытых findings нет")
         status = SourceStatus.ACCESS_RESTRICTED if appsec_error and "нет прав" in appsec_error else SourceStatus.NOT_APPLICABLE
-        return CollectorResult("security", status, stats, note=note or appsec_error or NO_DATA_NOTE)
+        facts = ([fact("security.prior_open_count", stats.prior_open_count, "security", ctx.url("/security/overview"))]
+                 if stats.current_head_unverified else [])
+        return CollectorResult("security", status, stats, facts=facts, note=note or appsec_error or NO_DATA_NOTE)
     for finding in stats.findings:
         if finding.status == "resolved":
             stats.resolved_90d += 1

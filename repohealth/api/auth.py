@@ -146,7 +146,10 @@ def yandex_callback(request: Request, session: DB, code: str = "", state: str = 
     user.login = profile.get("login") or profile.get("default_email") or yandex_id
     user.display_name = profile.get("real_name") or profile.get("display_name") or user.login
     avatar = profile.get("default_avatar_id")
-    user.avatar_url = f"https://avatars.yandex.net/get-yapic/{avatar}/islands-50" if avatar else ""
+    user.avatar_url = (
+        f"https://avatars.yandex.net/get-yapic/{avatar}/islands-75"
+        if avatar and not profile.get("is_avatar_empty") else ""
+    )
     session.commit()
     request.session["user_id"] = user.id
     log.info("auth.login", user_id=user.id, provider="yandex")

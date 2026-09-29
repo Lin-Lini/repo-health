@@ -447,7 +447,7 @@ class WhatIfRequest(BaseModel):
 def whatif(org: str, slug: str, session: DB, request: Request, body: Annotated[WhatIfRequest, Body()]) -> dict:
     """Пересчёт Score по той же методике, как если бы выбранные рекомендации были выполнены."""
     from repohealth.methodology.engine import comparable_score_delta, load_methodology, score_snapshot
-    from repohealth.recommend.engine import known_rule_ids, overrides_for_rules
+    from repohealth.recommend.engine import known_rule_ids, overrides_for_rules, security_clean_scan_unverified
     from repohealth.snapshot.models import Snapshot as SnapModel
 
     view = _view_or_404(session, org, slug, request)
@@ -476,7 +476,6 @@ def whatif(org: str, slug: str, session: DB, request: Request, body: Annotated[W
     unknown = set(rule_ids) - known_rule_ids()
     if unknown:
         raise HTTPException(400, f"неизвестные правила: {', '.join(sorted(unknown))}")
-    overrides = {**overrides_for_rules(rule_ids), **body.overrides}
     snapshot = SnapModel.model_validate(snap_row.data)
     base = score_snapshot(snapshot, with_recommendations=False)
     if base.total != score.total or set(score.categories or {}) != set(base.categories) or any(
@@ -484,14 +483,21 @@ def whatif(org: str, slug: str, session: DB, request: Request, body: Annotated[W
         for cid, stored in (score.categories or {}).items()
     ):
         raise HTTPException(409, "сохранённая оценка не совпадает с повторным расчётом; сначала требуется пересчёт")
+    overrides = {**overrides_for_rules(rule_ids, snap=snapshot, raw=base.raw), **body.overrides}
     simulated = score_snapshot(snapshot, overrides=overrides, with_recommendations=False)
     delta = comparable_score_delta(base, simulated)
+    unverified_clean_scan = security_clean_scan_unverified(snapshot, overrides)
+    if unverified_clean_scan:
+        delta = None
     return {
         "base": {"total": base.total, "categories": {k: v.score for k, v in base.categories.items()}},
         "simulated": {"total": simulated.total, "categories": {k: v.score for k, v in simulated.categories.items()}},
         "delta": delta,
         "comparable": delta is not None,
-        "reason": None if delta is not None else "Набор категорий с данными изменился; общий Score пока нельзя сравнить.",
+        "reason": None if delta is not None else (
+            "Чистый скан AppSec на текущем коммите ещё не подтверждён; прирост Score нельзя обещать."
+            if unverified_clean_scan else "Набор категорий с данными изменился; общий Score пока нельзя сравнить."
+        ),
         "applied_rules": rule_ids, "overrides": overrides,
     }
 

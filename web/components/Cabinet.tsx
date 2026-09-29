@@ -76,38 +76,44 @@ function HelpButton({ onClick, label = "Пояснение" }: { onClick: () => 
 }
 
 function HelpModal({ onClose }: { onClose: () => void }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6">
       <button type="button" aria-label="Закрыть" className="absolute inset-0 bg-ink/38" onClick={onClose} />
-      <section role="dialog" aria-modal="true" aria-labelledby="cabinet-help-title" className="card relative w-full max-w-[720px] overflow-hidden shadow-xl">
-        <div className="px-5 py-4 border-b border-line bg-surface-2 flex items-start justify-between gap-3">
+      <section role="dialog" aria-modal="true" aria-labelledby="cabinet-help-title" className="card cabinet-help relative w-full max-w-[680px] max-h-[calc(100dvh-48px)] overflow-y-auto shadow-xl">
+        <div className="px-5 sm:px-6 py-5 border-b border-line bg-surface-2 flex items-start justify-between gap-3">
           <div>
-            <div className="text-[12px] text-accent font-medium">Настройка доступа</div>
-            <h2 id="cabinet-help-title" className="text-[18px] font-semibold mt-0.5">Как открыть свои репозитории</h2>
+            <div className="text-[11px] text-accent font-semibold uppercase tracking-[0.12em]">Личный кабинет</div>
+            <h2 id="cabinet-help-title" className="text-[20px] font-semibold mt-1 tracking-tight">Как открыть свои репозитории</h2>
+            <p className="text-[12.5px] text-muted mt-1.5">Понадобятся вход через Яндекс ID и доступ к SourceCraft.</p>
           </div>
-          <button type="button" onClick={onClose} className="btn !py-1.5" aria-label="Закрыть подсказку">
-            Закрыть
+          <button ref={closeRef} type="button" onClick={onClose} className="cabinet-help-close focus-ring" aria-label="Закрыть подсказку">
+            <span aria-hidden="true">×</span>
           </button>
         </div>
-        <div className="p-5 space-y-4 text-[13px]">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="rounded-lg border border-line p-3">
-              <div className="font-medium">1. Яндекс ID</div>
-              <p className="text-muted mt-1">Нажмите «Продолжить через Яндекс ID» и подтвердите вход.</p>
-            </div>
-            <div className="rounded-lg border border-line p-3">
-              <div className="font-medium">2. Токен SourceCraft</div>
-              <p className="text-muted mt-1">Создайте персональный токен с правом чтения репозиториев и подключите его в кабинете.</p>
-            </div>
-            <div className="rounded-lg border border-line p-3">
-              <div className="font-medium">3. Анализ</div>
-              <p className="text-muted mt-1">Выберите доступный репозиторий и запустите расчёт Score.</p>
-            </div>
+        <div className="p-5 sm:p-6 text-[13px]">
+          <div className="cabinet-help-steps">
+            {[
+              { number: "01", title: "Войдите через Яндекс ID", body: "Это ваш личный кабинет. Вход не даёт сервису прав на репозитории." },
+              { number: "02", title: "Подключите SourceCraft", body: "Создайте персональный токен с правом чтения и вставьте его в поле доступа." },
+              { number: "03", title: "Выберите репозиторий", body: "Список доступных вам проектов появится в кабинете. Запустите анализ нужного проекта." },
+            ].map((step) => <div className="cabinet-help-step" key={step.number}>
+              <span className="cabinet-help-step-number">{step.number}</span>
+              <div><h3 className="font-semibold text-[13.5px]">{step.title}</h3><p className="mt-1 text-muted leading-relaxed">{step.body}</p></div>
+            </div>)}
           </div>
-          <div className="text-muted space-y-1.5">
-            <p>Яндекс ID отвечает только за вход пользователя. Доступ к репозиториям SourceCraft сервис получает через персональный токен пользователя.</p>
-            <p>Токен хранится на сервере в зашифрованном виде. Отключить его можно в кабинете.</p>
+          <div className="cabinet-help-note">
+            <span className="font-semibold text-ink">Доступ под вашим контролем</span>
+            <p className="mt-1 text-muted">Токен хранится на сервере в зашифрованном виде. Его можно отключить здесь же, в кабинете.</p>
           </div>
+          <div className="flex justify-end mt-5"><button type="button" className="btn btn-primary" onClick={onClose}>Перейти к настройке</button></div>
         </div>
       </section>
     </div>
@@ -175,13 +181,21 @@ function LoginCard({ configured }: { configured: boolean }) {
 }
 
 function ProfileCard({ me, onLogout }: { me: Me; onLogout: () => Promise<void> }) {
+  const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
+  const avatarUrl = me.user?.avatar_url ?? "";
+  const name = (me.user?.display_name || me.user?.login || "").trim();
+  const words = name.split(/\s+/).filter(Boolean);
+  const initials = (words.length > 1 ? `${words[0][0]}${words[1][0]}` : Array.from(name).slice(0, 2).join(""))
+    .toLocaleUpperCase("ru-RU");
   return (
     <section className="card p-4 flex items-center gap-3">
-      {me.user?.avatar_url ? (
+      {avatarUrl && failedAvatar !== avatarUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={me.user.avatar_url} alt="" className="size-10 rounded-full border border-line" />
+        <img src={avatarUrl} alt="" onError={() => setFailedAvatar(avatarUrl)} className="size-10 rounded-full border border-line object-cover" />
       ) : (
-        <div className="size-10 rounded-full bg-surface-3 border border-line" />
+        <div aria-hidden="true" className="size-10 shrink-0 rounded-full border border-accent/25 bg-accent-soft text-accent grid place-items-center text-[13px] font-bold tracking-wide">
+          {initials || "?"}
+        </div>
       )}
       <div className="min-w-0">
         <div className="font-medium truncate">{me.user?.display_name || me.user?.login}</div>

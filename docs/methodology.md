@@ -120,17 +120,20 @@ confidence = Σ W_c (доступных) / Σ W_c (всех)
 - Ошибка чтения существующего README не считается пустым README; показатель остаётся без данных.
 - Для issues без ответа дольше недели учитываем уже прошедшее время ожидания. Это нижняя граница, а не выдуманная дата будущего ответа.
 - Загруженный результат AppSec учитывается при подтверждённой дате сканирования не старше 90 дней. Время загрузки файла не считается датой скана. Открытые находки SourceCraft для текущего коммита учитываются и без даты скана; пустой или устаревший импорт не доказывает отсутствие уязвимостей.
+- Пользовательская выгрузка SARIF используется только в личном анализе; сервис не подтверждает её происхождение. Для автоматического сбора используются реальные находки SourceCraft AppSec, а балл категории и общий Score рассчитывает Repo Health.
 - Счётчик комментариев AppSec в PR не раскрывает статус и критичность finding и не входит в Score. SBOM без сведений об уязвимостях не завышает Security.
 
 ## Рекомендации
 
-Каждое правило срабатывает по условию над метриками и ссылается на факты. **Ожидаемый эффект** вычисляется пересчётом what-if только если набор оценённых категорий не меняется. Если для исправления нужны ещё не полученные данные (например, прогоны нового CI), дельта не показывается. Приоритет = вес критичности ({'critical': 4, 'high': 3, 'medium': 2, 'low': 1}) × max(эффект, 0.5) / трудоёмкость ({'low': 1, 'medium': 1.5, 'high': 2.5}); сработавшие gates всегда наверху.
+Каждое правило срабатывает по условию над метриками и ссылается на факты. Рекомендация проверить скан на новом коммите может появиться и при категории без данных; она не утверждает, что прежние находки актуальны. **Ожидаемый эффект** вычисляется пересчётом what-if только если набор оценённых категорий не меняется. Когда чистый скан AppSec не подтверждён или для исправления нужны ещё не полученные данные (например, прогоны нового CI), дельта не показывается. Приоритет = вес критичности ({'critical': 4, 'high': 3, 'medium': 2, 'low': 1}) × max(эффект, 0.5) / трудоёмкость ({'low': 1, 'medium': 1.5, 'high': 2.5}); сработавшие gates всегда наверху.
 
 | Правило | Категория | Критичность | Условие |
 |---|---|---|---|
 | Проверить raw[security.open_critical] находок AppSec критической важности (`sec.critical_open`) | Безопасность | critical | `raw.get('security.open_critical', 0) > 0` |
+| Разобрать raw[security.open_noncritical_nonsecret] открытых находок AppSec (`sec.appsec_open`) | Безопасность | medium / high при high-находках | `raw.get('security.open_noncritical_nonsecret', 0) > 0` |
 | Проверить возможный секрет в репозитории (`sec.secret_open`) | Безопасность | medium | `raw.get('security.open_secrets', 0) > 0 and raw.get('security.open_secrets_high', 0) == 0` |
 | Проверить находку Secret scanning высокой критичности (`sec.secret_high`) | Безопасность | critical | `raw.get('security.open_secrets_high', 0) > 0` |
+| Проверить AppSec для текущего коммита (`sec.refresh_scan`) | Безопасность | low | `raw.get('security.current_head_unverified') is True` |
 | Настроить CI: добавить .sourcecraft/ci.yaml (`ci.no_config`) | CI/CD | high | `raw.get('ci.config_present') is False` |
 | Починить падающий CI (`ci.failing`) | CI/CD | high | `raw.get('ci.last_status_ok') is False` |
 | Разобраться с ошибками CI (`ci.unstable`) | CI/CD | medium | `raw.get('ci.success_rate') is not None and raw['ci.success_rate'] < 0.7 and raw.get('ci.last_status_ok') is not False and raw.get('ci.recent_failures', 1) > 0` |
@@ -150,6 +153,7 @@ confidence = Σ W_c (доступных) / Σ W_c (всех)
 | Зафиксировать версии зависимостей (`code.lockfile`) | Состояние кода и техдолг | low | `raw.get('code.lockfile') is False` |
 | Подключить линтер и форматтер (`code.tooling`) | Состояние кода и техдолг | low | `raw.get('code.linter_count') == 0 and raw.get('code.todo_density') is not None` |
 | Проект не обновлялся больше года (`activity.dead`) | Активность проекта | high | `raw.get('activity.last_commit_confirmed') is True and raw.get('activity.days_since_last_commit') is not None and raw['activity.days_since_last_commit'] > 365` |
+| Прояснить статус поддержки проекта (`activity.maintenance_status`) | Активность проекта | low | `raw.get('activity.last_commit_confirmed') is True and raw.get('activity.days_since_last_commit') is not None and raw['activity.days_since_last_commit'] > 90 and raw['activity.days_since_last_commit'] <= 365 and raw.get('activity.meaningful_commits_90d') == 0` |
 | Снизить зависимость от одного разработчика (`activity.bus_factor`) | Активность проекта | medium | `raw.get('activity.bus_factor') == 1 and raw.get('activity.meaningful_commits_90d', 0) > 0` |
 | Убрать пустые и залповые коммиты (`activity.artificial`) | Активность проекта | medium | `raw.get('activity.authenticity') is not None and raw['activity.authenticity'] < 0.5` |
 | Публиковать релизы (`activity.no_releases`) | Активность проекта | low | `raw.get('activity.no_releases_confirmed') is True and raw.get('activity.meaningful_commits_90d', 0) >= 10` |

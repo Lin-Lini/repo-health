@@ -253,6 +253,8 @@ class SecurityStats(BaseModel):
     open_secrets: int = 0
     last_scan_at: datetime | None = None
     scanning_enabled: bool | None = None
+    current_head_unverified: bool = False
+    prior_open_count: int = 0
 
 
 class Snapshot(BaseModel):

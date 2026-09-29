@@ -10,6 +10,8 @@ import { AnalyzeButton } from "@/components/Analyze";
 import { BadgeSnippet } from "@/components/BadgeSnippet";
 import { Sparkline } from "@/components/Sparkline";
 import { Delta } from "@/components/Delta";
+import { MetricAccordion } from "@/components/MetricAccordion";
+import { FactsTable } from "@/components/FactsTable";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +36,7 @@ const SOURCE_LABEL: Record<string, string> = {
   files: "Ключевые файлы",
   git: "История git",
   code: "Содержимое кода",
-  security: "AppSec SourceCraft",
+  security: "Данные безопасности",
 };
 
 function fmtScore(value: number | null | undefined): string {
@@ -97,17 +99,9 @@ function ChangePanel({ change }: { change: AnalysisChange | null }) {
 }
 
 function MetricsTable({ category, facts }: { category: Category; facts: Fact[] }) {
-  const ok = category.status === "ok";
   return (
-    <div id={`metric-${category.id}`} className="card metric-detail overflow-hidden scroll-mt-24">
-      <div className="px-4 py-3 bg-surface-2 border-b border-line flex items-baseline gap-2.5 flex-wrap">
-        <span className="font-medium">{category.title}</span>
-        <span className="tabular-nums font-semibold" style={{ color: scoreColor(ok ? category.score : null) }}>
-          {ok ? `${category.score} / 100` : "нет данных"}
-        </span>
-        <span className="text-muted text-[12.5px]">вес {Math.round(category.weight)}%</span>
-        {category.reason && <span className="text-muted text-[12.5px] ml-auto max-w-[540px] text-right">{category.reason}</span>}
-      </div>
+    <MetricAccordion id={category.id} title={category.title} score={category.status === "ok" ? category.score : null}
+      weight={category.weight} reason={category.reason}>
       <p className="sm:hidden px-4 py-2 text-[11px] text-muted border-b border-line">Проведите таблицу влево, чтобы увидеть вес и вклад →</p>
       <div className="overflow-x-auto" role="region" aria-label={`Расчёт категории ${category.title}`} tabIndex={0}>
       <table className="tbl min-w-[620px]">
@@ -167,15 +161,43 @@ function MetricsTable({ category, facts }: { category: Category; facts: Fact[] }
           Ограничения: {category.gates.map((g) => `${g.title} → не выше ${g.cap}${g.applied ? " (применено)" : " (не повлияло)"}`).join("; ")}
         </div>
       )}
-    </div>
+    </MetricAccordion>
   );
 }
 
-function FactValue({ value }: { value: unknown }) {
-  if (value === null || value === undefined) return <span className="text-none">—</span>;
-  if (typeof value === "boolean") return <>{value ? "да" : "нет"}</>;
-  if (typeof value === "object") return <code className="text-[12px] font-mono break-all">{JSON.stringify(value)}</code>;
-  return <>{String(value)}</>;
+function ScoreFormula({ score, categories }: { score: NonNullable<RepoView["score"]>; categories: Category[] }) {
+  const included = categories.filter((category) => category.status === "ok" && category.score !== null);
+  const excluded = categories.filter((category) => category.status !== "ok" || category.score === null);
+  if (!included.length || score.total === null) return null;
+  const totalWeight = included.reduce((sum, category) => sum + category.weight, 0);
+
+  return (
+    <div className="card score-formula p-4 sm:p-5">
+      <div className="score-formula-heading">Расчёт Score</div>
+      <div className="score-formula-equation" role="img" aria-label={score.formula}>
+        <span className="score-formula-label" aria-hidden="true">Score</span>
+        <span className="score-formula-operator" aria-hidden="true">=</span>
+        <span className="score-formula-fraction" aria-hidden="true">
+          <span className="score-formula-numerator">
+            {included.map((category, index) => (
+              <span className="score-formula-term" key={category.id}>
+                {index > 0 && <span className="score-formula-plus">+</span>}
+                <span title={`${category.title}: ${category.score} балла, вес ${category.weight}%`}>
+                  {fmtScore(category.score)} <span className="score-formula-times">×</span> {Math.round(category.weight)}
+                </span>
+              </span>
+            ))}
+          </span>
+          <span className="score-formula-denominator">{Math.round(totalWeight)} <span>сумма весов оценённых категорий</span></span>
+        </span>
+        <span className="score-formula-operator" aria-hidden="true">=</span>
+        <strong className="score-formula-result" aria-hidden="true">{fmtScore(score.total)}</strong>
+      </div>
+      {excluded.length > 0 && <p className="score-formula-note">
+        Без данных: {excluded.map((category) => category.title).join(", ")}. Их вес не входит в знаменатель.
+      </p>}
+    </div>
+  );
 }
 
 function sourceTime(section: unknown, key: string): string | null {
@@ -195,10 +217,10 @@ function FreshnessPanel({ snapshot }: { snapshot: RepoView["snapshot"] }) {
     <div className="grid gap-2 sm:grid-cols-3" aria-label="Возраст исходных данных">
       {[
         { label: "Сбор сведений", at: snapshot.collected_at, empty: "—", note: "Дата получения данных сервисом" },
-        { label: "Сканирование безопасности", at: scanAt, empty: "дата неизвестна", note: "Дата последнего скана, если доступна" },
+        { label: "Сканирование безопасности", at: scanAt, empty: "дата неизвестна", note: "Дата последнего скана" },
         { label: "Завершённый запуск CI", at: lastCiAt, empty: "дата неизвестна", note: "Дата последнего доступного запуска" },
       ].map((item) => (
-        <div key={item.label} className="card-flat p-3.5">
+        <div key={item.label} className="card-flat freshness-card p-3.5">
           <div className="text-[11.5px] text-muted">{item.label}</div>
           <div className="mt-1 font-semibold tabular-nums text-[13px]">{item.at ? formatDate(item.at) : item.empty}</div>
           <div className="mt-1 text-[11px] text-muted">{item.note}</div>
@@ -344,7 +366,8 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
         </div>
       </div>
 
-      <div className="card p-6 flex flex-col lg:flex-row gap-6 lg:gap-8 items-start lg:items-center">
+      <div className="card p-6">
+      <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-start lg:items-center">
         <div className="w-full flex justify-center lg:w-auto lg:block">
           <ScoreRing value={score?.total ?? null} />
         </div>
@@ -354,8 +377,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
             {score && (
               <div className="text-muted text-[13px] mt-1">
                 Охват данных <b className="text-ink">{Math.round(score.confidence * 100)}%</b> — доля веса категорий, для которых хватило данных; не вероятность точности Score
-                {noDataCount > 0 && <> · показателей без данных: {noDataCount}</>}
-                . <Link href="/methodology#confidence" className="link">Как это работает</Link>
+                {noDataCount > 0 && <> · показателей без данных: {noDataCount}</>}.
               </div>
             )}
           </div>
@@ -397,6 +419,10 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
           </div>
         )}
       </div>
+      {score && <div className="mt-4 flex justify-end border-t border-line pt-3">
+        <Link href="/methodology#confidence" className="link text-[12.5px] font-medium">Как это работает <span aria-hidden="true">↗</span></Link>
+      </div>}
+      </div>
 
       <ChangePanel change={view.change} />
 
@@ -405,11 +431,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
       <section className="space-y-3">
         <h2 className="text-[17px] font-semibold">Оценки по категориям</h2>
         <CategoryGrid categories={categories} />
-        {score?.formula && (
-          <div className="card-flat p-3.5 text-muted text-[12.5px] leading-relaxed">
-            <b className="text-ink-2">Формула.</b> {score.formula}
-          </div>
-        )}
+        {score && <ScoreFormula score={score} categories={categories} />}
       </section>
 
       {score && (score.strengths.length > 0 || score.weaknesses.length > 0) && (
@@ -466,36 +488,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
               id: "facts",
               label: `Факты (${facts.length})`,
               content: (
-                <div className="card overflow-hidden">
-                  <table className="tbl">
-                    <thead>
-                      <tr>
-                        <th>Факт</th>
-                        <th>Значение</th>
-                        <th>Источник</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {facts.map((f, i) => (
-                        <tr key={`${f.key}-${i}`}>
-                          <td className={f.title ? "text-[12px]" : "font-mono text-[12px]"}>{f.title ?? f.key}</td>
-                          <td>
-                            <FactValue value={f.value} />
-                          </td>
-                          <td>
-                            {f.url ? (
-                              <a className="link" href={f.url} target="_blank" rel="noreferrer">
-                                {f.source} ↗
-                              </a>
-                            ) : (
-                              f.source
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <FactsTable facts={facts} />
               ),
             },
             {

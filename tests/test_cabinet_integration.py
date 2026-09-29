@@ -71,7 +71,12 @@ def test_service_configuration_is_not_publicly_mutable(client):
     assert client.post("/api/v1/auth/config", json={"client_id": "example"}).status_code == 404
 
 
-def test_yandex_login_callback_and_logout(client, monkeypatch):
+@pytest.mark.parametrize("avatar_id,is_empty,expected_avatar", [
+    ("123456", False, "https://avatars.yandex.net/get-yapic/123456/islands-75"),
+    ("123456", True, ""),
+    (None, False, ""),
+])
+def test_yandex_login_callback_and_logout(client, monkeypatch, avatar_id, is_empty, expected_avatar):
     from repohealth.db import models as m
     from repohealth.db.session import session_scope
 
@@ -104,7 +109,8 @@ def test_yandex_login_callback_and_logout(client, monkeypatch):
 
         def get(self, url, headers):
             assert headers["Authorization"] == "OAuth test-access-token"
-            return Response({"id": yandex_id, "login": "oauth_tester", "display_name": "OAuth Tester"})
+            return Response({"id": yandex_id, "login": "oauth_tester", "display_name": "OAuth Tester",
+                             "default_avatar_id": avatar_id, "is_avatar_empty": is_empty})
 
     monkeypatch.setattr("repohealth.api.auth.httpx.Client", YandexHttp)
     login = client.get("/auth/yandex/login", follow_redirects=False)
@@ -116,7 +122,9 @@ def test_yandex_login_callback_and_logout(client, monkeypatch):
     callback = client.get(f"/auth/yandex/callback?code=ok&state={params['state'][0]}", follow_redirects=False)
     assert callback.status_code == 307
     assert callback.headers["location"].endswith("/cabinet")
-    assert client.get("/api/v1/me").json()["user"]["login"] == "oauth_tester"
+    profile = client.get("/api/v1/me").json()["user"]
+    assert profile["login"] == "oauth_tester"
+    assert profile["avatar_url"] == expected_avatar
     assert client.post("/api/v1/auth/logout").status_code == 200
     assert client.get("/api/v1/me").json()["authenticated"] is False
     with session_scope() as session:

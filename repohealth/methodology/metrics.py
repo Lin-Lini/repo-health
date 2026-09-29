@@ -51,6 +51,9 @@ def compute_raw(snap: Snapshot, now: datetime | None = None, *, max_security_sca
     ev: dict[str, list[str]] = {}
 
     # ---------- Security ----------
+    if snap.security and snap.security.current_head_unverified:
+        raw["security.current_head_unverified"] = True
+        raw["security.prior_open_count"] = snap.security.prior_open_count
     sec = snap.security if _ok(snap, "security") and snap.security and snap.security.source != "pr_comments" else None
     scan_age = _days(now, sec.last_scan_at) if sec else None
     # Open SourceCraft findings refer to the current HEAD; an undated uploaded
@@ -62,6 +65,9 @@ def compute_raw(snap: Snapshot, now: datetime | None = None, *, max_security_sca
         open_f = [f for f in sec.findings if f.status == "open"]
         raw["security.open_weighted"] = sum(SEVERITY_WEIGHT.get(f.severity, 1.0) for f in open_f)
         raw["security.open_critical"] = sum(1 for f in open_f if f.severity == "critical")
+        nonsecret = [f for f in open_f if f.kind != "secret"]
+        raw["security.open_noncritical_nonsecret"] = sum(1 for f in nonsecret if f.severity != "critical")
+        raw["security.open_high_nonsecret"] = sum(1 for f in nonsecret if f.severity == "high")
         resolved = [f for f in sec.findings if f.status == "resolved" and f.resolved_at and _days(now, f.resolved_at) <= 90]
         total_recent = len(resolved) + len(open_f)
         # The SourceCraft defect-groups endpoint is queried for OPEN only; it cannot

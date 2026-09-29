@@ -24,6 +24,7 @@ def test_empty_sarif_upload_is_clean_security_scan():
     assert result.data.scanning_enabled is True
     assert result.data.open_by_severity == {}
     assert result.facts[0].key == "security.open_by_severity"
+    assert "происхождение" in result.note
 
 
 def test_upload_time_does_not_prove_scan_time():
@@ -155,6 +156,9 @@ def test_old_appsec_groups_do_not_lower_current_repository_score(monkeypatch):
     result = collect_security(_appsec_ctx())
     assert result.status == SourceStatus.NOT_APPLICABLE
     assert result.data.findings == []
+    assert result.data.current_head_unverified is True
+    assert result.data.prior_open_count == 1
+    assert result.facts[0].key == "security.prior_open_count"
     assert "текущем коммите" in result.note
 
 

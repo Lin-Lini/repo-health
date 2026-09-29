@@ -1,6 +1,9 @@
 """What-if: ожидаемый эффект рекомендации — это честный пересчёт методики."""
+from datetime import timedelta
+
 from repohealth.methodology.engine import comparable_score_delta, score_snapshot
 from repohealth.recommend.engine import known_rule_ids, overrides_for_rules
+from repohealth.snapshot.models import SecurityFinding, SecurityStats
 from tests.scenarios.factory import NOW, healthy
 
 
@@ -20,6 +23,36 @@ def test_multiple_rules_combine():
     base = score_snapshot(snap, now=NOW)
     both = score_snapshot(snap, overrides=overrides_for_rules(["docs.no_license", "docs.readme_missing"]), now=NOW, with_recommendations=False)
     assert both.total > base.total
+
+
+def test_appsec_whatif_updates_weighted_and_severity_counts_together():
+    snap = healthy()
+    snap.security = SecurityStats(source="upload", last_scan_at=NOW, findings=[
+        SecurityFinding(severity="high", kind="sast", status="open"),
+        SecurityFinding(severity="medium", kind="sca", status="open"),
+        SecurityFinding(severity="low", kind="secret", status="open"),
+    ])
+    base = score_snapshot(snap, now=NOW)
+    changes = overrides_for_rules(["sec.appsec_open"], snap=snap, raw=base.raw)
+    assert changes["security.open_weighted"] == 0.5
+    assert changes["security.open_secrets"] == 1
+    simulated = score_snapshot(snap, overrides=changes, now=NOW, with_recommendations=False)
+    rec = next(r for r in base.recommendations if r["rule_id"] == "sec.appsec_open")
+    assert rec["expected_delta"] == comparable_score_delta(base, simulated)
+
+
+def test_appsec_whatif_counts_only_recent_resolutions():
+    snap = healthy()
+    snap.security = SecurityStats(source="upload", last_scan_at=NOW, findings=[
+        SecurityFinding(severity="high", kind="sast", status="open"),
+        SecurityFinding(severity="low", kind="secret", status="open"),
+        SecurityFinding(severity="medium", kind="sast", status="resolved", resolved_at=NOW - timedelta(days=10)),
+        SecurityFinding(severity="medium", kind="sast", status="resolved", resolved_at=NOW - timedelta(days=120)),
+    ])
+    base = score_snapshot(snap, now=NOW)
+    changes = overrides_for_rules(["sec.appsec_open"], snap=snap, raw=base.raw, now=NOW)
+    assert changes["security.open_weighted"] == 0.5
+    assert round(changes["security.resolved_ratio_90d"], 3) == 0.667
 
 
 def test_every_rule_id_is_unique_and_known():

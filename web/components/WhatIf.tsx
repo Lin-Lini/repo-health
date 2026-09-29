@@ -86,14 +86,14 @@ export function Recommendations({ org, slug, items, total, missingCategories = 0
 
   return (
     <div className="space-y-3">
-      <div className="card p-4 flex items-center gap-5 flex-wrap sticky top-[62px] z-20">
-        <div>
+      <div className="card whatif-summary sticky top-[62px] z-20">
+        <div className="whatif-summary-copy">
           <div className="text-[13px] font-medium">Симуляция исправлений</div>
-          <div className="text-[12.5px] text-muted mt-0.5">
+          <div className="text-[12.5px] text-muted mt-1 leading-relaxed">
             Отметьте рекомендации — Score пересчитается по той же методике, что и основная оценка.
           </div>
         </div>
-        <div className="ml-auto flex items-center gap-4">
+        <div className="whatif-summary-scores">
           <div className="text-right">
             <div className="text-[11.5px] text-muted">сейчас</div>
             <div className="text-[22px] font-bold tabular-nums leading-tight" style={{ color: scoreColor(total) }}>
