@@ -339,13 +339,48 @@ def compare(session: DB, repos: str = Query(..., description="Список че�
     if len(names) != len(set(names)):
         raise HTTPException(400, "репозитории в сравнении должны быть уникальными")
     items = []
+    selected: list[m.Repository] = []
+    versions: list[str | None] = []
     for name in names:
         org, _, slug = name.partition("/")
         repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug))
         if repo is None or repo.visibility != "public" or not repo.is_active:
             raise HTTPException(404, f"репозиторий {name} не найден")
+        selected.append(repo)
+        score = session.get(m.Score, repo.current_score_id) if repo.current_score_id else None
+        versions.append(score.methodology_version if score else None)
         items.append(_summary(repo))
-    return {"repositories": items, "categories": CATEGORY_ORDER}
+    return {"repositories": items, "categories": CATEGORY_ORDER,
+            "common_basis": _common_comparison_basis(selected, versions)}
+
+
+def _common_comparison_basis(repos: list[m.Repository], versions: list[str | None]) -> dict:
+    """Recalculate only shared measured categories; never substitute missing ones with zero."""
+    if any(repo.current_total is None for repo in repos):
+        return {"status": "unavailable", "reason": "Сначала нужен Score для каждого проекта."}
+    if len(set(versions)) != 1 or versions[0] is None:
+        return {"status": "unavailable", "reason": "Проекты оценены разными версиями методики."}
+    evaluated = [
+        {cid for cid in CATEGORY_ORDER if (repo.current_categories or {}).get(cid, {}).get("status") == "ok"
+         and (repo.current_categories or {}).get(cid, {}).get("score") is not None}
+        for repo in repos
+    ]
+    shared = [cid for cid in CATEGORY_ORDER if all(cid in categories for categories in evaluated)]
+    if len(shared) < 2:
+        return {"status": "unavailable", "reason": "Меньше двух общих оценённых категорий."}
+    weights: dict[str, float] = {}
+    for cid in shared:
+        values = [float(repo.current_categories[cid].get("weight") or 0) for repo in repos]
+        if values[0] <= 0 or any(abs(value - values[0]) > 1e-6 for value in values[1:]):
+            return {"status": "unavailable", "reason": "Веса категорий в оценках различаются."}
+        weights[cid] = values[0]
+    denominator = sum(weights.values())
+    return {
+        "status": "ok", "methodology_version": versions[0], "categories": shared,
+        "weight_pct": round(denominator, 1), "different_coverage": any(categories != evaluated[0] for categories in evaluated[1:]),
+        "scores": {repo.id: round(sum(weights[cid] * float(repo.current_categories[cid]["score"]) for cid in shared)
+                                  / denominator, 1) for repo in repos},
+    }
 
 
 # ----------------------------------------------------------------- репозиторий

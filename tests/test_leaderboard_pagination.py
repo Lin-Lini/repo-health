@@ -83,3 +83,49 @@ def test_compare_rejects_duplicate_or_more_than_five_repositories(repos):
         compare(session, repos=repos)
     assert exc.value.status_code == 400
     engine.dispose()
+
+
+def test_compare_uses_only_shared_categories_and_rejects_mixed_versions():
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    m.Base.metadata.create_all(engine)
+    common = {"code_health": 21, "activity": 18, "docs": 17}
+    categories_a = {cid: {"status": "ok", "score": score, "weight": common[cid]}
+                    for cid, score in (("code_health", 80), ("activity", 50), ("docs", 90))}
+    categories_a["ci"] = {"status": "ok", "score": 0, "weight": 13}
+    categories_b = {cid: {"status": "ok", "score": score, "weight": common[cid]}
+                    for cid, score in (("code_health", 70), ("activity", 60), ("docs", 80))}
+    categories_b["issues"] = {"status": "ok", "score": 100, "weight": 13}
+    with Session(engine) as session:
+        session.add_all([
+            m.Repository(id="a", org_slug="demo", slug="a", web_url="https://example.invalid/a",
+                         visibility="public", is_active=True, current_score_id="sa", current_total=60,
+                         current_categories=categories_a),
+            m.Repository(id="b", org_slug="demo", slug="b", web_url="https://example.invalid/b",
+                         visibility="public", is_active=True, current_score_id="sb", current_total=75,
+                         current_categories=categories_b),
+        ])
+        session.add_all([
+            m.Snapshot(id="na", repo_id="a", collected_at=datetime.now(UTC), content_hash="a", schema_version="1",
+                       size_class="small", coverage={}, data={}),
+            m.Snapshot(id="nb", repo_id="b", collected_at=datetime.now(UTC), content_hash="b", schema_version="1",
+                       size_class="small", coverage={}, data={}),
+        ])
+        second_score = m.Score(id="sb", repo_id="b", snapshot_id="nb", methodology_version="1.5", total=75,
+                               confidence=0.69, categories=categories_b, explanation={})
+        session.add_all([
+            m.Score(id="sa", repo_id="a", snapshot_id="na", methodology_version="1.5", total=60,
+                    confidence=0.69, categories=categories_a, explanation={}),
+            second_score,
+        ])
+        session.commit()
+
+        basis = compare(session, repos="demo/a,demo/b")["common_basis"]
+        assert basis["status"] == "ok" and basis["different_coverage"] is True
+        assert basis["categories"] == ["code_health", "activity", "docs"]
+        assert basis["weight_pct"] == 56
+        assert basis["scores"] == {"a": 73.4, "b": 69.8}
+
+        second_score.methodology_version = "1.4"
+        session.commit()
+        assert compare(session, repos="demo/a,demo/b")["common_basis"]["status"] == "unavailable"
+    engine.dispose()

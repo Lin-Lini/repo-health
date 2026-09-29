@@ -15,7 +15,7 @@
 | Рекомендации с причиной, фактами, приоритетом и эффектом | `recommend/rules.yaml`, `recommend/engine.py`, what-if пересчёт | `tests/test_whatif.py`, страница репозитория |
 | Страница анализа репозитория | `web/app/repo/[org]/[slug]/page.tsx`: score, категории, факты, история, отчёты, what-if | HTML smoke, API `/api/v1/repos/{org}/{slug}` |
 | Публичный рейтинг | `web/app/page.tsx`, `/api/v1/leaderboard`: score, лайки, язык, активность, фильтры | API smoke, `/api/v1/languages` |
-| Сравнение и история | `/compare`, `/api/v1/compare`, `/api/v1/repos/{org}/{slug}/history` | `Sparkline`, `Radar`, leaderboard deltas |
+| Сравнение и история | `/compare`, `/api/v1/compare`, `/api/v1/repos/{org}/{slug}/history`; расчёт по общим категориям при различном охвате | `Sparkline`, `Radar`, leaderboard deltas, `tests/test_leaderboard_pagination.py` |
 | Свой репозиторий после Яндекс ID | `/auth/yandex/*`, `/api/v1/me/repos`, user queue, visibility guard; служебные ключи задаются только на сервере | `tests/test_cabinet_integration.py`, `tests/test_access.py` |
 | Персональные результаты видит только запросивший пользователь | `PrivateAnalysis`, `visibility_guard`, текущая проверка прав SourceCraft, персональные снапшоты/история/отчёты | `tests/test_access.py`, `tests/test_private_results.py`, `tests/test_cabinet_integration.py` |
 | Markdown/PDF отчёты | `reports/render.py`, `reports/store.py`, `/report.md`, `/report.pdf` | `tests/test_reports.py`, `docs/examples/lucx-ui-report.md` и `.pdf` |
@@ -39,7 +39,7 @@
 
 - каталог SourceCraft загружен: 27 847 публичных репозиториев;
 - рассчитан Score для 259 репозиториев (0,9% каталога); ранги обновлялись командой `python -m repohealth refresh-ranks`;
-- 259 публичных результатов пересчитаны по методике v1.4; низкая находка Secret scanning больше не включает жёсткий gate; подтверждённое отсутствие `.sourcecraft/ci.yaml` учитывается как CI/CD = 0;
+- 259 публичных результатов пересчитаны по методике v1.5; низкая находка Secret scanning не включает жёсткий gate, отсутствие `.sourcecraft/ci.yaml` учитывается как CI/CD = 0, устаревшие прогоны CI не изображают текущий статус;
 - динамика Score и позиции сравнивается только внутри одной версии методики;
 - живые API-проверки прошли для `/api/v1/stats`, `/api/v1/leaderboard`, `/api/v1/compare`, `/report.md`, `/report.pdf`, `/badge/...svg`;
 - интерфейс вручную открыт в браузере: рейтинг, страница репозитория, сравнение, методика, кабинет и подсказка входа;

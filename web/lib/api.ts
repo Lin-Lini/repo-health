@@ -27,6 +27,11 @@ export interface RepoSummary {
   score_delta_30d: number | null;
 }
 
+export type CommonComparisonBasis =
+  | { status: "ok"; methodology_version: string; categories: string[]; weight_pct: number;
+      different_coverage: boolean; scores: Record<string, number> }
+  | { status: "unavailable"; reason: string };
+
 export interface Metric {
   id: string;
   title: string;
@@ -194,7 +199,8 @@ export const api = {
     get<{ points: { day: string; total: number | null; rank: number | null }[]; movement: Record<string, { days: number; score_delta: number | null; rank_delta: number | null }> }>(
       `/api/v1/repos/${org}/${slug}/history?days=${days}`,
     ),
-  compare: (repos: string[]) => get<{ repositories: RepoSummary[]; categories: string[] }>(`/api/v1/compare?repos=${repos.join(",")}`),
+  compare: (repos: string[]) => get<{ repositories: RepoSummary[]; categories: string[]; common_basis: CommonComparisonBasis }>(
+    `/api/v1/compare?${new URLSearchParams({ repos: repos.join(",") }).toString()}`),
   methodology: () => get<{ methodology: Record<string, unknown>; rules: Record<string, unknown>[] }>("/api/v1/methodology", 300),
 };
 

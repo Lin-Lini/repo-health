@@ -27,9 +27,9 @@ function CompareSummary({ repos }: { repos: RepoSummary[] }) {
     return acc;
   }, {});
   const sharedRisk = Object.entries(weakestCounts).sort((a, b) => b[1] - a[1])[0];
-  const sharedRiskLabel = sharedRisk && sharedRisk[1] >= 2 ? CATEGORY_SHORT[sharedRisk[0]] : "нет общего риска";
+  const sharedRiskLabel = sharedRisk && sharedRisk[1] >= 2 ? CATEGORY_SHORT[sharedRisk[0]] : null;
   return (
-    <section className="grid grid-cols-1 md:grid-cols-3 gap-3">
+    <section className={`grid grid-cols-1 gap-3 ${sharedRiskLabel ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
       <div className="card p-4">
         <div className="text-[12px] text-muted">Лидер по Score</div>
         <div className="mt-1 text-[18px] font-semibold truncate">{leader?.full_name ?? "—"}</div>
@@ -37,11 +37,11 @@ function CompareSummary({ repos }: { repos: RepoSummary[] }) {
           {leader?.total ?? "—"}
         </div>
       </div>
-      <div className="card p-4">
+      {sharedRiskLabel && <div className="card p-4">
         <div className="text-[12px] text-muted">Самый частый риск</div>
         <div className="mt-1 text-[18px] font-semibold">{sharedRiskLabel}</div>
         <div className="mt-1 text-[13px] text-muted">Повторяющиеся слабые категории выделены в таблице.</div>
-      </div>
+      </div>}
       <div className="card p-4">
         <div className="text-[12px] text-muted">Достоверность</div>
         <div className="mt-1 text-[18px] font-semibold">{minConfidence !== null ? `${minConfidence}%` : "—"}</div>
@@ -59,6 +59,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   const tooMany = names.length > 5;
   const duplicate = new Set(names).size !== names.length;
   const data = names.length >= 2 && !tooMany && !duplicate ? await api.compare(names).catch(() => null) : null;
+  const commonBasis = data?.common_basis;
   const suggestions = await api.leaderboard("?page_size=8").catch(() => [] as RepoSummary[]);
   const baseName = names.length === 1 ? names[0] : suggestions[0]?.full_name ?? null;
   const suggestionOptions = suggestions.filter((repo) => repo.full_name !== baseName).slice(0, 6);
@@ -131,11 +132,36 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
       {data && (
         <>
           <CompareSummary repos={data.repositories} />
-          <div className="grid grid-cols-1 xl:grid-cols-[440px_1fr] gap-6 items-start">
+          {commonBasis?.status === "ok" && commonBasis.different_coverage && (
+            <section className="card p-4 sm:p-5" aria-label="Сравнение по общим категориям">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">Одинаковая база</div>
+              <h2 className="mt-1 text-[16px] font-semibold">Что меняется, если сравнить только общие категории</h2>
+              <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">
+                {commonBasis.categories.map((id) => CATEGORY_SHORT[id]).join(" · ")} — {commonBasis.weight_pct}% веса методики.
+                {commonBasis.weight_pct < 50 ? " Общих данных мало: вывод предварительный." : " Каждый проект пересчитан по этому одинаковому набору."}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {data.repositories.map((repo) => (
+                  <div key={repo.id} className="rounded-xl border border-line bg-surface px-3 py-2 text-[12.5px]">
+                    <span className="text-muted break-all">{repo.full_name}</span>
+                    <span className="ml-2 tabular-nums whitespace-nowrap" aria-label={`Обычный Score ${repo.total}, по общим категориям ${commonBasis.scores[repo.id]}`}>
+                      {repo.total} <span aria-hidden="true" className="text-muted">→</span>{" "}
+                      <strong style={{ color: scoreColor(commonBasis.scores[repo.id]) }}>{commonBasis.scores[repo.id] ?? "—"}</strong>
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-2 text-[11.5px] text-muted">Это дополнительный ракурс для выбранных проектов; их обычный Score в рейтинге не меняется.</p>
+            </section>
+          )}
+          {commonBasis?.status === "unavailable" && (
+            <p className="text-[12.5px] text-muted">Сравнение по общим категориям пока недоступно: {commonBasis.reason}</p>
+          )}
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] gap-6 items-start">
             <div className="card p-5 min-w-0">
               <div className="text-[13px] font-medium mb-1">Профиль категорий</div>
               <p className="text-[11.5px] text-muted mb-2">Выберите категорию, чтобы увидеть оценки. Пропуски данных не соединяются линией.</p>
-              <div className="overflow-hidden">
+              <div className="mx-auto max-w-[520px] overflow-hidden">
                 <Radar items={data.repositories} size={360} />
               </div>
             </div>
