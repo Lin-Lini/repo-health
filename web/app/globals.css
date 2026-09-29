@@ -1128,6 +1128,7 @@ details[open]::details-content { block-size: auto; opacity: 1; }
   transition: transform 260ms cubic-bezier(.2,.8,.2,1);
 }
 .ai-summary[open] .ai-summary-icon { transform: rotate(45deg); }
+.readme-check[open] .ai-summary-icon { transform: rotate(45deg); }
 .ai-summary-interpretation {
   padding: 15px 17px;
   border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));

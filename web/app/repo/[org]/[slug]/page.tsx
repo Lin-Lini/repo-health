@@ -13,6 +13,7 @@ import { Delta } from "@/components/Delta";
 import { MetricAccordion } from "@/components/MetricAccordion";
 import { FactsTable } from "@/components/FactsTable";
 import { AiSummary } from "@/components/AiSummary";
+import { ReadmeCheck } from "@/components/ReadmeCheck";
 
 export const dynamic = "force-dynamic";
 
@@ -464,6 +465,10 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
 
       {repo.analysis_scope === "public" && score?.total !== null && score?.total !== undefined && (
         <AiSummary org={org} slug={slug} />
+      )}
+      {repo.analysis_scope === "public" && facts.some((fact) => fact.key === "files.readme" &&
+        typeof fact.value === "object" && fact.value !== null && "present" in fact.value && fact.value.present) && (
+        <ReadmeCheck org={org} slug={slug} />
       )}
 
       <section id="metrics" className="space-y-3">

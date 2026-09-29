@@ -436,6 +436,20 @@ def repo_ai_summary(org: str, slug: str, session: DB, request: Request) -> dict:
     return get_or_generate(session, view, get_settings(), actor=request.client.host if request.client else "unknown")
 
 
+@app.get("/api/v1/repos/{org}/{slug}/readme-check", tags=["Репозиторий"])
+def repo_readme_check(org: str, slug: str, session: DB, request: Request) -> dict:
+    """Сверить README на SHA сохранённого снимка с уже собранными публичными фактами."""
+    from repohealth.readme_check import check_readme
+
+    repo = _repo_or_404(session, org, slug, request)
+    if repo.visibility != "public" or not repo.is_active:
+        raise HTTPException(404, "проверка доступна только для открытых проектов")
+    view = build_repo_view(session, org, slug)
+    if view is None:
+        raise HTTPException(404, "публичный снимок не найден")
+    return check_readme(view, get_settings())
+
+
 @app.get("/api/v1/repos/{org}/{slug}/history", tags=["Репозиторий"])
 def repo_history(org: str, slug: str, session: DB, request: Request, days: int = Query(90, ge=1, le=730)) -> dict:
     view = _view_or_404(session, org, slug, request)
