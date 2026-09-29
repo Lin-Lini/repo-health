@@ -45,6 +45,10 @@ def _from_sourcecraft(ctx: Context, stats: SecurityStats) -> str | None:
 
     if not groups:
         return "SourceCraft AppSec не вернул находок; успешный чистый скан не подтверждён"
+    head_sha = ctx.meta.head_sha
+    if not head_sha or not any(raw.get("latestCommit") == head_sha for raw in groups):
+        return (f"SourceCraft AppSec хранит {len(groups)} открытых находок, но на текущем "
+                "коммите их актуальность не подтверждена; Security не входит в Score")
     findings: list[SecurityFinding] = []
     for raw in groups:
         status = raw.get("status")

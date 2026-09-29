@@ -60,7 +60,7 @@ def _appsec_ctx():
     ctx = _ctx({})
     ctx.extra["security_uploads"] = []
     ctx.extra["appsec_token"] = "test-token"
-    ctx.meta = SimpleNamespace(id="repo-id")
+    ctx.meta = SimpleNamespace(id="repo-id", head_sha="current-sha")
     ctx.settings = SimpleNamespace(sc_appsec_base="https://appsec.sourcecraft.tech",
                                    sc_rate_limit_rps=8, sc_timeout_s=10, sc_max_retries=0)
     return ctx
@@ -70,7 +70,7 @@ def test_sourcecraft_appsec_findings_are_scored_without_persisting_code(monkeypa
     pages = [
         {"data": [{"status": 0, "severity": 3, "engineType": 3, "ruleName": "Unsafe input",
                    "fileName": "app.py", "startLine": 5, "latestTimeFound": 1_700_000_000_000,
-                   "codeBlock": "PRIVATE SOURCE CONTENT"}], "nextPageToken": "next"},
+                   "latestCommit": "current-sha", "codeBlock": "PRIVATE SOURCE CONTENT"}], "nextPageToken": "next"},
         {"data": [{"status": 0, "severity": 1, "engineType": 1, "ruleName": "Secret",
                    "fileName": "settings.py", "startLine": 2}], "nextPageToken": ""},
     ]
@@ -101,6 +101,28 @@ def test_sourcecraft_appsec_findings_are_scored_without_persisting_code(monkeypa
     assert result.data.last_scan_at is None
     assert "PRIVATE SOURCE CONTENT" not in result.data.model_dump_json()
     assert result.facts[0].url.endswith("/security/overview")
+
+
+def test_old_appsec_groups_do_not_lower_current_repository_score(monkeypatch):
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def get(self, *_args):
+            return {"data": [{"status": 0, "severity": 3, "engineType": 3,
+                              "latestCommit": "old-sha"}], "nextPageToken": ""}
+
+    monkeypatch.setattr("repohealth.collectors.security.SourceCraftClient", FakeClient)
+    result = collect_security(_appsec_ctx())
+    assert result.status == SourceStatus.NOT_APPLICABLE
+    assert result.data.findings == []
+    assert "текущем коммите" in result.note
 
 
 def test_empty_appsec_list_is_not_claimed_as_clean_scan(monkeypatch):
