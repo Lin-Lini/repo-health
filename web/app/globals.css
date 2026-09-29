@@ -1058,6 +1058,35 @@ body:has(.compare-tray[data-open="true"]) .back-to-top { bottom: 105px; }
   background: currentColor;
 }
 
+/* Live state markers breathe softly; legend swatches keep their static meaning. */
+.status-dot {
+  position: relative;
+  flex: none;
+  box-shadow: 0 0 0 0 currentColor;
+  animation: status-dot-glow 3.4s ease-in-out infinite;
+}
+.status-dot::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 1px solid currentColor;
+  border-radius: inherit;
+  opacity: 0;
+  animation: status-dot-halo 3.4s ease-in-out infinite;
+}
+@keyframes status-dot-glow {
+  0%, 100% { opacity: .8; box-shadow: 0 0 0 0 currentColor; }
+  50% { opacity: 1; box-shadow: 0 0 9px 1px currentColor; }
+}
+@keyframes status-dot-halo {
+  0%, 18%, 100% { opacity: 0; transform: scale(.65); }
+  50% { opacity: .32; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-dot, .status-dot::after { animation: none; }
+  .status-dot { opacity: 1; }
+}
+
 .skeleton {
   background: linear-gradient(90deg, var(--line) 25%, var(--surface-2) 50%, var(--line) 75%);
   background-size: 200% 100%;

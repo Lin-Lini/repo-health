@@ -134,6 +134,8 @@ export function Recommendations({ org, slug, items, total, missingCategories = 0
 
       {items.map((r, i) => {
         const on = selected.includes(r.rule_id);
+        const factEvidence = r.evidence.filter((e) => e.key !== "страница в SourceCraft");
+        const sourcePage = r.evidence.find((e) => e.key === "страница в SourceCraft");
         return (
           <div
             key={r.rule_id}
@@ -178,10 +180,10 @@ export function Recommendations({ org, slug, items, total, missingCategories = 0
                     <dd className="inline text-ink/90">{r.action}</dd>
                   </div>
                 </dl>
-                {r.evidence.length > 0 && (
+                {(factEvidence.length > 0 || sourcePage) && (
                   <div className="text-[12px] text-muted mt-2">
-                    Основание:{" "}
-                    {r.evidence.map((e, idx) => (
+                    {factEvidence.length > 0 && <>Основание: </>}
+                    {factEvidence.map((e, idx) => (
                       <span key={`${e.key}-${idx}`}>
                         {idx > 0 && ", "}
                         {e.url ? (
@@ -193,6 +195,7 @@ export function Recommendations({ org, slug, items, total, missingCategories = 0
                         )}
                       </span>
                     ))}
+                    {sourcePage?.url && <a className="link ml-2" href={sourcePage.url} target="_blank" rel="noreferrer">Где исправить ↗</a>}
                   </div>
                 )}
               </div>

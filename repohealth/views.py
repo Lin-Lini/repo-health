@@ -106,6 +106,37 @@ def _assemble(repo: dict[str, Any], score: dict[str, Any] | None, snapshot: dict
             "reason": cat.get("reason", ""), "gates": cat.get("gates", []), "modifiers": cat.get("modifiers", []),
             "metrics": metrics,
         })
+    # A missing file has no blob page yet. Older captures can contain that URL;
+    # keep the saved observation and point the user to the repository instead.
+    missing_file_keys: set[str] = set()
+    if snapshot:
+        facts = snapshot.get("facts") or []
+        for fact in facts:
+            if (fact.get("key") == "files.readme" and (fact.get("value") or {}).get("present") is False
+                    or fact.get("key") == "files.ci_config" and fact.get("value") is False):
+                missing_file_keys.add(fact["key"])
+        if missing_file_keys:
+            snapshot = {**snapshot, "facts": [
+                {**fact, "url": repo["web_url"]} if fact.get("key") in missing_file_keys else fact
+                for fact in facts
+            ]}
+    missing_file_rules = {"ci.no_config", "docs.no_license", "docs.readme_missing", "docs.practices", "docs.policies"}
+    if recommendations:
+        recommendations = [
+            {**r, "evidence": [
+                {**e, "url": repo["web_url"]} if e.get("key") in missing_file_keys else e
+                for e in (r.get("evidence") or [])
+                if not (r.get("rule_id") in missing_file_rules and e.get("key") == "страница в SourceCraft")
+            ]} for r in recommendations
+        ]
+    # Older saved recommendations for the description predate its fact key.
+    # The saved meta section still contains the exact value used for scoring.
+    if snapshot and "description" in ((snapshot.get("sections") or {}).get("meta") or {}):
+        recommendations = [
+            {**r, "evidence": [{"key": "meta.description", "url": repo["web_url"]}]}
+            if r.get("rule_id") == "docs.description" and not r.get("evidence") else r
+            for r in recommendations
+        ]
     derived_facts, derived_links = missing_metric_facts(repo, score, snapshot)
     recommendation_facts = missing_recommendation_facts(repo, snapshot, recommendations)
     if (derived_facts or recommendation_facts) and snapshot is not None:

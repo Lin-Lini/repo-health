@@ -163,7 +163,7 @@ def stats(session: DB) -> dict:
         .join(m.Repository, m.Repository.id == m.AnalysisRun.repo_id)
         .where(*public, m.AnalysisRun.requested_by.is_(None), m.AnalysisRun.status.in_(["done", "partial"])))
     coverage = (scored / total * 100) if total else 0
-    return {"repositories": total, "scored": scored, "average_score": round(avg, 1) if avg else None,
+    return {"repositories": total, "scored": scored, "average_score": round(avg, 1) if avg is not None else None,
             "score_coverage_pct": round(coverage, 1), "unscored": max((total or 0) - (scored or 0), 0),
             "can_request_repository": sourcecraft_pat_configured(session=session, settings=settings),
             "by_tier": by_tier, "runs_24h": runs_24h, "screening": screening_summary(session),
@@ -241,8 +241,11 @@ def _leaderboard_statement(session: Session, language: str | None, include_unsco
         stmt = stmt.where(m.Repository.current_confidence >= min_confidence)
     if language:
         stmt = stmt.where(m.Repository.language.is_(None)) if language == "none" else stmt.where(m.Repository.language == language)
-    if q:
-        stmt = stmt.where((m.Repository.org_slug + "/" + m.Repository.slug).ilike(f"%{q}%"))
+    if q and q.strip():
+        # Repository names often contain underscores. Treat the search as text,
+        # not as a SQL LIKE pattern where '_' and '%' broaden the result set.
+        literal = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        stmt = stmt.where((m.Repository.org_slug + "/" + m.Repository.slug).ilike(f"%{literal}%", escape="\\"))
     if with_ci is not None:
         stmt = stmt.join(m.Score, m.Score.id == m.Repository.current_score_id)
         configured = m.Score.explanation["raw"]["ci.config_present"].as_boolean()
@@ -556,7 +559,7 @@ def repo_report(org: str, slug: str, fmt: Literal["md", "html", "pdf"], session:
 
 
 @app.get("/badge/{org}/{slug}.svg", tags=["Отчёты"])
-def badge(org: str, slug: str, session: DB, label: str = "repo health") -> Response:
+def badge(org: str, slug: str, session: DB, label: Annotated[str, Query(max_length=80)] = "repo health") -> Response:
     repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug,
                                               m.Repository.visibility == "public", m.Repository.is_active.is_(True)))
     if repo is not None:

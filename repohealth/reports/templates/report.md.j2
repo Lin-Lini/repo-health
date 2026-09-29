@@ -90,8 +90,14 @@ Repo Health Score: **{{ v.impact.before }} → {{ v.impact.after }}** ({{ '+' if
 - **Уточнение:** {{ r.delta_note }}
 
 {% endif %}
-{% if r.evidence %}
-- **Основание:** {% for e in r.evidence %}{% if e.url %}[{{ e.key }}]({{ e.url }}){% else %}{{ e.key }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}
+{% set facts = r.evidence | rejectattr('key', 'equalto', 'страница в SourceCraft') | list %}
+{% set action_links = r.evidence | selectattr('key', 'equalto', 'страница в SourceCraft') | list %}
+{% if facts %}
+- **Основание:** {% for e in facts %}{% if e.url %}[{{ e.key }}]({{ e.url }}){% else %}{{ e.key }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}
+
+{% endif %}
+{% if action_links %}
+- **Где исправить:** [Открыть в SourceCraft]({{ action_links[0].url }})
 
 {% endif %}
 

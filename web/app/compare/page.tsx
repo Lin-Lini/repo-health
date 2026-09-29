@@ -45,7 +45,7 @@ function CompareSummary({ repos }: { repos: RepoSummary[] }) {
       <div className="card p-4">
         <div className="text-[12px] text-muted">Охват данных</div>
         <div className="mt-1 text-[18px] font-semibold">{minConfidence !== null ? `${minConfidence}%` : "—"}</div>
-        <div className="mt-1 text-[13px] text-muted">Минимальный охват категорий среди проектов. Это не вероятность точности Score. <Link href="/methodology#confidence" className="link">Подробнее</Link></div>
+        <div className="mt-1 text-[13px] text-muted">Самая маленькая доля методики, вошедшая в расчёт Score среди выбранных проектов. <Link href="/methodology#confidence" className="link">Подробнее</Link></div>
       </div>
     </section>
   );
@@ -190,7 +190,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
                     ))}
                   </tr>
                   <tr>
-                    <td className="text-muted" title="Доля веса категорий, для которых хватило данных; не вероятность точности Score">Охват данных</td>
+                    <td className="text-muted" title="Какая часть методики вошла в расчёт Score">Охват данных</td>
                     {data.repositories.map((r) => (
                       <td key={r.id} className="tabular-nums">
                         {r.confidence !== null ? `${Math.round(r.confidence * 100)}%` : "—"}

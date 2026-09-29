@@ -1,7 +1,7 @@
 """SVG-бейдж Repo Health Score для README. Самодостаточный SVG без внешних ресурсов."""
 from __future__ import annotations
 
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape, quoteattr
 
 COLORS = {"good": "#2ea44f", "warn": "#dfb317", "bad": "#e05d44", "none": "#9f9f9f"}
 CATEGORY_LABELS = {
@@ -24,10 +24,13 @@ def _width(text: str) -> int:
 
 
 def render_badge(label: str, value: str, color: str, link: str | None = None) -> str:
+    # Badge labels are public query input. Text and attribute values need
+    # different XML escaping, otherwise quotes can create SVG attributes.
+    label = "".join(ch for ch in label if ch in "\t\n\r" or ord(ch) >= 32)
     lw, vw = _width(label), _width(value)
     total = lw + vw
     title = f"{label}: {value}"
-    body = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{total}" height="20" role="img" aria-label="{escape(title)}">
+    body = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{total}" height="20" role="img" aria-label={quoteattr(title)}>
   <title>{escape(title)}</title>
   <linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>
   <clipPath id="r"><rect width="{total}" height="20" rx="3" fill="#fff"/></clipPath>
@@ -44,7 +47,7 @@ def render_badge(label: str, value: str, color: str, link: str | None = None) ->
   </g>
 </svg>'''
     if link:
-        body = body.replace("<g clip-path=", f'<a xlink:href="{escape(link)}" target="_blank"><g clip-path=', 1)
+        body = body.replace("<g clip-path=", f'<a xlink:href={quoteattr(link)} target="_blank"><g clip-path=', 1)
         body = body.replace("</svg>", "</a></svg>").replace("</g>\n</svg>", "</g></a></svg>")
     return body
 

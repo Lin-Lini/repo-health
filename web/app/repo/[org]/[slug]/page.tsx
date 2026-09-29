@@ -242,7 +242,7 @@ function FreshnessPanel({ snapshot }: { snapshot: RepoView["snapshot"] }) {
 
 function StatusDot({ tone }: { tone: "good" | "warn" | "bad" | "none" }) {
   const color = tone === "good" ? "text-good" : tone === "warn" ? "text-warn" : tone === "bad" ? "text-bad" : "text-none";
-  return <span className={`score-dot ${color} mt-[5px] shrink-0`} />;
+  return <span className={`score-dot status-dot ${color} mt-[5px] shrink-0`} aria-hidden="true" />;
 }
 
 function DecisionPanel({
@@ -300,7 +300,7 @@ function DecisionPanel({
             </div>
           </div>
           <div>
-            <div className="text-[11.5px] text-muted" title="Доля веса категорий, для которых хватило данных; не вероятность точности Score">Охват данных</div>
+            <div className="text-[11.5px] text-muted" title="Какая часть методики вошла в расчёт Score">Охват данных</div>
             <div className="font-semibold mt-0.5">{confidence !== null ? `${confidence}%` : "—"}</div>
           </div>
           <div>
@@ -395,8 +395,8 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
             <div className="text-[19px] font-semibold">{score?.verdict ?? "Анализ не выполнен"}</div>
             {score && (
               <div className="text-muted text-[13px] mt-1">
-                Охват данных <b className="text-ink">{Math.round(score.confidence * 100)}%</b> — доля веса категорий, для которых хватило данных; не вероятность точности Score
-                {noDataCount > 0 && <> · показателей без данных: {noDataCount}</>}.
+                Охват данных <b className="text-ink">{Math.round(score.confidence * 100)}%</b>: в расчёт вошли категории с таким суммарным весом. Остальные категории не повлияли на Score
+                {noDataCount > 0 && <> · метрик без данных: {noDataCount}</>}.
               </div>
             )}
           </div>

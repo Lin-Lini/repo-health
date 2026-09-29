@@ -94,7 +94,7 @@ def test_discovery_enqueues_new_and_changed_repositories(monkeypatch):
 
     _flush_discovery(batch, set(), counts, lambda org, slug: enqueued.append(f"{org}/{slug}"))
 
-    assert counts == {"seen": 4, "new": 1, "changed": 2, "enqueued": 2}
+    assert counts == {"seen": 4, "new": 1, "changed": 1, "enqueued": 2}
     assert enqueued == ["org/repo-changed", "org/repo-new"]
     assert session.get(m.Repository, "changed").last_updated == old + timedelta(hours=1)
     assert session.get(m.Repository, "new").current_snapshot_hash is None
@@ -131,8 +131,44 @@ def test_discovery_enqueues_existing_repo_without_snapshot(monkeypatch):
 
     _flush_discovery([meta], set(), counts, lambda org, slug: enqueued.append(f"{org}/{slug}"))
 
-    assert counts == {"seen": 1, "new": 0, "changed": 1, "enqueued": 1}
+    assert counts == {"seen": 1, "new": 0, "changed": 0, "enqueued": 1}
     assert enqueued == ["org/repo-missing-score"]
+
+
+@pytest.mark.parametrize("new_first", [False, True])
+def test_recreated_path_uses_current_sourcecraft_id_without_old_score(monkeypatch, new_first):
+    session = _session()
+    old = _meta("old").model_copy(update={"slug": "reused", "web_url": "https://sourcecraft.dev/org/reused"})
+    new = _meta("new").model_copy(update={"slug": "reused", "web_url": "https://sourcecraft.dev/org/reused"})
+    session.add(m.Repository(id=old.id, org_slug="org", slug="reused", web_url=old.web_url,
+                             visibility="public", is_active=True, current_total=75.0,
+                             current_snapshot_hash="old-hash"))
+    session.commit()
+
+    @contextmanager
+    def scope():
+        yield session
+        session.commit()
+
+    class Client:
+        def repo(self, org, slug):
+            assert (org, slug) == ("org", "reused")
+            return {"id": new.id}
+
+    monkeypatch.setattr("repohealth.pipeline.session_scope", scope)
+    monkeypatch.setattr("repohealth.pipeline.compute_tier", lambda _meta: "hot")
+    counts = {"seen": 0, "new": 0, "changed": 0, "enqueued": 0}
+    batch = [new, old] if new_first else [old, new]
+    _flush_discovery(batch, set(), counts, None, client=Client())
+
+    assert session.get(m.Repository, new.id).slug == "reused"
+    assert session.get(m.Repository, new.id).is_active is True
+    retired = session.get(m.Repository, old.id)
+    assert retired.slug == f"__superseded__{old.id}"
+    assert retired.is_active is False
+    assert retired.current_total is None
+    assert retired.current_snapshot_hash is None
+    assert counts["new"] == 1
 
 
 def test_full_discovery_supplements_global_list_with_priority_organization(monkeypatch):

@@ -58,7 +58,7 @@ function StatusPill({ tone, children }: { tone: "ok" | "warn" | "muted"; childre
     warn: "bg-warn-soft text-warn border-warn/20",
     muted: "bg-surface-3 text-muted border-line",
   }[tone];
-  return <span className={`pill ${cls}`}>{children}</span>;
+  return <span className={`pill inline-flex items-center gap-1.5 ${cls}`}><span className="score-dot status-dot" aria-hidden="true" />{children}</span>;
 }
 
 function HelpButton({ onClick, label = "Пояснение" }: { onClick: () => void; label?: string }) {

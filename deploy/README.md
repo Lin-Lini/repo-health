@@ -12,7 +12,7 @@
 
 ## 1. Сервер
 
-Timeweb Cloud, Ubuntu 24.04. Рекомендуемая конфигурация: **4 vCPU, 8 ГБ RAM, 80 ГБ NVMe**.
+Linux-сервер с Docker Compose (инструкция ниже рассчитана на Ubuntu 24.04; провайдер выбирается при развёртывании). Ориентир для первого прогона: **4 vCPU, 8 ГБ RAM, 80 ГБ SSD**.
 Минимум для показа: 2 vCPU, 4 ГБ, 40 ГБ — но анализ крупных репозиториев будет медленнее,
 а места под временные клоны останется мало.
 
@@ -31,7 +31,10 @@ Timeweb Cloud, Ubuntu 24.04. Рекомендуемая конфигурация
 ```bash
 ssh root@<IP сервера>
 
-git clone <адрес репозитория> /opt/repo-health
+# Для приватного репозитория заранее настройте SSH-ключ аккаунта
+# с ролью «Просмотр репозитория» или выше в SourceCraft.
+# Пригласительная ссылка сама по себе не является Git-учётными данными.
+git clone ssh://ssh.sourcecraft.dev/repo-health-team/case-18-repo-health-score-itimka.git /opt/repo-health
 cd /opt/repo-health
 
 bash deploy/bootstrap.sh              # Docker и файрвол

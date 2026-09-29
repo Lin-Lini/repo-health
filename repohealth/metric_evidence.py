@@ -171,6 +171,12 @@ def missing_recommendation_facts(repo: dict[str, Any], snapshot: dict[str, Any] 
             if not isinstance(source, dict):
                 continue
             value, path = source.get("last_commit_at"), SOURCE_PATH[section]
+        elif key == "meta.description":
+            section = "meta"
+            source = sections.get(section)
+            if not isinstance(source, dict) or "description" not in source:
+                continue
+            value, path = source["description"], SOURCE_PATH[section]
         else:
             continue
         if value is None:

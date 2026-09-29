@@ -121,18 +121,6 @@ function ScoreLegend() {
 function JourneyPanel({ stats, repos }: { stats: Awaited<ReturnType<typeof api.stats>> | null; repos: RepoSummary[] }) {
   const compare = repos.filter((r) => r.total !== null).slice(0, 3).map((r) => r.full_name);
   const compareHref = compare.length ? `/compare?${new URLSearchParams({ repos: compare.join(", ") }).toString()}` : "/compare";
-  const discovery = stats?.sync.latest_discovery;
-  const discoveryNote = discovery?.status === "running"
-    ? `обход идёт · просмотрено ${Math.max(discovery.seen, stats?.sync.catalog_cycle_processed ?? 0).toLocaleString("ru-RU")}`
-    : discovery?.status === "stalled"
-      ? "обход не обновляется"
-      : discovery?.status === "failed"
-        ? stats?.sync.catalog_resume_pending
-          ? `обход прерван · продолжится с ${stats.sync.catalog_cycle_processed.toLocaleString("ru-RU")} просмотренных репозиториев`
-          : "последний обход прерван"
-        : discovery?.status === "partial"
-          ? "последний обход частичный"
-          : null;
   return (
     <section className="card p-4 md:p-5 space-y-4">
       <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -140,7 +128,7 @@ function JourneyPanel({ stats, repos }: { stats: Awaited<ReturnType<typeof api.s
           <div className="text-[12px] text-accent font-medium">SourceCraft Repo Health</div>
           <h1 className="text-[24px] font-semibold tracking-tight mt-1">Рейтинг здоровья репозиториев</h1>
           <p className="text-muted mt-1.5">
-            Score, охват данных и риски по данным SourceCraft. Оценки сообщества показаны отдельно и не входят в Score.
+            Открытые проекты SourceCraft: оценка состояния, сильные стороны и конкретные шаги для улучшения.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -149,19 +137,19 @@ function JourneyPanel({ stats, repos }: { stats: Awaited<ReturnType<typeof api.s
         </div>
       </div>
       {stats && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-line">
-          <StatCard label="в каталоге" value={stats.repositories.toLocaleString("ru-RU")} />
-          <StatCard label="с рассчитанным Score" value={stats.scored.toLocaleString("ru-RU")} tone="accent" />
-          <StatCard label="покрытие анализа" value={`${stats.score_coverage_pct}%`} tone="teal" />
-          <StatCard label="к скринингу" value={stats.screening.needs_screening.toLocaleString("ru-RU")} tone="warn" />
+        <div className="grid grid-cols-2 gap-3 pt-3 border-t border-line">
+          <StatCard label="проектов с оценкой" value={stats.scored.toLocaleString("ru-RU")} tone="accent" />
+          <StatCard label="средний Score" value={stats.average_score ?? "—"} tone="teal" />
         </div>
       )}
-      <div className="pt-3 border-t border-line flex flex-col md:flex-row md:items-center gap-3 md:justify-between">
+      <div className="pt-3 border-t border-line flex flex-col gap-3">
         <ScoreLegend />
-        {stats && <div className="text-[12px] text-muted">
-          {stats.sync.catalog_synced_at ? `Полный обход ${relativeDays(stats.sync.catalog_synced_at)}` : "Полный обход ещё не подтверждён"}
-          {discoveryNote ? ` · ${discoveryNote}` : ""} · анализ {relativeDays(stats.sync.last_analysis_at)}
-        </div>}
+        {stats && <details className="text-[12.5px] text-muted group">
+          <summary className="cursor-pointer select-none w-fit text-accent hover:underline focus-ring rounded-sm">Какие проекты входят в рейтинг?</summary>
+          <p className="mt-2 max-w-[780px] leading-relaxed">
+            В каталоге найдено {stats.repositories.toLocaleString("ru-RU")} открытых репозиториев SourceCraft. Score есть у {stats.scored.toLocaleString("ru-RU")}; у остальных открытых проектов оценки пока нет — анализ может ещё выполняться или данных может не хватать. Закрытые репозитории в эти числа не входят. Доступные вам закрытые проекты можно анализировать в личном кабинете.
+          </p>
+        </details>}
       </div>
     </section>
   );
@@ -258,7 +246,7 @@ function Row({ repo, showRank, compareMode }: { repo: RepoSummary; showRank: boo
           <span className="text-[17px] font-semibold tabular-nums leading-none" style={{ color: scoreColor(repo.total) }}>
             {repo.total ?? "—"}
           </span>
-          {repo.confidence !== null && <span className="text-[11px] text-muted tabular-nums" title="Охват данных: доля веса категорий, для которых хватило данных; не вероятность точности Score">
+          {repo.confidence !== null && <span className="text-[11px] text-muted tabular-nums" title="Какая часть методики вошла в расчёт Score">
             {Math.round(repo.confidence * 100)}%
           </span>}
         </div>
@@ -298,7 +286,7 @@ function MobileRepoCard({ repo, showRank, compareMode }: { repo: RepoSummary; sh
           <div className="text-[24px] font-bold tabular-nums leading-none" style={{ color: scoreColor(repo.total) }}>
             {repo.total ?? "—"}
           </div>
-          <div className="text-[11.5px] text-muted mt-1" title="Доля веса категорий, для которых хватило данных; не вероятность точности Score">{repo.confidence === null ? "не оценён" : `Охват данных ${Math.round(repo.confidence * 100)}%`}</div>
+          <div className="text-[11.5px] text-muted mt-1" title="Какая часть методики вошла в расчёт Score">{repo.confidence === null ? "не оценён" : `Охват данных ${Math.round(repo.confidence * 100)}%`}</div>
         </div>
       </div>
       <CategoryStrip repo={repo} />
@@ -367,10 +355,9 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
 
       <div id="catalog" className="flex items-end justify-between gap-4 flex-wrap pt-1">
         <div>
-          <h2 className="text-[18px] font-semibold tracking-tight">Каталог репозиториев</h2>
-          <p className="text-muted text-[13px] mt-1">Score, категории и динамика по данным SourceCraft. <Link href="/methodology#confidence" className="link">Что значит охват данных?</Link></p>
+          <h2 className="text-[18px] font-semibold tracking-tight">Репозитории с оценкой</h2>
+          <p className="text-muted text-[13px] mt-1">Выберите проект, чтобы увидеть расчёт и рекомендации. <Link href="/methodology#confidence" className="link">Об охвате данных</Link></p>
         </div>
-        {stats && <StatCard label="средний Score по оценённым" value={stats.average_score ?? "—"} />}
       </div>
 
       <CollapsibleFilters activeFilters={activeFilters} sortLabel={sortLabel}>

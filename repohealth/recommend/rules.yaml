@@ -77,7 +77,7 @@ rules:
     action: "Добавьте `.sourcecraft/ci.yaml` с workflow на push и pull_request: установка зависимостей, линтер, тесты."
     evidence: [files.ci_config]
     whatif: { ci.config_present: true, ci.pr_trigger: true }
-    link: "/-/blob/{branch}/.sourcecraft/ci.yaml"
+    link: ""
   - id: ci.failing
     category: ci
     resolves_gate: gate.ci.five_failures
@@ -126,7 +126,7 @@ rules:
     action: "Если хотите разрешить повторное использование кода, добавьте подходящую лицензию в корень репозитория."
     evidence: [files.license]
     whatif: { docs.license: 1.0 }
-    link: "/-/blob/{branch}/LICENSE"
+    link: ""
   - id: docs.license_unknown
     category: docs
     when: "raw.get('docs.license') == 0.7"
@@ -151,7 +151,7 @@ rules:
     action: "Опишите назначение, установку, запуск, сборку и тесты; добавьте пример использования."
     evidence: [files.readme]
     whatif: { docs.readme_quality: 1.0, docs.readme_length: 2000, docs.run_instructions: true }
-    link: "/-/blob/{branch}/README.md"
+    link: ""
   - id: docs.readme_short
     category: docs
     when: "raw.get('docs.readme_length') is not None and raw['docs.readme_length'] > 0 and raw['docs.readme_length'] < 200"
@@ -199,7 +199,7 @@ rules:
     action: "Добавьте CONTRIBUTING.md и CODEOWNERS, ведите CHANGELOG."
     evidence: [files.practices]
     whatif: { docs.practices: 3 }
-    link: "/-/blob/{branch}/CONTRIBUTING.md"
+    link: ""
   - id: docs.policies
     category: docs
     when: "raw.get('docs.sourcecraft_policies') == 0 and raw.get('activity.merged_prs_90d', 0) >= 3"
@@ -211,7 +211,7 @@ rules:
     action: "Добавьте `.sourcecraft/review.yaml` (need_ships ≥ 1) и `branches.yaml` с защитой ветки по умолчанию."
     evidence: [files.practices]
     whatif: { docs.sourcecraft_policies: 2 }
-    link: "/-/blob/{branch}/.sourcecraft/review.yaml"
+    link: ""
   - id: docs.description
     category: docs
     when: "raw.get('docs.description') is False"
@@ -221,7 +221,7 @@ rules:
     problem: "Описание репозитория в SourceCraft пустое или слишком короткое."
     why: "Описание видно в каталоге и рейтинге, по нему проект находят."
     action: "Заполните поле «Описание» в настройках репозитория одним-двумя предложениями."
-    evidence: []
+    evidence: [meta.description]
     whatif: { docs.description: true }
     link: ""
   - id: code.todo_heavy

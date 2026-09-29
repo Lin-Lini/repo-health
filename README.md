@@ -1,4 +1,10 @@
-# SourceCraft Repo Health
+# Repo Health — ITимка · кейс 18 ЛЦТ 2026
+
+Решение [кейса 18 «Repo Health Score»](https://sourcecraft.dev/lct-hackaton-2026/case-18-repo-health-score)
+для SourceCraft. Код и история разработки размещены в приватном
+[репозитории команды](https://sourcecraft.dev/repo-health-team/case-18-repo-health-score-itimka);
+доступ проверяющим выдаётся через роль просмотра. Инструкции ниже позволяют запустить сервис локально,
+а [руководство по развёртыванию](deploy/README.md) — на сервере.
 
 Сервис оценки здоровья открытых репозиториев SourceCraft: **Repo Health Score 0–100** по шести категориям,
 объяснение каждой цифры, приоритизированные рекомендации с честным пересчётом эффекта, публичный рейтинг,
@@ -129,7 +135,6 @@ cd web && npm run lint && npm run build
 - `docs/tz_checklist.md` — трассировка требований ТЗ до кода, UI, API и тестов
 - `docs/tz_audit_2026-09-28.md` — фактический аудит демо, пробелы и план до сдачи
 - `docs/yandex_local_auth.md` — отдельное OAuth-приложение Яндекс ID для локальной проверки
-- `../docs/01_ТЗ_решения.md` — техническое задание команды
 
 ## Лицензия
 

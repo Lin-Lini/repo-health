@@ -1,7 +1,7 @@
 """Every evaluated number can be traced to saved source inputs."""
 from repohealth.methodology.engine import score_snapshot
 from repohealth.snapshot.models import ReleasesStats, SourceStatus
-from repohealth.views import view_from_score
+from repohealth.views import _assemble, view_from_score
 from tests.scenarios.factory import healthy
 
 
@@ -44,3 +44,36 @@ def test_recommendations_reference_saved_facts_even_for_older_snapshots():
     assert facts["releases.count"]["value"] == 0
     assert facts["tags.count"]["value"] == 0
     assert not snapshot.facts
+
+
+def test_missing_description_recommendation_has_saved_evidence():
+    snapshot = healthy()
+    snapshot.meta.description = ""
+    result = score_snapshot(snapshot)
+    view = view_from_score(snapshot, result)
+    recommendation = next(r for r in view["recommendations"] if r["rule_id"] == "docs.description")
+    evidence = recommendation["evidence"]
+    facts = {fact["key"]: fact for fact in view["snapshot"]["facts"]}
+
+    assert evidence == [{"key": "meta.description", "url": snapshot.meta.web_url}]
+    assert facts["meta.description"]["value"] == ""
+
+    saved = [{**recommendation, "evidence": []}]
+    restored = _assemble(view["repository"], None, view["snapshot"], saved, None, [])
+    assert restored["recommendations"][0]["evidence"] == evidence
+
+
+def test_missing_file_evidence_links_to_repository_in_old_reports():
+    repo = {"web_url": "https://sourcecraft.dev/org/repo"}
+    missing_url = "https://sourcecraft.dev/org/repo/-/blob/main/README.md"
+    snapshot = {"facts": [{"key": "files.readme", "value": {"present": False}, "url": missing_url}],
+                "sections": {}}
+    recommendations = [{"rule_id": "docs.readme_missing", "evidence": [
+        {"key": "files.readme", "url": missing_url},
+        {"key": "страница в SourceCraft", "url": missing_url},
+    ]}]
+
+    view = _assemble(repo, None, snapshot, recommendations, None, [])
+
+    assert view["snapshot"]["facts"][0]["url"] == repo["web_url"]
+    assert view["recommendations"][0]["evidence"] == [{"key": "files.readme", "url": repo["web_url"]}]

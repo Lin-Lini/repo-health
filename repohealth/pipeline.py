@@ -30,7 +30,7 @@ from repohealth.db.session import session_scope
 from repohealth.history import record_point
 from repohealth.logging import get_logger
 from repohealth.runtime_settings import sourcecraft_service_token
-from repohealth.snapshot.models import Coverage, RepoMeta, Snapshot, SourceStatus, TreeStats
+from repohealth.snapshot.models import Coverage, Fact, RepoMeta, Snapshot, SourceStatus, TreeStats
 from repohealth.sourcecraft import git as gitmod
 from repohealth.sourcecraft.client import ApiError, SourceCraftClient
 
@@ -103,6 +103,8 @@ def build_snapshot(client: SourceCraftClient, meta: RepoMeta, kind: str, setting
     ctx.extra["appsec_token"] = git_token or settings.sourcecraft_api_token or settings.sourcecraft_pat
     results: dict[str, CollectorResult] = {}
     snap = Snapshot(collected_at=datetime.now(UTC), meta=meta)
+    snap.facts.append(Fact(key="meta.description", value=meta.description, source="meta",
+                           url=meta.web_url, observed_at=snap.collected_at))
     if kind == "empty":
         snap.size_class = "empty"
         snap.coverage = {src: Coverage(status=SourceStatus.NOT_APPLICABLE, note="пустой репозиторий") for src in ("issues", "pulls", "ci", "releases", "tree", "files", "git", "code", "security")}
@@ -161,6 +163,18 @@ def build_snapshot(client: SourceCraftClient, meta: RepoMeta, kind: str, setting
 
 def _upsert_repository(session: Any, meta: RepoMeta) -> m.Repository:
     repo = session.get(m.Repository, meta.id)
+    if repo is None or (repo.org_slug, repo.slug) != (meta.org, meta.slug):
+        previous = session.scalar(select(m.Repository).where(
+            m.Repository.org_slug == meta.org, m.Repository.slug == meta.slug,
+        ))
+        if previous is not None and previous.id != meta.id:
+            # A path can be reused after a SourceCraft repository is recreated.
+            # Preserve the old ID and its runs without publishing its old score.
+            previous.slug = f"__superseded__{previous.id}"
+            previous.is_active = False
+            previous.current_score_id = previous.current_snapshot_hash = None
+            previous.current_total = previous.current_confidence = previous.current_categories = None
+            session.flush()
     if repo is None:
         repo = m.Repository(id=meta.id, org_slug=meta.org, slug=meta.slug, web_url=meta.web_url)
         session.add(repo)
@@ -334,11 +348,11 @@ def _discover_catalog_unlocked(limit: int | None, enqueue: Any | None) -> dict[s
                             batch.append(meta)
                             if len(batch) >= 200:
                                 counts["org_added"] += len(batch)
-                                _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id)
+                                _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id, client=client)
                                 batch = []
                         if batch:
                             counts["org_added"] += len(batch)
-                            _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id)
+                            _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id, client=client)
                     except ApiError as exc:
                         failed_orgs.add(org)
                         log.warning("discovery.org_failed", org=org, status=exc.status)
@@ -357,7 +371,7 @@ def _discover_catalog_unlocked(limit: int | None, enqueue: Any | None) -> dict[s
                         if meta.id != repo_id:
                             hidden_pins.add(repo_id)
                             continue
-                        _flush_discovery([meta], seen_ids, counts, enqueue, run_id=run_id)
+                        _flush_discovery([meta], seen_ids, counts, enqueue, run_id=run_id, client=client)
                         with session_scope() as session:
                             pin = session.get(m.CatalogPin, repo_id)
                             if pin is not None:
@@ -435,10 +449,10 @@ def _crawl_public_catalog(client: SourceCraftClient, limit: int | None, started:
         for raw in client.discover_public_repos(limit=limit):
             batch.append(parse_repo(raw))
             if len(batch) >= 200:
-                _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id)
+                _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id, client=client)
                 batch = []
         if batch:
-            _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id)
+            _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id, client=client)
         return started
 
     page_size = 100
@@ -483,7 +497,7 @@ def _crawl_public_catalog(client: SourceCraftClient, limit: int | None, started:
             raise ApiError(200, "pagination_loop", "SourceCraft repeated a catalog page token")
         batch = [parse_repo(raw) for raw in raw_page]
         if batch:
-            _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id)
+            _flush_discovery(batch, seen_ids, counts, enqueue, run_id=run_id, client=client)
         with session_scope() as session:
             checkpoint = session.get(m.CatalogCheckpoint, "public")
             checkpoint.page_token = next_token
@@ -512,20 +526,37 @@ def _save_discovery_run(run_id: str, counts: dict[str, int], *, status: str | No
 
 
 def _flush_discovery(batch: list[RepoMeta], seen_ids: set[str], counts: dict[str, int], enqueue: Any | None,
-                     run_id: str | None = None) -> None:
+                     run_id: str | None = None, client: SourceCraftClient | None = None) -> None:
     with session_scope() as session:
         existing = {r.id: r for r in session.scalars(select(m.Repository).where(m.Repository.id.in_([b.id for b in batch])))}
         for meta in batch:
             counts["seen"] += 1
-            seen_ids.add(meta.id)
             prev = existing.get(meta.id)
-            changed = prev is None or prev.last_updated != meta.last_updated or prev.counters != meta.counters or prev.current_snapshot_hash is None
+            if client is not None and (prev is None or (prev.org_slug, prev.slug) != (meta.org, meta.slug)):
+                path_owner = session.scalar(select(m.Repository).where(
+                    m.Repository.org_slug == meta.org, m.Repository.slug == meta.slug,
+                ))
+                if path_owner is not None and path_owner.id != meta.id:
+                    # A catalog page can still list a superseded ID. The direct
+                    # repository endpoint identifies the current owner of the path.
+                    try:
+                        current = client.repo(meta.org, meta.slug)
+                    except ApiError as exc:
+                        log.warning("discovery.path_unverified", repo=f"{meta.org}/{meta.slug}", status=exc.status)
+                        continue
+                    if str(current.get("id")) != meta.id:
+                        log.info("discovery.stale_path_entry", repo=f"{meta.org}/{meta.slug}", repo_id=meta.id)
+                        continue
+            seen_ids.add(meta.id)
+            metadata_changed = (prev is not None and
+                                (prev.last_updated != meta.last_updated or prev.counters != meta.counters))
+            needs_analysis = prev is None or metadata_changed or prev.current_snapshot_hash is None
             if prev is None:
                 counts["new"] += 1
-            elif changed:
+            elif metadata_changed:
                 counts["changed"] += 1
             _upsert_repository(session, meta)
-            if changed and enqueue is not None and not meta.is_empty:
+            if needs_analysis and enqueue is not None and not meta.is_empty:
                 enqueue(meta.org, meta.slug)
                 counts["enqueued"] += 1
     if run_id is not None:

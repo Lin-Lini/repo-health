@@ -185,9 +185,11 @@ def collect_files(ctx: Context) -> CollectorResult:
     if unreadable:
         stats.inventory_complete = False
     facts = [
-        fact("files.readme", {"present": stats.readme.present, "length": stats.readme.length, "sections": stats.readme.sections}, "files", ctx.url(f"/-/blob/{ctx.meta.default_branch}/{readme_name or 'README.md'}")),
+        fact("files.readme", {"present": stats.readme.present, "length": stats.readme.length, "sections": stats.readme.sections}, "files",
+             ctx.url(f"/-/blob/{ctx.meta.default_branch}/{readme_name}") if readme_name else ctx.url()),
         fact("files.license", {"present": stats.license_present, "spdx": stats.license_spdx}, "files", ctx.url()),
-        fact("files.ci_config", stats.ci_config, "files", ctx.url(f"/-/blob/{ctx.meta.default_branch}/.sourcecraft/ci.yaml")),
+        fact("files.ci_config", stats.ci_config, "files",
+             ctx.url(f"/-/blob/{ctx.meta.default_branch}/.sourcecraft/ci.yaml") if stats.ci_config else ctx.url()),
         fact("files.practices", {"contributing": stats.contributing, "codeowners": stats.codeowners, "changelog": stats.changelog, "security_md": stats.security_md, "review_config": stats.review_config, "branch_policy": stats.branch_policy}, "files", ctx.url()),
         fact("files.dependencies", {"manifests": stats.dependency_manifests, "lockfiles": stats.lockfiles, "unlocked": stats.unlocked_manifests}, "files", ctx.url()),
         fact("files.tooling", {"linters": stats.linters, "editorconfig": stats.editorconfig}, "files", ctx.url()),

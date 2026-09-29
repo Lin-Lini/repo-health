@@ -159,7 +159,10 @@
     <p><span class="label">Проблема.</span> {{ r.problem }}</p>
     <p><span class="label">Почему важно.</span> {{ r.why }}</p>
     <p><span class="label">Что сделать.</span> {{ r.action }}</p>
-    {% if r.evidence %}<p class="meta">Основание: {% for e in r.evidence %}{% if e.url %}<a href="{{ e.url }}">{{ e.key }}</a>{% else %}{{ e.key }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+    {% set facts = r.evidence | rejectattr('key', 'equalto', 'страница в SourceCraft') | list %}
+    {% set action_links = r.evidence | selectattr('key', 'equalto', 'страница в SourceCraft') | list %}
+    {% if facts %}<p class="meta">Основание: {% for e in facts %}{% if e.url %}<a href="{{ e.url }}">{{ e.key }}</a>{% else %}{{ e.key }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+    {% if action_links %}<p class="meta"><a href="{{ action_links[0].url }}">Где исправить ↗</a></p>{% endif %}
   </div>
   {% endfor %}
   {% endif %}

@@ -70,6 +70,50 @@ def test_production_readiness_accepts_non_pat_bearer_token():
     assert sourcecraft_service_token(settings=settings(sourcecraft_api_token="iam-token")) == "iam-token"
 
 
+def test_network_doctor_checks_catalog_scope_not_only_authentication(monkeypatch):
+    class Client:
+        def __init__(self, *_args):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            pass
+
+        def public_repo_page(self, page_size):
+            assert page_size == 1
+            raise PermissionError("catalog scope denied")
+
+    monkeypatch.setattr("repohealth.sourcecraft.client.SourceCraftClient", Client)
+    result = run_doctor(network=True, settings=settings(), include_db=False, include_redis=False)
+    check = next(check for check in result["checks"] if check["id"] == "sourcecraft_api")
+    assert check["status"] == "fail"
+    assert "catalog scope denied" in check["message"]
+
+
+def test_network_doctor_accepts_readable_catalog(monkeypatch):
+    class Client:
+        def __init__(self, *_args):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            pass
+
+        def public_repo_page(self, page_size):
+            assert page_size == 1
+            return [{"id": "public"}], "next-page"
+
+    monkeypatch.setattr("repohealth.sourcecraft.client.SourceCraftClient", Client)
+    result = run_doctor(network=True, settings=settings(), include_db=False, include_redis=False)
+    check = next(check for check in result["checks"] if check["id"] == "sourcecraft_api")
+    assert check["status"] == "ok"
+    assert "каталога" in check["message"]
+
+
 def test_format_doctor_is_human_readable():
     text = format_doctor({"status": "ready", "mode": "development", "checks": [
         {"title": "Методика", "status": "ok", "message": "v1.1", "action": ""},

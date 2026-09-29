@@ -30,3 +30,12 @@ def test_badge_link_wraps_content():
     svg = score_badge(50, link="https://example.com/x")
     assert "<a " in svg and "</a>" in svg
     ET.fromstring(svg)
+
+
+def test_badge_user_text_cannot_add_svg_attributes():
+    svg = score_badge(50, label='" onload="alert(1)', link='https://example.com/" onload="alert(1)')
+    root = ET.fromstring(svg)
+    assert "onload" not in root.attrib
+    anchor = next(element for element in root.iter() if element.tag.endswith("a"))
+    assert "onload" not in anchor.attrib
+    assert root.attrib["aria-label"].startswith('" onload="alert(1): 50/100')

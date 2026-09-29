@@ -1,12 +1,11 @@
 """Reproduce category-weight calibration from current Repo Health database.
 
-The script intentionally keeps the optimizer conservative: SourceCraft has no
-official ground-truth health label, so the final proposal blends the terms of
-reference prior with observed availability, variance and weak external signals.
+This is a sensitivity study, not an automatic weight optimizer. SourceCraft has
+no official ground-truth health label. The scored set is selected by the
+screening queue, and source availability reflects API permissions.
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from statistics import mean, pstdev
 
@@ -14,50 +13,31 @@ from sqlalchemy import select
 
 from repohealth.db import models as m
 from repohealth.db.session import session_scope
+from repohealth.methodology.engine import load_methodology
 
 CATEGORIES = ["security", "code_health", "activity", "docs", "ci", "issues"]
 PRIOR = {"security": 20, "code_health": 20, "activity": 15, "docs": 15, "ci": 15, "issues": 15}
-FINAL = {"security": 18, "code_health": 21, "activity": 18, "docs": 17, "ci": 13, "issues": 13}
-TIER_SCORE = {"hot": 1.0, "warm": 0.7, "cold": 0.3, "no_signal": 0.1, "empty": 0.0}
+METHOD = load_methodology()
+FINAL = {cid: METHOD["categories"][cid]["weight"] for cid in CATEGORIES}
 
 
 @dataclass
 class Row:
     repo: str
-    tier: str
-    likes: int
-    rating_percentile: int | None
     scores: dict[str, float | None]
-
-    @property
-    def proxy(self) -> float:
-        rating = 1 - (min(max(self.rating_percentile or 100, 1), 100) - 1) / 99 if self.rating_percentile else 0.0
-        likes = min(math.log1p(self.likes) / math.log1p(100), 1.0)
-        return 0.45 * TIER_SCORE.get(self.tier, 0.0) + 0.35 * rating + 0.20 * likes
-
-
-def corr(xs: list[float], ys: list[float]) -> float:
-    if len(xs) < 3:
-        return 0.0
-    mx, my = mean(xs), mean(ys)
-    sx = sum((x - mx) ** 2 for x in xs)
-    sy = sum((y - my) ** 2 for y in ys)
-    if sx <= 0 or sy <= 0:
-        return 0.0
-    return sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True)) / math.sqrt(sx * sy)
 
 
 def load_rows() -> list[Row]:
     rows: list[Row] = []
     with session_scope() as session:
-        stmt = select(m.Repository, m.Score).join(m.Score, m.Score.id == m.Repository.current_score_id)
+        stmt = (select(m.Repository, m.Score)
+                .join(m.Score, m.Score.id == m.Repository.current_score_id)
+                .where(m.Repository.is_active.is_(True), m.Repository.visibility == "public",
+                       m.Score.methodology_version == METHOD["version"]))
         for repo, score in session.execute(stmt):
             categories = score.categories or {}
             rows.append(Row(
                 repo=f"{repo.org_slug}/{repo.slug}",
-                tier=repo.tier,
-                likes=repo.likes_total or 0,
-                rating_percentile=repo.rating_percentile,
                 scores={
                     cid: ((categories.get(cid) or {}).get("score") if (categories.get(cid) or {}).get("status") == "ok" else None)
                     for cid in CATEGORIES
@@ -76,18 +56,22 @@ def weighted_total(row: Row, weights: dict[str, int]) -> float | None:
 
 def main() -> None:
     rows = load_rows()
+    print(f"methodology_version: {METHOD['version']}")
     print(f"scored_repositories: {len(rows)}")
+    if not rows:
+        print("No current public scores; weight sensitivity cannot be estimated.")
+        return
     signals: dict[str, float] = {}
     for cid in CATEGORIES:
         values = [r.scores[cid] for r in rows if r.scores[cid] is not None]
         availability = len(values) / len(rows) if rows else 0.0
         variance = pstdev(values) / 100 if len(values) > 1 else 0.0
-        pairs = [(r.scores[cid], r.proxy) for r in rows if r.scores[cid] is not None]
-        proxy_corr = max(corr([p[0] for p in pairs], [p[1] for p in pairs]), 0.0) if pairs else 0.0
-        signals[cid] = 0.50 * PRIOR[cid] / 100 + 0.25 * availability + 0.15 * variance + 0.10 * proxy_corr
+        # Tier recency overlaps Activity, while ratings and reactions measure
+        # popularity. None of these is an independent health label.
+        signals[cid] = 0.60 * PRIOR[cid] / 100 + 0.25 * availability + 0.15 * variance
         print(
             f"{cid:12} availability={availability:.3f} variance={variance:.3f} "
-            f"proxy_corr={proxy_corr:.3f} signal={signals[cid]:.3f}"
+            f"signal={signals[cid]:.3f}"
         )
     signal_sum = sum(signals.values())
     data_weights = {cid: 100 * signals[cid] / signal_sum for cid in CATEGORIES}

@@ -34,8 +34,9 @@ def run_doctor(
     """Return redacted readiness diagnostics.
 
     `production=True` treats generated secrets, localhost URLs and missing OAuth
-    as hard failures. `network=True` additionally validates the SourceCraft token
-    against `/user`; this is intentionally opt-in so readiness can run often.
+    as hard failures. `network=True` additionally validates that the token can
+    read the public repository catalog; this is intentionally opt-in so readiness
+    can run often.
     """
     s = settings or get_settings()
     checks: list[Check] = []
@@ -189,8 +190,12 @@ def _sourcecraft_check(s: Settings) -> Check:
         from repohealth.sourcecraft.client import SourceCraftClient
 
         with SourceCraftClient(token, s.sc_api_base, s.sc_rate_limit_rps) as client:
-            profile = client.user()
+            # Authentication alone does not prove the scope required by discovery.
+            # This is the same endpoint the scheduler uses, with only one row.
+            repos, _ = client.public_repo_page(page_size=1)
+            if not isinstance(repos, list):
+                raise ValueError("SourceCraft вернул некорректный список репозиториев")
     except Exception as exc:  # noqa: BLE001
-        return Check("sourcecraft_api", "SourceCraft API", "fail", str(exc), "проверьте токен и доступ к api.sourcecraft.tech")
-    login = profile.get("username") or profile.get("login") or "пользователь"
-    return Check("sourcecraft_api", "SourceCraft API", "ok", f"токен принят ({login})")
+        return Check("sourcecraft_api", "SourceCraft API", "fail", str(exc),
+                     "проверьте токен и право чтения открытого каталога SourceCraft")
+    return Check("sourcecraft_api", "SourceCraft API", "ok", "чтение публичного каталога подтверждено")

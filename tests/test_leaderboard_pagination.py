@@ -57,6 +57,27 @@ def test_filtered_leaderboard_preserves_global_place():
     engine.dispose()
 
 
+def test_leaderboard_search_treats_like_wildcards_as_literal_name_characters():
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    m.Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.add_all([
+            m.Repository(id="underscore", org_slug="demo", slug="my_repo",
+                         web_url="https://example.invalid/my_repo", visibility="public", is_active=True,
+                         current_total=50),
+            m.Repository(id="plain", org_slug="demo", slug="myXrepo",
+                         web_url="https://example.invalid/myXrepo", visibility="public", is_active=True,
+                         current_total=50),
+        ])
+        session.commit()
+        filters = dict(language=None, include_unscored=False, min_confidence=0.0,
+                       with_ci=None, security_status=None, q="my_repo")
+        assert leaderboard_count(session, **filters) == {"total": 1}
+        assert [item.id for item in leaderboard(session, **filters, sort="score", page=1, page_size=50)] == ["underscore"]
+        assert leaderboard_count(session, **{**filters, "q": "%"}) == {"total": 0}
+    engine.dispose()
+
+
 def test_leaderboard_delta_starts_at_current_methodology_version():
     engine = create_engine("sqlite+pysqlite:///:memory:")
     m.Base.metadata.create_all(engine)

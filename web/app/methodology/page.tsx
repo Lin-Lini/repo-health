@@ -103,7 +103,7 @@ export default async function MethodologyPage() {
               </span>
               <span className="method-equation-unit" aria-hidden="true">× 100%</span>
             </div>
-            <p className="text-[12px] leading-relaxed text-muted">D показывает долю применённой модели, а не вероятность правильности Score.</p>
+            <p className="text-[12px] leading-relaxed text-muted">D показывает, какая часть категорий методики вошла в расчёт Score.</p>
           </div>
         </div>
       </section>
@@ -115,7 +115,7 @@ export default async function MethodologyPage() {
           Охват данных — доля суммарного веса категорий, для которых хватило данных. Например, если оценены код (21%), активность (18%) и документация (17%), показатель равен 56%.
         </p>
         <div className="my-5 rounded-xl border border-accent/25 bg-accent-soft px-4 py-3 text-[13px] leading-relaxed">
-          <strong>Важно:</strong> 56% не означает «Score верен с вероятностью 56%». Это мера охвата категорий, а не статистическая гарантия точности или оценка качества самого проекта. Даже 100% не гарантируют безошибочность исходных данных.
+          <strong>Как читать:</strong> при охвате 56% Score рассчитан по категориям с общим весом 56%. По остальным категориям данных не хватило, и они не повлияли на результат. Чем ниже охват, тем меньше сторон проекта удалось оценить.
         </div>
         <ConfidenceExplorer categories={categories.map(({ id, title, weight }) => ({ id, title, weight }))} />
         <p className="mt-4 text-[12.5px] leading-relaxed text-muted">
@@ -204,7 +204,7 @@ export default async function MethodologyPage() {
                   <span className="method-fraction" aria-hidden="true"><span>Σ W<sub>c</sub> оценённых</span><span>Σ W<sub>c</sub> всех</span></span>
                   <span className="method-rule-threshold" aria-hidden="true">× 100%</span>
                 </div>
-                <p>Это доля охвата методики, а не вероятность точности Score.</p>
+                <p>Показатель говорит, какая часть категорий методики участвовала в расчёте.</p>
               </div>
             </div>
             <div className="method-rule-cap">
