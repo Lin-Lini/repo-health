@@ -48,8 +48,16 @@ def compute_raw(snap: Snapshot, now: datetime | None = None) -> tuple[dict[str, 
         raw["security.open_critical"] = sum(1 for f in open_f if f.severity == "critical")
         resolved = [f for f in sec.findings if f.status == "resolved" and f.resolved_at and _days(now, f.resolved_at) <= 90]
         total_recent = len(resolved) + len(open_f)
-        raw["security.resolved_ratio_90d"] = len(resolved) / total_recent if total_recent else 1.0
+        # The SourceCraft defect-groups endpoint is queried for OPEN only; it cannot
+        # establish how many findings were resolved in the last 90 days.
+        raw["security.resolved_ratio_90d"] = (
+            None if sec.source == "sourcecraft_appsec"
+            else len(resolved) / total_recent if total_recent else 1.0
+        )
         raw["security.open_secrets"] = sum(1 for f in open_f if f.kind == "secret")
+        raw["security.open_secrets_high"] = sum(
+            1 for f in open_f if f.kind == "secret" and f.severity in ("high", "critical")
+        )
         raw["security.scan_fresh"] = (_days(now, sec.last_scan_at) <= 30) if sec.last_scan_at else None
         ev["security.open_weighted"] = ["security.open_by_severity"]
 

@@ -1,6 +1,6 @@
 # Методика Repo Health Score. Единственный источник правды для весов, порогов и правил.
 # Объяснение расчёта в интерфейсе и документации генерируется из этого файла.
-version: "1.3"
+version: "1.4"
 scale: 100
 min_category_coverage: 0.5      # категория участвует, если доступно >= 50% веса её метрик
 low_confidence_categories: 3    # меньше трёх доступных категорий → «низкая достоверность»
@@ -276,9 +276,9 @@ gates:
     title: "Открытая critical-уязвимость по данным AppSec"
   - id: gate.security.secret_open
     category: security
-    when: "raw.get('security.open_secrets', 0) > 0"
+    when: "raw.get('security.open_secrets_high', 0) > 0"
     cap: 15
-    title: "Открытый секрет в коде"
+    title: "Находка Secret scanning высокой критичности"
   - id: gate.ci.five_failures
     category: ci
     when: "raw.get('ci.last5_all_failed') is True"

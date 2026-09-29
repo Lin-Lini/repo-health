@@ -29,6 +29,19 @@ def test_critical_vulnerability_drops_security_and_total():
     assert r.recommendations[0]["rule_id"] == "sec.critical_open" and r.recommendations[0]["expected_delta"] > 0
 
 
+def test_low_severity_secret_finding_requests_review_without_critical_gate():
+    snap = healthy()
+    snap.security = SecurityStats(source="sourcecraft_appsec", findings=[
+        SecurityFinding(severity="low", kind="secret", status="open", title="generic-api-key"),
+    ], last_scan_at=NOW)
+    result = score(snap)
+    assert result.raw["security.resolved_ratio_90d"] is None
+    assert all(g["id"] != "gate.security.secret_open" for g in result.categories["security"].gates)
+    rec = next(r for r in result.recommendations if r["rule_id"] == "sec.secret_open")
+    assert rec["severity"] == "medium"
+    assert "Проверить" in rec["title"]
+
+
 def test_fixing_vulnerability_restores_score():
     snap = healthy()
     snap.security = SecurityStats(source="upload", findings=[SecurityFinding(severity="critical", kind="sca", status="open")], last_scan_at=NOW)

@@ -1,0 +1,13 @@
+.git
+.venv
+.env*
+workdir
+web
+docs
+tests
+graphify-out
+*.db
+*.sqlite
+__pycache__
+.pytest_cache
+.ruff_cache

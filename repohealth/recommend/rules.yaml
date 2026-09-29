@@ -7,26 +7,38 @@ rules:
     when: "raw.get('security.open_critical', 0) > 0"
     severity: critical
     effort: medium
-    title: "Исправить {raw[security.open_critical]} critical-уязвимостей по данным AppSec"
-    problem: "AppSec SourceCraft показывает открытые critical-уязвимости."
-    why: "Известные CVE с публичными эксплойтами блокируют использование проекта в корпоративной среде."
-    action: "Обновите уязвимые пакеты до безопасных версий, перезапустите сканирование и закройте findings."
+    title: "Проверить {raw[security.open_critical]} находок AppSec критической важности"
+    problem: "SourceCraft AppSec показывает открытые находки с критической оценкой."
+    why: "Причина может быть в коде, зависимости или секрете; риск нужно подтвердить по каждой находке."
+    action: "Откройте находки в SourceCraft, проверьте их применимость, исправьте подтверждённые проблемы и повторите сканирование."
     evidence: [security.open_by_severity]
-    whatif: { security.open_critical: 0, security.open_weighted: 0 }
-    link: "/security"
+    whatif: { security.open_critical: 0 }
+    link: "/security/overview"
   - id: sec.secret_open
     category: security
-    resolves_gate: gate.security.secret_open
-    when: "raw.get('security.open_secrets', 0) > 0"
-    severity: critical
+    when: "raw.get('security.open_secrets', 0) > 0 and raw.get('security.open_secrets_high', 0) == 0"
+    severity: medium
     effort: low
-    title: "Удалить секреты из кода и отозвать их"
-    problem: "Secret scanning нашёл секреты в истории репозитория."
-    why: "Секрет в публичном репозитории считается скомпрометированным даже после удаления коммита."
-    action: "Отзовите ключи, переведите их в секреты CI (`.sourcecraft/ci.yaml` → tokens/secrets), закройте findings."
+    title: "Проверить возможный секрет в репозитории"
+    problem: "SourceCraft Secret scanning пометил данные как возможный секрет; находку нужно проверить."
+    why: "Сканер может сработать на тестовый ключ; действующий ключ в публичном репозитории нужно отзывать."
+    action: "Откройте находку в SourceCraft. Если ключ действующий, отзовите его, вынесите в секреты CI и повторите сканирование. Если это тестовый пример, закройте находку как ложное срабатывание."
     evidence: [security.open_by_severity]
     whatif: { security.open_secrets: 0 }
-    link: "/security"
+    link: "/security/secrets"
+  - id: sec.secret_high
+    category: security
+    resolves_gate: gate.security.secret_open
+    when: "raw.get('security.open_secrets_high', 0) > 0"
+    severity: critical
+    effort: low
+    title: "Проверить находку Secret scanning высокой критичности"
+    problem: "SourceCraft пометил возможный секрет как находку высокой критичности."
+    why: "Если ключ действующий, его следует считать скомпрометированным даже после удаления коммита."
+    action: "Проверьте находку в SourceCraft. Если ключ действующий, отзовите его, вынесите в секреты CI и повторите сканирование."
+    evidence: [security.open_by_severity]
+    whatif: { security.open_secrets_high: 0 }
+    link: "/security/secrets"
   - id: ci.no_config
     category: ci
     when: "raw.get('ci.config_present') is False"

@@ -72,8 +72,12 @@ def size_class(files: int | None, commits: int | None, clone_bytes: int, setting
 def needs_shallow_clone(meta: RepoMeta, tree_result: CollectorResult, settings: Settings) -> bool:
     """Limit Git history when the tree is large or its size cannot be trusted."""
     tree = tree_result.data
+    counters = meta.counters or {}
     return (
-        (meta.counters or {}).get("branches", 0) >= 100
+        counters.get("branches", 0) >= 100
+        or counters.get("files", 0) >= settings.large_repo_files
+        or counters.get("commits", 0) >= settings.large_repo_commits
+        or counters.get("size_bytes", 0) >= 500 * 1024 * 1024
         or tree_result.status != SourceStatus.OK
         or not isinstance(tree, TreeStats)
         or tree.truncated
@@ -96,6 +100,7 @@ def build_snapshot(client: SourceCraftClient, meta: RepoMeta, kind: str, setting
     """Сбор всех источников и сборка снапшота. Ничего не пишет в БД."""
     ctx = Context(client=client, settings=settings, meta=meta)
     ctx.extra["security_uploads"] = security_uploads or []
+    ctx.extra["appsec_token"] = git_token or settings.sourcecraft_pat
     results: dict[str, CollectorResult] = {}
     snap = Snapshot(collected_at=datetime.now(UTC), meta=meta)
     if kind == "empty":
@@ -147,7 +152,8 @@ def build_snapshot(client: SourceCraftClient, meta: RepoMeta, kind: str, setting
         if res.data is not None and res.status not in (SourceStatus.UNAVAILABLE,):
             setattr(snap, name, res.data)
     git_commits = snap.git.total_commits if snap.git else None
-    snap.size_class = size_class(tree_files, git_commits, ctx.extra.get("clone_bytes", 0), settings)
+    snap.size_class = size_class(tree_files, git_commits,
+                                 max(ctx.extra.get("clone_bytes", 0), (meta.counters or {}).get("size_bytes", 0)), settings)
     return snap
 
 

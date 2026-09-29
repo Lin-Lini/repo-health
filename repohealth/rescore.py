@@ -17,7 +17,11 @@ log = get_logger(__name__)
 
 
 def _latest_snapshot(session: Any, repo: m.Repository) -> m.Snapshot | None:
-    return session.scalar(select(m.Snapshot).where(m.Snapshot.repo_id == repo.id).order_by(m.Snapshot.collected_at.desc()).limit(1))
+    return session.scalar(
+        select(m.Snapshot).join(m.AnalysisRun, m.Snapshot.run_id == m.AnalysisRun.id)
+        .where(m.Snapshot.repo_id == repo.id, m.AnalysisRun.requested_by.is_(None))
+        .order_by(m.Snapshot.collected_at.desc()).limit(1)
+    )
 
 
 def _persist_score(session: Any, repo: m.Repository, snap_row: m.Snapshot) -> m.Score:
@@ -37,7 +41,7 @@ def _persist_score(session: Any, repo: m.Repository, snap_row: m.Snapshot) -> m.
 def rescore_repo(org: str, slug: str) -> dict[str, Any]:
     with session_scope() as session:
         repo = session.scalar(select(m.Repository).where(m.Repository.org_slug == org, m.Repository.slug == slug).with_for_update())
-        if not repo:
+        if not repo or repo.visibility != "public":
             return {"error": "repository not found"}
         snap = _latest_snapshot(session, repo)
         if not snap:
@@ -53,7 +57,9 @@ def rescore_repo(org: str, slug: str) -> dict[str, Any]:
 def rescore_all(batch: int = 200) -> dict[str, int]:
     counts = {"scored": 0, "skipped": 0, "failed": 0}
     with session_scope() as session:
-        ids = session.scalars(select(m.Repository.id).where(m.Repository.current_snapshot_hash.is_not(None))).all()
+        ids = session.scalars(select(m.Repository.id).where(
+            m.Repository.visibility == "public", m.Repository.current_snapshot_hash.is_not(None)
+        )).all()
     for i in range(0, len(ids), batch):
         with session_scope() as session:
             for rid in ids[i:i + batch]:

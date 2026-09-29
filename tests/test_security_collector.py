@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from repohealth.collectors.security import collect_security
 from repohealth.methodology.engine import score_snapshot
 from repohealth.snapshot.models import PullRec, PullsStats, SecurityFinding, SecurityStats, SourceStatus
+from repohealth.sourcecraft.client import AccessDenied
 from tests.scenarios.factory import healthy
 
 NOW = datetime(2026, 9, 28, tzinfo=UTC)
@@ -53,3 +54,90 @@ def test_legacy_pr_comment_snapshot_is_not_scored_as_appsec():
     score = score_snapshot(snap, now=NOW)
     assert score.categories["security"].status == "no_data"
     assert "комментарии AppSec" in score.categories["security"].reason
+
+
+def _appsec_ctx():
+    ctx = _ctx({})
+    ctx.extra["security_uploads"] = []
+    ctx.extra["appsec_token"] = "test-token"
+    ctx.meta = SimpleNamespace(id="repo-id")
+    ctx.settings = SimpleNamespace(sc_appsec_base="https://appsec.sourcecraft.tech",
+                                   sc_rate_limit_rps=8, sc_timeout_s=10, sc_max_retries=0)
+    return ctx
+
+
+def test_sourcecraft_appsec_findings_are_scored_without_persisting_code(monkeypatch):
+    pages = [
+        {"data": [{"status": 0, "severity": 3, "engineType": 3, "ruleName": "Unsafe input",
+                   "fileName": "app.py", "startLine": 5, "latestTimeFound": 1_700_000_000_000,
+                   "codeBlock": "PRIVATE SOURCE CONTENT"}], "nextPageToken": "next"},
+        {"data": [{"status": 0, "severity": 1, "engineType": 1, "ruleName": "Secret",
+                   "fileName": "settings.py", "startLine": 2}], "nextPageToken": ""},
+    ]
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def get(self, path, params):
+            assert path == "/v1/defect-groups"
+            assert params["gitRepo"] == "repo-id"
+            assert params["status"] == "OPEN"
+            assert params.get("pageToken") == ("next" if len(pages) == 1 else None)
+            return pages.pop(0)
+
+    monkeypatch.setattr("repohealth.collectors.security.SourceCraftClient", FakeClient)
+    result = collect_security(_appsec_ctx())
+
+    assert result.status == SourceStatus.PARTIAL
+    assert result.data.open_by_severity == {"high": 1, "low": 1}
+    assert result.data.open_secrets == 1
+    assert result.data.last_scan_at is None
+    assert "PRIVATE SOURCE CONTENT" not in result.data.model_dump_json()
+    assert result.facts[0].url.endswith("/security/overview")
+
+
+def test_empty_appsec_list_is_not_claimed_as_clean_scan(monkeypatch):
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def get(self, *_args):
+            return {"data": [], "nextPageToken": ""}
+
+    monkeypatch.setattr("repohealth.collectors.security.SourceCraftClient", FakeClient)
+    result = collect_security(_appsec_ctx())
+    assert result.status == SourceStatus.NOT_APPLICABLE
+    assert "не подтверждён" in result.note
+
+
+def test_appsec_denied_does_not_score_security(monkeypatch):
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def get(self, *_args):
+            raise AccessDenied(403, "denied", "test", "/v1/defect-groups")
+
+    monkeypatch.setattr("repohealth.collectors.security.SourceCraftClient", FakeClient)
+    result = collect_security(_appsec_ctx())
+    assert result.status == SourceStatus.ACCESS_RESTRICTED
+    assert result.data.findings == []

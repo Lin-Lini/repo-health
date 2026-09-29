@@ -1,4 +1,4 @@
-# Методика Repo Health Score (версия 1.3)
+# Методика Repo Health Score (версия 1.4)
 
 Документ сгенерирован из активных конфигураций расчёта и рекомендаций: `repohealth/methodology/methodology.yaml` и `repohealth/recommend/rules.yaml`.
 
@@ -97,7 +97,7 @@ confidence = Σ W_c (доступных) / Σ W_c (всех)
 | Условие | Категория | Потолок |
 |---|---|---|
 | Открытая critical-уязвимость по данным AppSec | Безопасность | ≤ 25 |
-| Открытый секрет в коде | Безопасность | ≤ 15 |
+| Находка Secret scanning высокой критичности | Безопасность | ≤ 15 |
 | Последние 5 прогонов CI неуспешны | CI/CD | ≤ 30 |
 | Нет коммитов больше года | Активность проекта | ≤ 20 |
 | Нет файла LICENSE | Документация и практики | ≤ 60 |
@@ -122,17 +122,18 @@ confidence = Σ W_c (доступных) / Σ W_c (всех)
 
 | Правило | Категория | Критичность | Условие |
 |---|---|---|---|
-| Исправить raw[security.open_critical] critical-уязвимостей по данным AppSec (`sec.critical_open`) | Безопасность | critical | `raw.get('security.open_critical', 0) > 0` |
-| Удалить секреты из кода и отозвать их (`sec.secret_open`) | Безопасность | critical | `raw.get('security.open_secrets', 0) > 0` |
+| Проверить raw[security.open_critical] находок AppSec критической важности (`sec.critical_open`) | Безопасность | critical | `raw.get('security.open_critical', 0) > 0` |
+| Проверить возможный секрет в репозитории (`sec.secret_open`) | Безопасность | medium | `raw.get('security.open_secrets', 0) > 0 and raw.get('security.open_secrets_high', 0) == 0` |
+| Проверить находку Secret scanning высокой критичности (`sec.secret_high`) | Безопасность | critical | `raw.get('security.open_secrets_high', 0) > 0` |
 | Настроить CI: добавить .sourcecraft/ci.yaml (`ci.no_config`) | CI/CD | high | `raw.get('ci.config_present') is False` |
 | Починить падающий CI (`ci.failing`) | CI/CD | high | `raw.get('ci.last_status_ok') is False` |
-| Повысить долю успешных прогонов CI (`ci.unstable`) | CI/CD | medium | `raw.get('ci.success_rate') is not None and raw['ci.success_rate'] < 0.7 and raw.get('ci.last_status_ok') is not False` |
+| Разобраться с ошибками CI (`ci.unstable`) | CI/CD | medium | `raw.get('ci.success_rate') is not None and raw['ci.success_rate'] < 0.7 and raw.get('ci.last_status_ok') is not False and raw.get('ci.recent_failures', 1) > 0` |
 | Запускать CI на pull request (`ci.no_pr_trigger`) | CI/CD | low | `raw.get('ci.config_present') is True and raw.get('ci.pr_trigger') is False` |
 | Добавить файл LICENSE (`docs.no_license`) | Документация и практики | high | `raw.get('docs.license') == 0` |
 | Использовать стандартный текст лицензии (`docs.license_unknown`) | Документация и практики | low | `raw.get('docs.license') == 0.7` |
 | Написать README (`docs.readme_missing`) | Документация и практики | high | `raw.get('docs.readme_length') is not None and raw['docs.readme_length'] < 200` |
-| Дополнить README недостающими разделами (`docs.readme_sections`) | Документация и практики | medium | `raw.get('docs.readme_length', 0) >= 200 and raw.get('docs.readme_quality', 1) < 0.7` |
-| Добавить инструкцию запуска и сборки (`docs.run_instructions`) | Документация и практики | medium | `raw.get('docs.run_instructions') is False and raw.get('docs.readme_length', 0) >= 200` |
+| Дополнить README недостающими разделами (`docs.readme_sections`) | Документация и практики | medium | `raw.get('docs.readme_length') is not None and raw['docs.readme_length'] >= 200 and raw.get('docs.readme_quality') is not None and raw['docs.readme_quality'] < 0.7` |
+| Добавить инструкцию запуска и сборки (`docs.run_instructions`) | Документация и практики | medium | `raw.get('docs.run_instructions') is False and raw.get('docs.readme_length') is not None and raw['docs.readme_length'] >= 200` |
 | Добавить CONTRIBUTING и CODEOWNERS (`docs.practices`) | Документация и практики | low | `raw.get('docs.practices') is not None and raw['docs.practices'] == 0 and raw.get('activity.human_authors_365d', 0) >= 2` |
 | Включить правила ревью и защиту веток SourceCraft (`docs.policies`) | Документация и практики | low | `raw.get('docs.sourcecraft_policies') == 0 and raw.get('activity.merged_prs_90d', 0) >= 3` |
 | Заполнить описание репозитория (`docs.description`) | Документация и практики | low | `raw.get('docs.description') is False` |
@@ -140,11 +141,11 @@ confidence = Σ W_c (доступных) / Σ W_c (всех)
 | Закрыть устаревшие TODO (`code.todo_old`) | Состояние кода и техдолг | low | `raw.get('code.todo_old_share') is not None and raw['code.todo_old_share'] > 0.5 and raw.get('code.todo_density', 0) <= 5` |
 | Добавить автоматические тесты (`code.no_tests`) | Состояние кода и техдолг | high | `raw.get('code.tests_ratio') is not None and raw['code.tests_ratio'] == 0` |
 | Зафиксировать версии зависимостей (`code.lockfile`) | Состояние кода и техдолг | low | `raw.get('code.lockfile') is False` |
-| Подключить линтер и форматтер (`code.tooling`) | Состояние кода и техдолг | low | `raw.get('code.quality_tooling') == 0 and raw.get('code.todo_density') is not None` |
+| Подключить линтер и форматтер (`code.tooling`) | Состояние кода и техдолг | low | `raw.get('code.linter_count') == 0 and raw.get('code.todo_density') is not None` |
 | Проект не обновлялся больше года (`activity.dead`) | Активность проекта | high | `raw.get('activity.days_since_last_commit') is not None and raw['activity.days_since_last_commit'] > 365` |
 | Снизить зависимость от одного разработчика (`activity.bus_factor`) | Активность проекта | medium | `raw.get('activity.bus_factor') == 1 and raw.get('activity.meaningful_commits_90d', 0) > 0` |
 | Убрать пустые и залповые коммиты (`activity.artificial`) | Активность проекта | medium | `raw.get('activity.authenticity') is not None and raw['activity.authenticity'] < 0.5` |
-| Публиковать релизы (`activity.no_releases`) | Активность проекта | low | `raw.get('activity.release_recency_days') is None and raw.get('activity.meaningful_commits_90d', 0) >= 10` |
+| Публиковать релизы (`activity.no_releases`) | Активность проекта | low | `raw.get('activity.no_releases_confirmed') is True and raw.get('activity.meaningful_commits_90d', 0) >= 10` |
 | Разобрать зависшие issues (`issues.stale`) | Работа с issues | medium | `raw.get('issues.stale_share') is not None and raw['issues.stale_share'] > 0.3` |
 | Отвечать в issues быстрее (`issues.slow_response`) | Работа с issues | medium | `raw.get('issues.first_response_median_h') is not None and raw['issues.first_response_median_h'] > 72` |
 | Ввести триаж issues: метки, приоритеты, исполнители (`issues.triage`) | Работа с issues | low | `raw.get('issues.triage_usage') is not None and raw['issues.triage_usage'] < 0.3` |

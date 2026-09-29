@@ -7,11 +7,11 @@
 | Требование | Реализация | Проверка |
 |---|---|---|
 | Данные берутся из SourceCraft, а не из локальной папки | `SourceCraftClient`, REST-коллекторы, RAW-файлы по commit sha, git-клон во временную директорию; исходники не сохраняются | `tests/test_client.py`, `tests/test_files_collector.py`, `tests/test_gitlog.py` |
-| SourceCraft CLI | Отдельный read-only `verify-cli` проверяет профиль и доступ к репозиторию через `src api`; регулярный коллектор остаётся на REST | `tests/test_cli_probe.py`; реальный запуск после настройки CLI на целевом окружении |
+| SourceCraft CLI | Read-only `verify-cli` проверяет профиль и доступ через `src api`; регулярный коллектор остаётся на REST | Локальный `src` 0.0.105 авторизован через IAM: проверка закрытого демо-репозитория прошла; на сервере повторить |
 | Обход публичного каталога | `discover_catalog` обновляет метаданные, scheduler ставит новые/изменившиеся в ограниченную очередь через `analysis_claims` | `tests/test_screening.py`, `tests/test_queueing.py`, `/api/v1/stats`, `/api/v1/screening` |
 | 6 категорий анализа | `methodology.yaml`: security, code_health, activity, docs, ci, issues | `docs/methodology.md`, `tests/scenarios/test_methodology.py` |
 | Score 0-100, детерминированность, no-data отдельно | `score_snapshot`, `Snapshot.content_hash`, confidence, category status `no_data` | `tests/test_snapshot.py`, `tests/scenarios/test_methodology.py` |
-| Security только из проверяемых AppSec/SARIF | `security_import.py`, кабинетная загрузка SARIF/SBOM для закрытых репозиториев; комментарии AppSec в PR без статусов/критичности не входят в Score, пользовательские выгрузки исключены из публичного Score | `tests/test_security_collector.py`, `tests/test_cabinet_integration.py` |
+| Security только из проверяемых AppSec/SARIF | Коллектор открытых групп SourceCraft AppSec с правами пользователя или службы; SARIF/SBOM для закрытых проектов. Пустой ответ не выдаётся за чистый скан, неизвестная дата скана и доля исправленных не выдумываются; комментарии PR не входят в Score | Реальный личный прогон: 45 открытых групп демо-репозитория; `tests/test_security_collector.py` |
 | Рекомендации с причиной, фактами, приоритетом и эффектом | `recommend/rules.yaml`, `recommend/engine.py`, what-if пересчёт | `tests/test_whatif.py`, страница репозитория |
 | Страница анализа репозитория | `web/app/repo/[org]/[slug]/page.tsx`: score, категории, факты, история, отчёты, what-if | HTML smoke, API `/api/v1/repos/{org}/{slug}` |
 | Публичный рейтинг | `web/app/page.tsx`, `/api/v1/leaderboard`: score, лайки, язык, активность, фильтры | API smoke, `/api/v1/languages` |
@@ -20,7 +20,7 @@
 | Персональные результаты видит только запросивший пользователь | `PrivateAnalysis`, `visibility_guard`, текущая проверка прав SourceCraft, персональные снапшоты/история/отчёты | `tests/test_access.py`, `tests/test_private_results.py`, `tests/test_cabinet_integration.py` |
 | Markdown/PDF отчёты | `reports/render.py`, `reports/store.py`, `/report.md`, `/report.pdf` | `tests/test_reports.py`, `docs/examples/lucx-ui-report.md` и `.pdf` |
 | Публичный API и badge | `/api/docs`, `/api/v1/repos/...`, `/badge/{org}/{slug}.svg` | `tests/test_badge.py`, API smoke |
-| Периодический пересчёт и крупные репозитории | scheduler, ограничение очереди, постоянное резервирование задач, default/user/heavy queues, size_class, shallow clone for large repos | `repohealth/scheduler/main.py`, `repohealth/queueing.py`, `tests/test_queueing.py`, `tests/test_gitlog.py` |
+| Периодический пересчёт и крупные репозитории | scheduler, ограничение очереди, постоянное резервирование задач, default/user/heavy queues; известные счётчики файлов/коммитов/байтов включают shallow clone до дорогого клона | `tests/test_large_repo_routing.py`; живой `divkit/divkit`: 17 506 файлов, shallow git, `large`, 91,5 с; фоновые циклы ждут служебный PAT |
 | Воспроизводимый запуск и деплой | Docker Compose, prod compose, Caddy, `repohealth doctor` | `deploy/README.md`, `/api/v1/readiness` |
 
 ## Дополнительные направления
@@ -39,11 +39,11 @@
 
 - каталог SourceCraft загружен: 27 847 публичных репозиториев;
 - рассчитан Score для 259 репозиториев (0,9% каталога); ранги обновлялись командой `python -m repohealth refresh-ranks`;
-- 259 публичных результатов пересчитаны по методике v1.3; подтверждённое отсутствие `.sourcecraft/ci.yaml` учитывается как CI/CD = 0, а неизвестные источники остаются `no_data`;
+- 259 публичных результатов пересчитаны по методике v1.4; низкая находка Secret scanning больше не включает жёсткий gate; подтверждённое отсутствие `.sourcecraft/ci.yaml` учитывается как CI/CD = 0;
 - динамика Score и позиции сравнивается только внутри одной версии методики;
 - живые API-проверки прошли для `/api/v1/stats`, `/api/v1/leaderboard`, `/api/v1/compare`, `/report.md`, `/report.pdf`, `/badge/...svg`;
 - интерфейс вручную открыт в браузере: рейтинг, страница репозитория, сравнение, методика, кабинет и подсказка входа;
-- оставшаяся внешняя проверка перед публичным запуском: задать отдельный служебный SourceCraft PAT и Yandex OAuth keys на HTTPS-сервере, выполнить `doctor --production --network`, `verify-cli` и сквозной анализ закрытого репозитория с отзывом прав. Локальный Yandex ID работает, но production OAuth пока не проверен.
+- оставшаяся внешняя проверка перед публичным запуском: служебный SourceCraft PAT и Yandex OAuth keys на HTTPS-сервере, `doctor --production --network`, серверный `verify-cli` и живой отзыв прав на закрытый репозиторий. Локальные Yandex ID, персональный PAT, CLI и анализ закрытого репозитория работают; production OAuth пока не проверен.
 
 ## Команды контрольного прогона
 

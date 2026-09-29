@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     sc_api_base: str = "https://api.sourcecraft.tech"
     sc_git_host: str = "git.sourcecraft.dev"
     sc_raw_base: str = "https://raw.sourcecraft.tech"
+    sc_appsec_base: str = "https://appsec.sourcecraft.tech"
     sc_rate_limit_rps: float = Field(default=8.0, alias="SC_RATE_LIMIT_RPS")
     sc_timeout_s: float = 60.0
     sc_max_retries: int = 6

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import stat
 
 
@@ -30,13 +31,14 @@ def test_env_runtime_secrets_do_not_create_instance_file(tmp_path, monkeypatch):
 
     monkeypatch.setenv("WORKDIR", str(tmp_path))
     monkeypatch.setenv("SESSION_SECRET", "explicit-session-secret")
-    monkeypatch.setenv("TOKEN_ENCRYPTION_KEY", "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=")
+    test_key = base64.b64encode(b"0" * 32).decode()
+    monkeypatch.setenv("TOKEN_ENCRYPTION_KEY", test_key)
     get_settings.cache_clear()
     try:
         settings = get_settings()
 
         assert settings.session_secret == "explicit-session-secret"
-        assert settings.token_encryption_key == "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
+        assert settings.token_encryption_key == test_key
         assert not (tmp_path / "instance_secrets.env").exists()
     finally:
         get_settings.cache_clear()
