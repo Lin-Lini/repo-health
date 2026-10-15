@@ -72,10 +72,11 @@ rules:
     severity: high
     effort: medium
     title: "Настроить CI: добавить .sourcecraft/ci.yaml"
-    problem: "В репозитории нет конфигурации CI."
-    why: "Без автоматических проверок изменения не проверяются, качество зависит от дисциплины каждого автора."
+    problem: "Не подтверждена разбираемая конфигурация SourceCraft CI с задачами."
+    why: "Настройки SourceCraft CI позволяют автоматизировать проверки. Внешний CI оценивается отдельно по его отчётам."
     action: "Добавьте `.sourcecraft/ci.yaml` с workflow на push и pull_request: установка зависимостей, линтер, тесты."
     evidence: [files.ci_config]
+    evidence_v2: [files.ci_config_valid]
     whatif: { ci.config_present: true, ci.pr_trigger: true }
     link: ""
   - id: ci.failing
@@ -84,10 +85,10 @@ rules:
     when: "raw.get('ci.last_status_ok') is False"
     severity: high
     effort: medium
-    title: "Починить падающий CI"
+    title: "Проверить неуспешный запуск CI"
     problem: "Последний прогон CI завершился неуспешно (успешных среди последних: {pct[ci.success_rate]})."
-    why: "Красный CI обесценивает проверки: команда перестаёт обращать внимание на статус."
-    action: "Откройте последний неуспешный прогон, устраните причину, добейтесь зелёного статуса на ветке по умолчанию."
+    why: "Ошибка в PR может означать, что проверка правильно остановила изменение. Причину нужно оценивать в контексте ветки и задачи."
+    action: "Откройте прогон и проверьте ветку, задачу и причину ошибки. Для основной ветки устраните регрессию; для PR проверьте, что ошибка исправлена до слияния."
     evidence: [ci.runs_seen]
     whatif: { ci.last_status_ok: true, ci.success_rate: 0.9, ci.last5_all_failed: false }
     link: "/cicd/runs"
@@ -113,6 +114,7 @@ rules:
     why: "Проверка до слияния дешевле, чем исправление после."
     action: "Добавьте триггер `pull_request` в блок `on` файла `.sourcecraft/ci.yaml`."
     evidence: [files.ci_config]
+    evidence_v2: [files.ci_config_valid]
     whatif: { ci.pr_trigger: true }
     link: "/-/blob/{branch}/.sourcecraft/ci.yaml"
   - id: docs.no_license
@@ -261,11 +263,11 @@ rules:
     severity: high
     effort: high
     title: "Добавить автоматические тесты"
-    problem: "Непустые тестовые файлы поддерживаемых форматов не найдены."
+    problem: "Объявления тестов поддерживаемых форматов не найдены."
     why: "Автоматические проверки ключевых сценариев помогают обнаруживать регрессии."
     action: "Добавьте тесты на ключевые сценарии и запуск тестов в CI."
     evidence: [code.test_files]
-    evidence_v2: [code.nonempty_test_files]
+    evidence_v2: [code.test_definition_files]
     whatif: { code.tests_ratio: true }
     link: ""
   - id: code.lockfile

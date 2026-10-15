@@ -1,0 +1,58 @@
+{
+  "methodology_version": "2.2",
+  "repo": "repo-health-team/repo-health-demo",
+  "collected_at": "2026-10-15T18:16:56.705779+00:00",
+  "head_sha": "06ca17cfac72a9ed4aad4819f2c262ae24b9c7cc",
+  "total": null,
+  "coverage_pct": 72.2,
+  "lower": 29,
+  "upper": 97.7,
+  "risk_status_unknown": true,
+  "categories": {
+    "security": {
+      "score": null,
+      "coverage": 0.0,
+      "status": "no_data"
+    },
+    "code_health": {
+      "score": 100.0,
+      "coverage": 1.0,
+      "status": "ok"
+    },
+    "activity": {
+      "score": 91.5,
+      "coverage": 1.0,
+      "status": "ok"
+    },
+    "docs": {
+      "score": 94.4,
+      "coverage": 1.0,
+      "status": "ok"
+    },
+    "ci": {
+      "score": 98.3,
+      "coverage": 1.0,
+      "status": "ok"
+    },
+    "issues": {
+      "score": null,
+      "coverage": 0.0,
+      "status": "not_applicable"
+    }
+  },
+  "evidence": {
+    "test_definition_files": 34,
+    "ci_config_valid": true,
+    "readme_sections": [
+      "build",
+      "description",
+      "install",
+      "license",
+      "run",
+      "test",
+      "usage"
+    ],
+    "ci_runs": 30
+  },
+  "security_note": "последнее сканирование SourceCraft AppSec относится к другому коммиту"
+}

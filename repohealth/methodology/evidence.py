@@ -28,7 +28,11 @@ def prepare(snap: Snapshot, raw: dict, ev: dict, meth: dict, now: datetime) -> d
         # contribute a security score or a confirmed-risk ceiling.
         if sec and sec.source != "pr_comments":
             raw["security.scan_unverified"] = True
-    elif snap.source_status("security") != SourceStatus.OK or not sec.open_findings_complete:
+    raw["security.findings_complete"] = bool(verified and snap.source_status("security") == SourceStatus.OK
+        and sec.open_findings_complete and all(f.status in {"open", "resolved"}
+            and f.severity in {"low", "medium", "high", "critical"}
+            and f.kind in {"sca", "sast", "secret", "dast"} for f in sec.findings))
+    if verified and not raw["security.findings_complete"]:
         # Observed risks still constrain the result, even in a truncated list.
         raw["security.open_weighted"] = None
     git = snap.git if snap.source_status("git") in (SourceStatus.OK, SourceStatus.PARTIAL) else None
@@ -45,10 +49,10 @@ def prepare(snap: Snapshot, raw: dict, ev: dict, meth: dict, now: datetime) -> d
             # Length, badges and repeated headings cannot buy points.
             raw["docs.readme_present"] = readme.present
             raw["docs.readme_quality"] = (sum([
-                readme.present, bool(sections & {"description", "usage"}),
+                readme.present, "description" in sections,
                 "usage" in sections, bool(sections & {"install", "run", "build"}),
             ]) / 4) if readme.present else 0.0
-            if readme.present and readme.content_sections is None:
+            if readme.present and (readme.content_sections is None or readme.content_detection_version < 2):
                 raw["docs.readme_quality"] = None
         raw["code.quality_tooling"] = (int(bool(files.linters)) if files.inventory_complete or files.linters else None)
         required = files.lockfile_required_manifests
@@ -57,9 +61,16 @@ def prepare(snap: Snapshot, raw: dict, ev: dict, meth: dict, now: datetime) -> d
     if snap.meta.visibility != "public":
         na["docs.license"] = "Публичное распространение не заявлено"
     code = snap.code if snap.source_status("code") in (SourceStatus.OK, SourceStatus.PARTIAL) else None
-    raw["code.tests_ratio"] = (bool(code.nonempty_test_files) if code and code.test_content_checked
-        and (code.nonempty_test_files > 0 or not code.truncated) else None)
-    ev["code.tests_ratio"] = ["code.nonempty_test_files"]
+    raw["code.tests_ratio"] = (bool(code.test_definition_files) if code and code.test_definition_files is not None
+        and (code.test_definition_files > 0 or (not code.truncated and code.test_detection_complete)) else None)
+    ev["code.tests_ratio"] = ["code.test_definition_files"]
+    # A filename or historical run cannot establish the current configuration.
+    raw["ci.config_present"] = files.ci_config_valid if files else None
+    raw["ci.pr_trigger"] = (False if files and files.ci_config_valid is False else
+        bool(snap.ci and "pull_request" in snap.ci.config_triggers)
+        if files and files.ci_config_valid is True and snap.ci is not None else None)
+
+    ev["ci.config_present"] = ev["ci.pr_trigger"] = ["files.ci_config_valid"]
 
     # Only a dated run is a run observation. Merge-check workflows are not
     # independent runs and do not establish a representative success rate.
@@ -147,9 +158,11 @@ def evaluate(snap: Snapshot, raw: dict, evidence: dict, meth: dict, now: datetim
     na = prepare(snap, raw, evidence, meth, now)
     if overrides:
         verified_scan = raw.get("security.verified_current_scan")
+        complete_findings = raw.get("security.findings_complete")
         raw.update(overrides)
         # What-if can change measured outcomes, never fabricate provenance.
         raw["security.verified_current_scan"] = verified_scan
+        raw["security.findings_complete"] = complete_findings
     empty = snap.meta.is_empty or snap.size_class == "empty"
     norms = {s["id"]: normalize(raw.get(s["id"]), s["normalize"]) for s in meth["metrics"]}
     if not raw.get("security.verified_current_scan"):
@@ -176,6 +189,10 @@ def evaluate(snap: Snapshot, raw: dict, evidence: dict, meth: dict, now: datetim
                               else "Нет подтверждённого актуального скана текущего коммита из SourceCraft AppSec")
                 if cid == "activity" and raw.get("activity.days_since_last_commit") is None:
                     reason = "Не подтверждена дата последнего коммита с изменением файлов"
+                if mid == "ci.config_present":
+                    reason = "Не проверено содержимое текущей конфигурации SourceCraft CI"
+                if mid == "code.tests_ratio":
+                    reason = "Объявления тестов не проверены полностью или язык не поддерживается детектором"
                 if mid == "ci.success_rate":
                     reason = f"Нужны ≥{meth['min_sample_size']} завершённых датированных прогонов за {meth['max_ci_run_age_days']} дней; доступно {raw['ci.sample_size']}"
                 if mid.startswith("issues."):
@@ -198,6 +215,9 @@ def evaluate(snap: Snapshot, raw: dict, evidence: dict, meth: dict, now: datetim
             if (cid != "security" or raw.get("security.verified_current_scan")) and gate["category"] == cid and _eval(gate["when"], raw, norms, {}):
                 c.gates.append({"id": gate["id"], "title": gate["title"], "cap": gate["cap"], "applied": hi > gate["cap"]})
                 lo, hi = min(lo, gate["cap"]), min(hi, gate["cap"])
+        if cid == "security" and not raw.get("security.findings_complete"):
+            # Unobserved findings may also activate a category-level ceiling.
+            lo = min([lo] + [g["cap"] for g in meth.get("gates", []) if g["category"] == cid])
         c.lower = round(lo, 1) if applicable and not empty else None
         c.upper = round(hi, 1) if applicable and not empty else None
         c.score = c.lower if status == "ok" else None
@@ -216,7 +236,12 @@ def evaluate(snap: Snapshot, raw: dict, evidence: dict, meth: dict, now: datetim
         if raw.get("security.verified_current_scan") and _eval(gate["when"], raw, norms, {}):
             risks.append({"id": gate["id"], "title": gate["title"], "cap": gate["cap"]})
             lo, hi = min(lo, gate["cap"]), min(hi, gate["cap"])
-            flags.append("critical_risk")
+            flags.append(gate.get("flag", "critical_risk"))
+    # A missing scan may reveal a non-compensatory risk. Without this adjustment,
+    # a later observed secret could push the score *below* the promised lower bound.
+    risk_unknown = not raw.get("security.findings_complete")
+    if risk_unknown and meth.get("global_gates"):
+        lo = min(lo, min(g["cap"] for g in meth["global_gates"]))
     reasons = []
     if coverage < meth["min_overall_coverage"]:
         reasons.append(f"охват {coverage:.0%} ниже {meth['min_overall_coverage']:.0%}")
@@ -235,7 +260,7 @@ def evaluate(snap: Snapshot, raw: dict, evidence: dict, meth: dict, now: datetim
     all_metrics = [m for c in categories.values() for m in c.metrics]
     assessment = {"kind": "evidence_bounds", "lower": None if empty else round(lo, 1),
                   "upper": None if empty else round(hi, 1), "eligible": eligible, "reasons": reasons,
-                  "basis": basis, "risks": risks, "applicable_weight": denominator,
+                  "basis": basis, "risks": risks, "risk_status_unknown": risk_unknown, "applicable_weight": denominator,
                   "context": {"contributors": "solo" if raw.get("activity.human_authors_365d") == 1 else "team_or_unknown",
                               "is_fork": snap.meta.is_fork, "scope": "observed SourceCraft repository practices"}}
     result = ScoreResult(str(meth["version"]), round(lo, 1) if eligible else None, round(coverage, 4),

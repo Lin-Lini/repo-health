@@ -66,7 +66,7 @@ def test_recommendations_reference_facts_and_are_sorted():
     snap = healthy()
     snap.files.license_present, snap.files.license_spdx = False, None
     snap.git.bus_factor_365d = 1
-    snap.code.nonempty_test_files = snap.code.test_files = snap.code.test_lines = snap.tree.test_paths = 0
+    snap.code.test_definition_files = snap.code.test_files = snap.code.test_lines = snap.tree.test_paths = 0
     res = score_snapshot(snap, now=NOW)
     assert len(res.recommendations) >= 2
     priorities = [r["priority"] for r in res.recommendations]
@@ -87,7 +87,7 @@ def test_no_recommendations_for_categories_without_data():
 
 def test_adding_ci_config_confirms_setup_but_does_not_invent_run_results():
     snap = healthy()
-    snap.files.ci_config = False
+    snap.files.ci_config = snap.files.ci_config_valid = False
     snap.ci.config_present = False
     snap.ci.runs = []
     snap.ci.pr_workflow_statuses = []
@@ -132,9 +132,9 @@ def test_readme_recommendations_follow_content_not_length():
 
 def test_test_presence_simulation_matches_actual_evidence():
     snap = healthy()
-    snap.code.nonempty_test_files = 0
+    snap.code.test_definition_files = 0
     before = score_snapshot(snap)
     simulated = score_snapshot(snap, overrides=overrides_for_rules(["code.no_tests"]), with_recommendations=False)
-    snap.code.nonempty_test_files = 1
+    snap.code.test_definition_files = 1
     actual = score_snapshot(snap)
     assert simulated.total == actual.total > before.total

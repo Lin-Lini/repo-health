@@ -16,7 +16,7 @@ def test_readme_sections_detected():
 
 
 def test_ci_config_parsed():
-    cfg = _parse_ci_config("on:\n  push: build\n  pull_request: build\nworkflows:\n  build:\n    tasks: []\n")
+    cfg = _parse_ci_config("on:\n  push: build\n  pull_request: build\nworkflows:\n  build:\n    tasks: [{name: test, cubes: [{script: [pytest]}]}]\n")
     assert cfg["workflows"] == ["build"] and set(cfg["triggers"]) == {"push", "pull_request"}
 
 

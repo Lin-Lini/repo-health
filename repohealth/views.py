@@ -42,6 +42,7 @@ def verdict(total: float | None, flags: list[str], confidence: float | None = No
 
 FLAG_TITLES = {
     "insufficient_evidence": "Недостаточно доказательств для общего Score и места в рейтинге",
+    "high_risk": "Открытая High-находка: действует общий потолок 69",
     "critical_risk": "Подтверждён критический риск: действует общий потолок",
     "empty_repository": "Пустой репозиторий",
     "low_confidence": "Малый охват данных: доступно меньше трёх категорий",

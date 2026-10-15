@@ -26,7 +26,7 @@ def complete():
 
 def test_complete_profile_is_high_and_interval_collapses():
     result = score_snapshot(complete())
-    assert result.methodology_version == "2.1"
+    assert result.methodology_version == "2.2"
     assert result.total >= 95
     assert result.confidence == 1
     assert result.assessment["lower"] == result.assessment["upper"]
@@ -58,7 +58,7 @@ def test_readme_alone_cannot_enter_ranking_and_requests_evidence():
     assert all(r["expected_delta"] is None for r in result.recommendations if r["rule_id"].startswith("evidence."))
 
 
-@pytest.mark.parametrize("kind,severity,cap", [("sca", "critical", 49), ("secret", "high", 29)])
+@pytest.mark.parametrize("kind,severity,cap", [("sca", "critical", 39), ("secret", "high", 29)])
 def test_critical_risk_cannot_be_compensated_by_other_categories(kind, severity, cap):
     snap = complete()
     snap.security.findings.append(SecurityFinding(kind=kind, severity=severity, status="open"))
@@ -140,7 +140,7 @@ def test_partial_security_cannot_prove_clean_but_preserves_observed_risk():
     result = score_snapshot(snap)
     assert result.raw["security.open_weighted"] is None
     assert result.total is None
-    assert result.assessment["upper"] <= 49
+    assert result.assessment["upper"] <= 39
     assert any(r["rule_id"] == "sec.critical_open" for r in result.recommendations)
 
 

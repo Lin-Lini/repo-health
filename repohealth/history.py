@@ -47,11 +47,21 @@ def refresh_ranks(now: datetime | None = None) -> int:
     with session_scope() as session:
         ranked = session.execute(
             select(m.Repository, score_rank().label("place"))
-            .where(*public_scope(session), eligible_score()).order_by(*score_order())
+            .where(*public_scope(session), eligible_score(now)).order_by(*score_order())
         ).all()
         rows = {r.repo_id: r for r in session.scalars(select(m.ScoreHistory).where(m.ScoreHistory.day == day))}
         for row in rows.values():
             row.rank = None
+        # Expired snapshots must not be carried forward as today's score in
+        # portfolio history. The immutable original Score remains available.
+        from repohealth.methodology.engine import load_methodology
+        unranked = session.execute(select(m.Repository, m.Score).join(
+            m.Score, m.Score.id == m.Repository.current_score_id).where(
+                *public_scope(session), ~eligible_score(now),
+                m.Score.methodology_version == str(load_methodology()["version"]))).all()
+        for repo, score in unranked:
+            row = record_point(session, repo, score, now=now)
+            row.total, row.rank, row.categories = None, None, {}
         updated = 0
         for repo, rank in ranked:
             row = rows.get(repo.id)

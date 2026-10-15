@@ -65,9 +65,13 @@ def healthy(**overrides) -> Snapshot:
         security=SecurityStats(source="upload", findings=[SecurityFinding(severity="low", kind="sast", status="resolved", resolved_at=d - timedelta(days=10))], last_scan_at=d - timedelta(days=1)),
         size_class="medium",
     )
+    snap.files.readme.content_detection_version = 2
     snap.files.readme.content_sections = list(snap.files.readme.sections)
     snap.code.nonempty_test_files = snap.code.test_files
     snap.code.test_content_checked = True
+    snap.code.test_definition_files = snap.code.test_files
+    snap.code.test_detection_complete = True
+    snap.files.ci_config_valid = snap.files.ci_config
     snap.meta.head_sha = "fixture-head"
     snap.security.scanning_enabled = True
     snap.security.verified_commit_sha = snap.meta.head_sha

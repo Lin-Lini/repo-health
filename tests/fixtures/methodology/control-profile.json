@@ -851,7 +851,8 @@
         "license"
       ],
       "has_badges": false,
-      "has_code_blocks": true
+      "has_code_blocks": true,
+      "content_detection_version": 2
     },
     "license_present": true,
     "license_spdx": "MIT",
@@ -876,7 +877,8 @@
       "pre-commit"
     ],
     "editorconfig": true,
-    "gitignore": false
+    "gitignore": false,
+    "ci_config_valid": true
   },
   "git": {
     "shallow": false,
@@ -924,7 +926,9 @@
     "test_content_checked": true,
     "test_lines": 4000,
     "large_files": 0,
-    "binary_files": 0
+    "binary_files": 0,
+    "test_definition_files": 40,
+    "test_detection_complete": true
   },
   "security": {
     "source": "sourcecraft_appsec",

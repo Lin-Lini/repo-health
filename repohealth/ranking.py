@@ -1,13 +1,20 @@
 """Shared eligibility and ordering for public scores, pages and daily history."""
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy import exists, func, select
 
 from repohealth.db import models as m
 from repohealth.methodology.engine import load_methodology
 
 
-def eligible_score():
+def eligible_score(now: datetime | None = None):
     """Never mix methodology versions or rank an orphaned/stale score cache."""
-    return exists(select(m.Score.id).where(
+    now = now or datetime.now(UTC)
+    cutoff = now - timedelta(days=load_methodology()["max_ranking_snapshot_age_days"])
+    return exists(select(m.Score.id).join(m.Snapshot, m.Snapshot.id == m.Score.snapshot_id).where(
+        m.Snapshot.repo_id == m.Repository.id,
+        m.Snapshot.collected_at >= cutoff,
+        m.Snapshot.collected_at <= now,
         m.Score.id == m.Repository.current_score_id,
         m.Score.repo_id == m.Repository.id,
         m.Score.methodology_version == str(load_methodology()["version"]),

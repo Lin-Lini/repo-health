@@ -1,5 +1,5 @@
-# Версия 2.1: правила выбора и ограничения доказательств — docs/methodology-research.md.
-version: '2.1'
+# Правила выбора и ограничения доказательств — docs/methodology-research.md.
+version: '2.2'
 scale: 100
 min_category_coverage: 0.5
 low_confidence_categories: 3
@@ -52,7 +52,7 @@ metrics:
 - id: code.tests_ratio
   category: code_health
   weight: 3
-  title: Найдены непустые тестовые файлы (не покрытие кода)
+  title: Найдены объявления тестов (не запуск и не покрытие кода)
   unit: ''
   display: bool
   normalize:
@@ -124,7 +124,7 @@ metrics:
 - id: ci.config_present
   category: ci
   weight: 2
-  title: Есть конфигурация CI (.sourcecraft/ci.yaml)
+  title: Разбираемая конфигурация SourceCraft CI с непустыми задачами
   unit: ''
   display: bool
   normalize:
@@ -132,7 +132,7 @@ metrics:
 - id: ci.success_rate
   category: ci
   weight: 3
-  title: Доля успешных из последних 30 завершённых прогонов (не менее 5)
+  title: Доля успешных из последних 30 завершённых прогонов всех веток (не менее 5)
   unit: ''
   display: percent
   normalize:
@@ -172,21 +172,21 @@ metrics:
   normalize:
     fn: ratio
 gates:
+- id: gate.security.high_open
+  category: security
+  when: raw.get('security.open_high_nonsecret', 0) > 0
+  cap: 59
+  title: Открытая High-находка AppSec требует проверки
 - id: gate.security.critical_open
   category: security
   when: raw.get('security.open_critical', 0) > 0
   cap: 25
-  title: Открытая critical-уязвимость по данным AppSec
+  title: Открытая Critical-находка по данным AppSec
 - id: gate.security.secret_open
   category: security
   when: raw.get('security.open_secrets_high', 0) > 0
   cap: 15
   title: Находка Secret scanning высокой критичности
-- id: gate.ci.five_failures
-  category: ci
-  when: raw.get('ci.last5_all_failed') is True
-  cap: 30
-  title: Последние 5 прогонов CI неуспешны
 - id: gate.activity.dead_year
   category: activity
   when: raw.get('activity.last_commit_confirmed') is True and raw.get('activity.days_since_last_commit')
@@ -209,11 +209,19 @@ required_categories:
 - ci
 min_sample_size: 5
 global_gates:
+- id: risk.high
+  when: raw.get('security.open_high_nonsecret', 0) > 0
+  cap: 69
+  title: 'Открытая High-находка: итог не выше 69'
+  flag: high_risk
 - id: risk.critical
   when: raw.get('security.open_critical', 0) > 0
-  cap: 49
-  title: 'Открытая critical-находка: итог не выше 49'
+  cap: 39
+  title: 'Открытая critical-находка: итог не выше 39'
+  flag: critical_risk
 - id: risk.secret
   when: raw.get('security.open_secrets_high', 0) > 0
   cap: 29
   title: 'Секрет высокой критичности: итог не выше 29'
+  flag: critical_risk
+max_ranking_snapshot_age_days: 30

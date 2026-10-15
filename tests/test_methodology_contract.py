@@ -153,9 +153,8 @@ def test_all_source_mask_combinations_cannot_create_a_better_rank(critical):
         if score.total is not None:
             assert score.total <= base.total, mask
             assert score.confidence <= base.confidence
-        if not critical:
-            assert score.assessment["lower"] <= base.assessment["lower"]
-            assert score.assessment["upper"] >= base.assessment["upper"]
+        assert score.assessment["lower"] <= base.assessment["lower"]
+        assert score.assessment["upper"] >= base.assessment["upper"]
 
 
 def test_empty_readme_headings_do_not_confirm_instructions():
@@ -170,9 +169,9 @@ def test_empty_readme_headings_do_not_confirm_instructions():
 
 def test_empty_test_files_and_tree_names_do_not_prove_test_contents():
     snap = complete()
-    snap.code.nonempty_test_files = 0
+    snap.code.test_definition_files = 0
     assert score_snapshot(snap).raw["code.tests_ratio"] is False
-    snap.code.test_content_checked = False
+    snap.code.test_detection_complete = False
     assert score_snapshot(snap).raw["code.tests_ratio"] is None
 
 

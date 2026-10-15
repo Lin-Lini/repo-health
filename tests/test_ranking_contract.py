@@ -53,7 +53,7 @@ def test_ties_do_not_depend_on_popularity_and_history_uses_same_public_scope(mon
             yield session
             session.flush()
         monkeypatch.setattr("repohealth.history.session_scope", scope)
-        assert refresh_ranks(now) == 3
+        assert refresh_ranks(datetime.now(UTC)) == 3
         ranks = dict(session.execute(select(m.ScoreHistory.repo_id, m.ScoreHistory.rank)).all())
         assert ranks == {"a": 1, "b": 1, "c": 3, "old": None}
         session.get(m.Score, old.current_score_id).methodology_version = str(load_methodology()["version"])
@@ -62,4 +62,59 @@ def test_ties_do_not_depend_on_popularity_and_history_uses_same_public_scope(mon
         old.current_total = 88  # cache and authoritative score disagree
         session.commit()
         assert leaderboard_count(session, **FILTERS) == {"total": 3}
+    engine.dispose()
+
+
+def test_recomputing_old_snapshot_does_not_renew_current_rank_or_portfolio(monkeypatch):
+    from repohealth.ranking import eligible_score
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    m.Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.add_all([m.Repository(id=rid, org_slug="org", slug=rid,
+            web_url="https://example.invalid/"+rid, visibility="public", is_active=True, current_total=90)
+            for rid in ("fresh", "expired", "future")])
+        seed_scores(session)
+        now = datetime.now(UTC)
+        for rid, age in [("fresh", 30), ("expired", 31), ("future", -1)]:
+            repo = session.get(m.Repository, rid)
+            score = session.get(m.Score, repo.current_score_id)
+            session.get(m.Snapshot, score.snapshot_id).collected_at = now - timedelta(days=age)
+            score.computed_at = now  # a rescore is not a new observation
+            repo.last_analyzed_at = now
+        session.commit()
+        assert list(session.scalars(select(m.Repository.id).where(eligible_score(now)))) == ["fresh"]
+        session.get(m.Snapshot, session.get(m.Score, session.get(m.Repository, "fresh").current_score_id).snapshot_id).collected_at = now
+        session.commit()
+        assert leaderboard_count(session, **FILTERS) == {"total": 1}
+        assert build_portfolio(session, "org")["scored"] == 1
+
+        @contextmanager
+        def scope():
+            yield session
+            session.flush()
+        monkeypatch.setattr("repohealth.history.session_scope", scope)
+        assert refresh_ranks(now) == 1
+        points = {p.repo_id: p for p in session.scalars(select(m.ScoreHistory))}
+        assert points["expired"].total is points["expired"].rank is None
+        assert points["fresh"].rank == 1
+        assert session.get(m.Score, session.get(m.Repository, "expired").current_score_id).total == 90
+    engine.dispose()
+
+
+def test_badge_does_not_present_an_expired_score_as_current(monkeypatch):
+    from repohealth.api.main import badge
+    monkeypatch.setattr("repohealth.api.main.verify_public_repo", lambda *_: None)
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    m.Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        repo = m.Repository(id="badge", org_slug="org", slug="badge", web_url="https://example.invalid/badge",
+                            visibility="public", is_active=True, current_total=92.5)
+        session.add(repo)
+        seed_scores(session)
+        session.commit()
+        assert "92/100" in badge("org", "badge", session, label="score").body.decode()
+        score = session.get(m.Score, repo.current_score_id)
+        session.get(m.Snapshot, score.snapshot_id).collected_at -= timedelta(days=31)
+        session.commit()
+        assert "нет данных" in badge("org", "badge", session, label="score").body.decode()
     engine.dispose()

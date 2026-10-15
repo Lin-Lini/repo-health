@@ -56,7 +56,7 @@ def control_profiles():
             for run in snap.ci.runs:
                 run.status = "failed"
         elif name == "no_tests":
-            snap.code.test_files = snap.code.nonempty_test_files = 0
+            snap.code.test_files = snap.code.nonempty_test_files = snap.code.test_definition_files = 0
         elif name == "no_readme":
             snap.files.readme.present = False
             snap.files.readme.content_sections = []
@@ -96,8 +96,8 @@ def validate_controls(versions):
                 valid &= result.total == results["complete"].total
             if name in {"partial_security", "unverified_upload"}:
                 valid &= result.total is None
-            if name in {"critical_sca", "high_secret"}:
-                valid &= result.assessment["upper"] <= (49 if name == "critical_sca" else 29)
+            if name in {"high_sca", "critical_sca", "high_secret"}:
+                valid &= result.assessment["upper"] <= {"high_sca": 69, "critical_sca": 39, "high_secret": 29}[name]
             if not valid:
                 failures.append({"control": name, "variant": variant, "check": "control contract"})
     baseline = {name: score_snapshot(snap, with_recommendations=False).total for name, snap in profiles.items()}
@@ -178,7 +178,7 @@ def validate(fixtures=FIXTURES):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixtures", type=Path, default=FIXTURES)
-    parser.add_argument("--output", type=Path, default=Path("docs/validation-2.1.json"))
+    parser.add_argument("--output", type=Path, default=Path("docs/validation-2.2.json"))
     args = parser.parse_args()
     report = validate(args.fixtures)
     args.output.parent.mkdir(parents=True, exist_ok=True)

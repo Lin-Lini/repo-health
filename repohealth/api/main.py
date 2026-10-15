@@ -649,7 +649,8 @@ def badge(org: str, slug: str, session: DB, label: Annotated[str, Query(max_leng
                                               m.Repository.visibility == "public", m.Repository.is_active.is_(True)))
     if repo is not None:
         verify_public_repo(session, repo)
-    svg = score_badge(repo.current_total if repo else None, label=label,
+    current = repo is not None and session.scalar(select(eligible_score()).select_from(m.Repository).where(m.Repository.id == repo.id))
+    svg = score_badge(repo.current_total if current else None, label=label,
                       link=f"{get_settings().public_base_url}/repo/{org}/{slug}")
     return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 

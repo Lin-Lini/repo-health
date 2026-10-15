@@ -1,0 +1,1134 @@
+{
+  "methodology_version": "2.2",
+  "fixture_sha256": "15a389c0835e21b6d4ca1ec21074996b8cc83dded2ff7143ad6f636c46bec28e",
+  "sampling": "fixed score quantiles plus unscored tail; not random or expert-labelled",
+  "captured_at": "2026-10-15T17:04:52.434532+00:00",
+  "catalog_total": 29936,
+  "snapshots": 47,
+  "languages": {
+    "unknown": 20,
+    "Python": 6,
+    "C#": 1,
+    "HTML": 12,
+    "Kotlin": 1,
+    "Go": 1,
+    "Jupyter Notebook": 1,
+    "C++": 1,
+    "Shell": 1,
+    "JavaScript": 1,
+    "Vue": 1,
+    "1C Enterprise": 1
+  },
+  "checks": 1667,
+  "failures": [],
+  "eligible_by_variant": {
+    "baseline": 0,
+    "weight.security.0.8": 0,
+    "weight.security.1.2": 0,
+    "weight.code_health.0.8": 0,
+    "weight.code_health.1.2": 0,
+    "weight.activity.0.8": 0,
+    "weight.activity.1.2": 0,
+    "weight.docs.0.8": 0,
+    "weight.docs.1.2": 0,
+    "weight.ci.0.8": 0,
+    "weight.ci.1.2": 0,
+    "weight.issues.0.8": 0,
+    "weight.issues.1.2": 0,
+    "coverage.0.6": 0,
+    "coverage.0.8": 0,
+    "sample.3": 0,
+    "sample.10": 0,
+    "recency.90": 0,
+    "recency.365": 0
+  },
+  "synthetic_controls": {
+    "complete": {
+      "baseline": 99.9,
+      "eligible_variants": 19,
+      "score_range": [
+        92.4,
+        100.0
+      ],
+      "rank_range": [
+        1,
+        1
+      ]
+    },
+    "solo": {
+      "baseline": 99.9,
+      "eligible_variants": 19,
+      "score_range": [
+        92.4,
+        100.0
+      ],
+      "rank_range": [
+        1,
+        1
+      ]
+    },
+    "ci_3": {
+      "baseline": 89.9,
+      "eligible_variants": 19,
+      "score_range": [
+        82.4,
+        99.9
+      ],
+      "rank_range": [
+        1,
+        10
+      ]
+    },
+    "ci_5": {
+      "baseline": 99.9,
+      "eligible_variants": 19,
+      "score_range": [
+        82.4,
+        100.0
+      ],
+      "rank_range": [
+        1,
+        8
+      ]
+    },
+    "ci_10": {
+      "baseline": 99.9,
+      "eligible_variants": 19,
+      "score_range": [
+        92.4,
+        100.0
+      ],
+      "rank_range": [
+        1,
+        1
+      ]
+    },
+    "ci_failed": {
+      "baseline": 89.9,
+      "eligible_variants": 19,
+      "score_range": [
+        82.4,
+        91.6
+      ],
+      "rank_range": [
+        7,
+        10
+      ]
+    },
+    "no_tests": {
+      "baseline": 89.9,
+      "eligible_variants": 19,
+      "score_range": [
+        82.4,
+        91.6
+      ],
+      "rank_range": [
+        7,
+        11
+      ]
+    },
+    "no_readme": {
+      "baseline": 90.9,
+      "eligible_variants": 19,
+      "score_range": [
+        83.4,
+        92.5
+      ],
+      "rank_range": [
+        7,
+        11
+      ]
+    },
+    "change_180d": {
+      "baseline": 93.7,
+      "eligible_variants": 19,
+      "score_range": [
+        86.2,
+        96.1
+      ],
+      "rank_range": [
+        5,
+        7
+      ]
+    },
+    "change_400d": {
+      "baseline": 91.1,
+      "eligible_variants": 19,
+      "score_range": [
+        83.6,
+        92.7
+      ],
+      "rank_range": [
+        6,
+        11
+      ]
+    },
+    "unanswered": {
+      "baseline": 94.9,
+      "eligible_variants": 19,
+      "score_range": [
+        92.4,
+        95.8
+      ],
+      "rank_range": [
+        1,
+        6
+      ]
+    },
+    "high_sca": {
+      "baseline": 69,
+      "eligible_variants": 19,
+      "score_range": [
+        69,
+        69
+      ],
+      "rank_range": [
+        12,
+        12
+      ]
+    },
+    "critical_sca": {
+      "baseline": 39,
+      "eligible_variants": 19,
+      "score_range": [
+        39,
+        39
+      ],
+      "rank_range": [
+        13,
+        13
+      ]
+    },
+    "high_secret": {
+      "baseline": 29,
+      "eligible_variants": 19,
+      "score_range": [
+        29,
+        29
+      ],
+      "rank_range": [
+        14,
+        14
+      ]
+    },
+    "partial_security": {
+      "baseline": null,
+      "eligible_variants": 0,
+      "score_range": null,
+      "rank_range": null
+    },
+    "unverified_upload": {
+      "baseline": null,
+      "eligible_variants": 0,
+      "score_range": null,
+      "rank_range": null
+    }
+  },
+  "required_missing_counts": {
+    "security": 47,
+    "code_health": 40,
+    "ci": 47
+  },
+  "results": [
+    {
+      "repo": "nikolaymatrosov/demo",
+      "stratum": 0,
+      "language": null,
+      "source_hash": "369d940f833939c17364b2200e88e741e3e60fb7f53fe11851cc3b9fb3e7bbed",
+      "collected_at": "2026-09-29T14:36:51.327889+00:00",
+      "total": null,
+      "lower": null,
+      "upper": null,
+      "coverage": 0.0,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": null
+    },
+    {
+      "repo": "testkek15/uiui",
+      "stratum": 0,
+      "language": null,
+      "source_hash": "cbffdcff629a54d525bd810cdbfafa491269a1f1427f9af751c187a20604b09c",
+      "collected_at": "2026-09-29T19:06:57.494157+00:00",
+      "total": null,
+      "lower": null,
+      "upper": null,
+      "coverage": 0.0,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": null
+    },
+    {
+      "repo": "qipparu/dsdsad",
+      "stratum": 0,
+      "language": null,
+      "source_hash": "8a94e069a2a6d13ff1bfeef41930805bf740e1d4aa829acda6e45db8aa2faa63",
+      "collected_at": "2026-09-29T18:36:51.190920+00:00",
+      "total": null,
+      "lower": null,
+      "upper": null,
+      "coverage": 0.0,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": null
+    },
+    {
+      "repo": "whyvilos/hello-world",
+      "stratum": 0,
+      "language": null,
+      "source_hash": "dc67445f3369df043f4f29a0c121a0bed3e51f5828403f4c971c6e13e5d2f451",
+      "collected_at": "2026-09-29T19:36:47.298623+00:00",
+      "total": null,
+      "lower": null,
+      "upper": null,
+      "coverage": 0.0,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": null
+    },
+    {
+      "repo": "nzyuzin93-test-org/test-nzyuzin93-public-repo",
+      "stratum": 0,
+      "language": null,
+      "source_hash": "11efaf07ded0879790ad4e8a6d31865ff11170a0b1b95ba545ed8549e6f6ba2e",
+      "collected_at": "2026-09-29T14:08:21.586799+00:00",
+      "total": null,
+      "lower": null,
+      "upper": null,
+      "coverage": 0.0,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": null
+    },
+    {
+      "repo": "ander-breez/telegram-bot",
+      "stratum": 1,
+      "language": null,
+      "source_hash": "92bf0a53f1305518c6d4494a94ed3412c1d410c5c0e18c2f22ce70f7c5fd8491",
+      "collected_at": "2026-10-08T13:10:39.652248+00:00",
+      "total": null,
+      "lower": null,
+      "upper": null,
+      "coverage": 0.0,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": null
+    },
+    {
+      "repo": "nphne-inownjq2/beta-versii-igry",
+      "stratum": 1,
+      "language": null,
+      "source_hash": "1ece1fecc47645158bde555a41b46f3926075ad5440a8e68b60162aa99a8e91f",
+      "collected_at": "2026-10-10T22:40:45.321070+00:00",
+      "total": null,
+      "lower": null,
+      "upper": null,
+      "coverage": 0.0,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": null
+    },
+    {
+      "repo": "20100211/1",
+      "stratum": 1,
+      "language": null,
+      "source_hash": "4aaaba37757a94643ebd36d39586c28edc2b909683489121c85dc331280f1cf1",
+      "collected_at": "2026-10-01T02:10:37.524521+00:00",
+      "total": null,
+      "lower": null,
+      "upper": null,
+      "coverage": 0.0,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": null
+    },
+    {
+      "repo": "tembl40707/paret",
+      "stratum": 1,
+      "language": null,
+      "source_hash": "1bfe25aeada7b7267d0412c2fd4fa7e69d1b643b891fd13210791afc4b347cba",
+      "collected_at": "2026-10-11T09:40:44.326361+00:00",
+      "total": null,
+      "lower": null,
+      "upper": null,
+      "coverage": 0.0,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": null
+    },
+    {
+      "repo": "ilushka-ganushkin005/arcade-game",
+      "stratum": 1,
+      "language": null,
+      "source_hash": "2a10de0e6c9296e269adda309eb94b5aa501dc0a21fb9073e3f0cd86cb76b647",
+      "collected_at": "2026-10-10T15:40:38.436133+00:00",
+      "total": null,
+      "lower": null,
+      "upper": null,
+      "coverage": 0.0,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": null
+    },
+    {
+      "repo": "yariksem7/maps-api",
+      "stratum": 1,
+      "language": null,
+      "source_hash": "596ffa2f1ec570129a26a18de446c56e028589fb00e47dec4521db1348bcbb05",
+      "collected_at": "2026-10-08T22:40:38.627137+00:00",
+      "total": null,
+      "lower": null,
+      "upper": null,
+      "coverage": 0.0,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": null
+    },
+    {
+      "repo": "ashamil435/open-webui",
+      "stratum": 2,
+      "language": "Python",
+      "source_hash": "4d9be29c794c9e0e4875510af194abc4fcbe6ed384a4aca4150d4dbcfb0feb4d",
+      "collected_at": "2026-10-10T15:40:52.960624+00:00",
+      "total": null,
+      "lower": 10.7,
+      "upper": 91.2,
+      "coverage": 19.4,
+      "required_missing": [
+        "security",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        9.6,
+        11.7
+      ]
+    },
+    {
+      "repo": "atikin1-9/sber-generator-typescript-koda",
+      "stratum": 2,
+      "language": "Python",
+      "source_hash": "e5ffe7069ba499264d9dbe66f89274853a174f4c1f44d4e72d94106f51b866ef",
+      "collected_at": "2026-10-11T05:10:37.427665+00:00",
+      "total": null,
+      "lower": 7.9,
+      "upper": 88.4,
+      "coverage": 19.4,
+      "required_missing": [
+        "security",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        7.3,
+        8.4
+      ]
+    },
+    {
+      "repo": "taritsyn/rubymin",
+      "stratum": 2,
+      "language": "C#",
+      "source_hash": "3051c9fc61153172de32caea062b7a10d1971159822e6d8bddb7f1e178a55995",
+      "collected_at": "2026-10-11T08:40:47.521691+00:00",
+      "total": null,
+      "lower": 7.0,
+      "upper": 93.1,
+      "coverage": 13.9,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        5.8,
+        8.1
+      ]
+    },
+    {
+      "repo": "korifey-ad/nodegoat",
+      "stratum": 2,
+      "language": "HTML",
+      "source_hash": "8e12a0f0e25e2c3c81cc66e59d201b356c5083011a0b65ec059736b24d09fe2c",
+      "collected_at": "2026-10-12T09:40:24.100148+00:00",
+      "total": null,
+      "lower": 14.3,
+      "upper": 94.9,
+      "coverage": 19.4,
+      "required_missing": [
+        "security",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        13.4,
+        15.2
+      ]
+    },
+    {
+      "repo": "delmare/menu",
+      "stratum": 2,
+      "language": "HTML",
+      "source_hash": "f74ef369bd5a411c8b8be77e751b998a503d8d82a31815c8c20406a977232ba0",
+      "collected_at": "2026-10-12T21:09:54.128546+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 77.8,
+      "coverage": 22.2,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "kirill-beltihin/southpark",
+      "stratum": 2,
+      "language": "HTML",
+      "source_hash": "ef12d924de10fc206ee3b920be323945fb6326d82f47546e6a92b9ccca0c22a9",
+      "collected_at": "2026-10-12T02:14:26.605255+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 86.1,
+      "coverage": 13.9,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "lavrov-sergey/home01-dsl",
+      "stratum": 3,
+      "language": "Kotlin",
+      "source_hash": "1fbe0ebdbb098c016df24d703976d93fac4828017fb5ae51ca5be6d7ee5acb14",
+      "collected_at": "2026-10-12T12:40:49.917390+00:00",
+      "total": null,
+      "lower": 2.1,
+      "upper": 79.9,
+      "coverage": 22.2,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        1.7,
+        2.4
+      ]
+    },
+    {
+      "repo": "neofelis/appsec-analysis",
+      "stratum": 3,
+      "language": "Go",
+      "source_hash": "9fcb55e2a86cd132d239ef5e1ff1076326cea02f08aad47ee23cab873986be2c",
+      "collected_at": "2026-10-12T18:40:23.596972+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 87.5,
+      "coverage": 12.5,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "liker-bot/hacaton",
+      "stratum": 3,
+      "language": "HTML",
+      "source_hash": "52e8bf4577e5d221b8e80167542d9471708443ae4cb31c276352b7dd1922cbc1",
+      "collected_at": "2026-10-12T21:10:55.054489+00:00",
+      "total": null,
+      "lower": 11.1,
+      "upper": 83.3,
+      "coverage": 27.8,
+      "required_missing": [
+        "security",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        9.3,
+        12.8
+      ]
+    },
+    {
+      "repo": "itmo-chads/x5agent",
+      "stratum": 3,
+      "language": "Jupyter Notebook",
+      "source_hash": "aec32e3270ca82d1173a13f323c3b53b4c28132bee73ea28be4f3a6e28741bcc",
+      "collected_at": "2026-10-14T17:10:44.257977+00:00",
+      "total": null,
+      "lower": 11.6,
+      "upper": 92.1,
+      "coverage": 19.4,
+      "required_missing": [
+        "security",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        10.6,
+        12.5
+      ]
+    },
+    {
+      "repo": "testkek18-5/kometa",
+      "stratum": 3,
+      "language": "Python",
+      "source_hash": "52d920f0a85db6601544d79487a26467778f6c9ea8d1f75f622cc8470df7b1bd",
+      "collected_at": "2026-10-13T07:40:23.431936+00:00",
+      "total": null,
+      "lower": 7.0,
+      "upper": 87.5,
+      "coverage": 19.4,
+      "required_missing": [
+        "security",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        5.8,
+        8.1
+      ]
+    },
+    {
+      "repo": "saintedlittle/projectsafe",
+      "stratum": 3,
+      "language": "C++",
+      "source_hash": "999436c8078d333ed5dfd62c2bcebae3fab875ac3ecbb955fe8f7cb4179f997a",
+      "collected_at": "2026-10-13T20:10:25.549823+00:00",
+      "total": null,
+      "lower": 6.2,
+      "upper": 92.4,
+      "coverage": 13.9,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        5.2,
+        7.3
+      ]
+    },
+    {
+      "repo": "nickitabui/212",
+      "stratum": 4,
+      "language": null,
+      "source_hash": "847bb3fc27a7447e1abd531a9e977c34b37b237af004b295351e6783a177f987",
+      "collected_at": "2026-10-08T17:04:39.784011+00:00",
+      "total": null,
+      "lower": 4.2,
+      "upper": 90.3,
+      "coverage": 13.9,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        3.4,
+        4.8
+      ]
+    },
+    {
+      "repo": "glebborozdin2010/sait",
+      "stratum": 4,
+      "language": "HTML",
+      "source_hash": "a13f20605f08bcd910ebb9efadc1beb978de403113b43090735a46cc92469181",
+      "collected_at": "2026-10-08T17:29:26.631999+00:00",
+      "total": null,
+      "lower": 4.2,
+      "upper": 90.3,
+      "coverage": 13.9,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        3.4,
+        4.8
+      ]
+    },
+    {
+      "repo": "michael-everest-simbacyber-tech/8l4ckh47",
+      "stratum": 4,
+      "language": null,
+      "source_hash": "c8f340f83032fbfaa83186967edaada7fe5ce26176bb1cf5dd6dcba68b83122c",
+      "collected_at": "2026-10-08T18:09:46.865471+00:00",
+      "total": null,
+      "lower": 4.2,
+      "upper": 90.3,
+      "coverage": 13.9,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        3.4,
+        4.8
+      ]
+    },
+    {
+      "repo": "glebborozdin2010/kniga-razrabotchika",
+      "stratum": 4,
+      "language": "HTML",
+      "source_hash": "60a9d0137ee79ea9d6e657360982f8d5741011b5d4fae73e7a831bcb2ca5e399",
+      "collected_at": "2026-10-08T18:24:38.213676+00:00",
+      "total": null,
+      "lower": 4.2,
+      "upper": 90.3,
+      "coverage": 13.9,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        3.4,
+        4.8
+      ]
+    },
+    {
+      "repo": "arseniygolovkin363/remove",
+      "stratum": 4,
+      "language": null,
+      "source_hash": "9a8f8681165cf3ba109231a904453cfa06f451d177f600a433be4a79b5ed9fe0",
+      "collected_at": "2026-10-08T18:29:25.626630+00:00",
+      "total": null,
+      "lower": 4.2,
+      "upper": 90.3,
+      "coverage": 13.9,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        3.4,
+        4.8
+      ]
+    },
+    {
+      "repo": "alei1180/dotfiles",
+      "stratum": 4,
+      "language": "Shell",
+      "source_hash": "62162274efb87a5c8aea1802fb36ac4b5d683fea48a30790af7da79473ba73e4",
+      "collected_at": "2026-10-08T18:34:26.530434+00:00",
+      "total": null,
+      "lower": 4.2,
+      "upper": 90.3,
+      "coverage": 13.9,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        3.4,
+        4.8
+      ]
+    },
+    {
+      "repo": "jasur150691/test",
+      "stratum": 5,
+      "language": null,
+      "source_hash": "00130b8addff77b96d1d08f4387454b7716d87c7bca3ac183aa135264899e2b7",
+      "collected_at": "2026-10-10T00:24:26.137245+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 86.1,
+      "coverage": 13.9,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "shurgout/test",
+      "stratum": 5,
+      "language": null,
+      "source_hash": "f3411d1b8c4d5b04f1b3db29b59e42d7f12e877ed4754789cbc23c5d968c36da",
+      "collected_at": "2026-10-10T00:24:42.425890+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 86.1,
+      "coverage": 13.9,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "arlekinocompany/test-repository",
+      "stratum": 5,
+      "language": null,
+      "source_hash": "c215b0d2117aaa3b31b13d047ea314ecc45b1b41c05d41153dcd6da2f7baa35f",
+      "collected_at": "2026-10-10T00:34:35.020637+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 86.1,
+      "coverage": 13.9,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "grolmu/first-test",
+      "stratum": 5,
+      "language": null,
+      "source_hash": "d06b6309e57862c719df2858ea9c1e7eb06ed1c07640a03a8a64483ea5131107",
+      "collected_at": "2026-10-10T00:34:45.827483+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 86.1,
+      "coverage": 13.9,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "andrey-orlouv/s3test",
+      "stratum": 5,
+      "language": "Python",
+      "source_hash": "d6522a12e4dfb1b2fe7f8e93125987311c8b30da4b9e644d0acdc5e60f69111e",
+      "collected_at": "2026-10-10T00:39:41.612792+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 86.1,
+      "coverage": 13.9,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "azatnakipovich-gmail-com/test",
+      "stratum": 5,
+      "language": null,
+      "source_hash": "f2248a029da17166de7c55faca3b8bea3f4ab2d731e0d205330f3d0e0d3c71db",
+      "collected_at": "2026-10-10T00:49:45.463723+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 86.1,
+      "coverage": 13.9,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "inna0072/first-ai-game",
+      "stratum": 6,
+      "language": "HTML",
+      "source_hash": "3a789105f0948b872e8664dc4c406cdf1cac4a739869c2506ac8c4b5bc74bf04",
+      "collected_at": "2026-10-13T15:29:24.551745+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 77.8,
+      "coverage": 22.2,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "barinov-d-i/calculator",
+      "stratum": 6,
+      "language": "HTML",
+      "source_hash": "9e3c4237c55dd94b6d9936b9e8a33595d1e145a3125ad01a36eaa97033694973",
+      "collected_at": "2026-10-13T15:29:36.498922+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 77.8,
+      "coverage": 22.2,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "yndx-daniilfironov/workshop1",
+      "stratum": 6,
+      "language": "JavaScript",
+      "source_hash": "39bfaee1eb38a1964328e700b3aa4cb78191fe450b28930239d081709cde1377",
+      "collected_at": "2026-10-13T15:39:24.742614+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 77.8,
+      "coverage": 22.2,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "s-braila/first-prdjekt",
+      "stratum": 6,
+      "language": "HTML",
+      "source_hash": "1310bd26e41c183ab5fa3ca02e79c72206e1055c921fbbecd8d11f0ea52003c0",
+      "collected_at": "2026-10-13T15:39:24.083772+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 77.8,
+      "coverage": 22.2,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "turbobetton/supertest1",
+      "stratum": 6,
+      "language": "HTML",
+      "source_hash": "3321a6b329d74af08792f3921edc9e3577dc6afcba338988181541ebb0ea4130",
+      "collected_at": "2026-10-13T15:49:23.698065+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 77.8,
+      "coverage": 22.2,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "tanya/first-ai-game",
+      "stratum": 6,
+      "language": "HTML",
+      "source_hash": "f70466be9573cfb3a9a1c07c9ca1c8b98b3addb68f56dbbebf389bc197f6aff6",
+      "collected_at": "2026-10-13T15:59:26.364835+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 77.8,
+      "coverage": 22.2,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "menoobgg/fdsf",
+      "stratum": 7,
+      "language": null,
+      "source_hash": "47abd618c209f20f15fba0cfab36246212f9992c913d6e4ba23e17369459205b",
+      "collected_at": "2026-10-13T16:24:27.195135+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 77.8,
+      "coverage": 22.2,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "anatoliy-axmatov/category-tasks4",
+      "stratum": 7,
+      "language": "Vue",
+      "source_hash": "1b751814948ccd13475fce812baffe56a6c9e5aa8ca490f94193f08f017850d8",
+      "collected_at": "2026-10-13T16:24:23.663544+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 72.2,
+      "coverage": 27.8,
+      "required_missing": [
+        "security",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "n4e6yc/log",
+      "stratum": 7,
+      "language": "HTML",
+      "source_hash": "95dc5a8e6b9568075a6586ceeab92842a944b64699fa1a61202f4afe4a371fc4",
+      "collected_at": "2026-10-13T16:39:24.499410+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 77.8,
+      "coverage": 22.2,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "sunromana/test1c",
+      "stratum": 7,
+      "language": "1C Enterprise",
+      "source_hash": "f97043c7a8411e68fdbe99ca140f37e78e12f2a837053b04bf15723e93e886a6",
+      "collected_at": "2026-10-13T16:39:26.920468+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 77.8,
+      "coverage": 22.2,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "sgruzhkov/project-weather",
+      "stratum": 7,
+      "language": "Python",
+      "source_hash": "312d46ed9bdc4c719a56cb24a4160e78927fe1ed92d6ff129cd532948eb27912",
+      "collected_at": "2026-10-13T16:44:24.212420+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 77.8,
+      "coverage": 22.2,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "repo": "homenko-kirill1337/proekt-dokument",
+      "stratum": 7,
+      "language": "Python",
+      "source_hash": "4e7aaa0aa4e71e3c15e952b1c4b589a251d63a92c23d1bb99afd6b6192eab803",
+      "collected_at": "2026-10-13T16:49:23.407447+00:00",
+      "total": null,
+      "lower": 0.0,
+      "upper": 77.8,
+      "coverage": 22.2,
+      "required_missing": [
+        "security",
+        "code_health",
+        "ci"
+      ],
+      "lower_sensitivity": [
+        0.0,
+        0.0
+      ]
+    }
+  ]
+}

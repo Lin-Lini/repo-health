@@ -33,7 +33,7 @@ def repo(slug: str):
     snap = complete()
     snap.meta.org = "demo"
     snap.meta.slug = slug
-    snap.meta.description = "Контрольный синтетический сценарий методики 2.1; не реальный репозиторий."
+    snap.meta.description = "Контрольный синтетический сценарий методики 2.2; не реальный репозиторий."
     if slug == "partial":
         for source in snap.coverage:
             if source not in {"files", "tree"}:

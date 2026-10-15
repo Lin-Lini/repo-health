@@ -36,7 +36,7 @@ jobs:
       - run: python -m repohealth init-db
       - run: pytest -q
       - run: python -m repohealth.methodology.docgen && git diff --exit-code -- docs/methodology.md
-      - run: python scripts/validate_methodology.py && git diff --exit-code -- docs/validation-2.1.json
+      - run: python scripts/validate_methodology.py && git diff --exit-code -- docs/validation-2.2.json
   frontend:
     runs-on: ubuntu-latest
     defaults:
