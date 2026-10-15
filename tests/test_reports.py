@@ -169,6 +169,6 @@ def test_report_explains_confirmed_absence_of_ci():
     snap.ci.pr_workflow_statuses = []
     view = view_from_score(snap, score_snapshot(snap, now=NOW))
     md = render_markdown(view)
-    assert "Отсутствие SourceCraft CI подтверждено" in md
-    assert "Эффект пока нельзя оценить" in md
-    assert "Отсутствие SourceCraft CI подтверждено" in render_html(view)
+    assert "Диапазон по доступным доказательствам" in md
+    assert "не статистический доверительный интервал" in md
+    assert "Диапазон доказательств" in render_html(view)

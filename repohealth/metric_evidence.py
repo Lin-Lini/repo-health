@@ -43,6 +43,7 @@ INPUTS: dict[str, tuple[str, tuple[str, ...]]] = {
     "ci.recent_failures": ("ci", ("runs", "pr_workflow_statuses")),
     "ci.flakiness": ("ci", ("runs", "pr_workflow_statuses")),
     "ci.duration_median_min": ("ci", ("runs",)),
+    "issues.response_within_7d": ("issues", ("comments_sampled", "items")),
     "issues.stale_share": ("issues", ("open", "items")),
     "issues.first_response_median_h": ("issues", ("comments_sampled", "items")),
     "issues.close_median_days": ("issues", ("closed", "items")),

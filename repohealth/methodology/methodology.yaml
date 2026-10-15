@@ -1,310 +1,224 @@
-# Методика Repo Health Score. Единственный источник правды для весов, порогов и правил.
-# Объяснение расчёта в интерфейсе и документации генерируется из этого файла.
-version: "1.6"
+# Версия 2.0: правила выбора и ограничения доказательств — docs/methodology-research.md.
+version: '2.0'
 scale: 100
-min_category_coverage: 0.5      # категория участвует, если доступно >= 50% веса её метрик
-low_confidence_categories: 3    # меньше трёх доступных категорий → малый охват данных
-max_security_scan_age_days: 90  # старый импорт не доказывает текущее состояние безопасности
-max_ci_run_age_days: 90         # старые прогоны не доказывают текущее состояние CI
-
+min_category_coverage: 0.5
+low_confidence_categories: 3
+max_security_scan_age_days: 90
+max_ci_run_age_days: 90
 categories:
-  security:      { weight: 18, title: "Безопасность",               short: "Security" }
-  code_health:   { weight: 21, title: "Состояние кода и техдолг",   short: "Code health" }
-  activity:      { weight: 18, title: "Активность проекта",         short: "Activity" }
-  docs:          { weight: 17, title: "Документация и практики",    short: "Docs" }
-  ci:            { weight: 13, title: "CI/CD",                      short: "CI/CD" }
-  issues:        { weight: 13, title: "Работа с issues",            short: "Issues" }
-
-# normalize.fn: linear(lo,hi) — lo→0, hi→1 (если lo>hi, шкала инвертирована);
-# log_saturate(k) — 1-exp(-x/k); recency(tau) — exp(-days/tau); ratio — как есть (0..1);
-# steps([[порог, значение],...]) — значение для наибольшего порога <= x; bool — 1/0.
+  security:
+    weight: 25
+    title: Проверки безопасности
+    short: Security
+  code_health:
+    weight: 20
+    title: Инженерные практики
+    short: Code health
+  activity:
+    weight: 10
+    title: Свежесть сопровождения
+    short: Activity
+  docs:
+    weight: 15
+    title: Документация
+    short: Docs
+  ci:
+    weight: 20
+    title: Автоматизация SourceCraft
+    short: CI/CD
+  issues:
+    weight: 10
+    title: Работа с issues
+    short: Issues
 metrics:
-  # ---------- Security: только данные AppSec SourceCraft ----------
-  - id: security.open_weighted
-    category: security
-    weight: 5
-    title: "Открытые уязвимости, взвешенные по критичности"
-    unit: "балл риска"
-    display: number
-    normalize: { fn: linear, lo: 30, hi: 0 }
-  - id: security.resolved_ratio_90d
-    category: security
-    weight: 2
-    title: "Доля исправленных findings за 90 дней"
-    unit: ""
-    display: percent
-    normalize: { fn: ratio }
-  - id: security.open_secrets
-    category: security
-    weight: 3
-    title: "Открытые секреты в коде"
-    unit: "шт."
-    display: number
-    normalize: { fn: steps, steps: [[0, 1.0], [1, 0.0]] }
-  - id: security.scan_fresh
-    category: security
-    weight: 1
-    title: "Свежий скан безопасности (≤ 30 дней)"
-    unit: ""
-    display: bool
-    normalize: { fn: bool }
-
-  # ---------- Code health ----------
-  - id: code.todo_density
-    category: code_health
-    weight: 3
-    title: "Плотность TODO/FIXME/HACK на 1000 строк кода"
-    unit: "на 1000 строк"
-    display: number
-    normalize: { fn: linear, lo: 20, hi: 1 }
-  - id: code.todo_old_share
-    category: code_health
-    weight: 2
-    title: "Доля TODO старше 6 месяцев"
-    unit: ""
-    display: percent
-    normalize: { fn: linear, lo: 1, hi: 0 }
-  - id: code.tests_ratio
-    category: code_health
-    weight: 3
-    title: "Тесты: наличие и доля тестового кода"
-    unit: "кода в тестах"
-    display: percent
-    normalize: { fn: steps, steps: [[0, 0.0], [0.0001, 0.5], [0.05, 0.75], [0.15, 1.0]] }
-  - id: code.lockfile
-    category: code_health
-    weight: 1
-    title: "Зафиксированные зависимости (lockfile) при наличии манифеста"
-    unit: ""
-    display: bool
-    normalize: { fn: bool }
-  - id: code.heavy_files_share
-    category: code_health
-    weight: 1
-    title: "Доля крупных и бинарных файлов"
-    unit: ""
-    display: percent
-    normalize: { fn: linear, lo: 0.3, hi: 0.02 }
-  - id: code.quality_tooling
-    category: code_health
-    weight: 1
-    title: "Линтеры, форматтеры, editorconfig"
-    unit: "инструментов"
-    display: number
-    normalize: { fn: steps, steps: [[0, 0.0], [1, 0.7], [2, 1.0]] }
-
-  # ---------- Activity (только осмысленные коммиты, боты исключены) ----------
-  - id: activity.days_since_last_commit
-    category: activity
-    weight: 3
-    title: "Давность последнего осмысленного коммита"
-    unit: "дней назад"
-    display: days
-    normalize: { fn: recency, tau: 90 }
-  - id: activity.meaningful_commits_90d
-    category: activity
-    weight: 2
-    title: "Осмысленные коммиты за 90 дней"
-    unit: "шт."
-    display: number
-    normalize: { fn: log_saturate, k: 30 }
-  - id: activity.human_authors_365d
-    category: activity
-    weight: 2
-    title: "Живые авторы за год (без ботов)"
-    unit: "чел."
-    display: number
-    normalize: { fn: log_saturate, k: 3 }
-  - id: activity.bus_factor
-    category: activity
-    weight: 2
-    title: "Bus factor (авторов, покрывающих 50% коммитов за год)"
-    unit: "чел."
-    display: number
-    normalize: { fn: steps, steps: [[0, 0.0], [1, 0.2], [2, 0.6], [3, 1.0]] }
-  - id: activity.merged_prs_90d
-    category: activity
-    weight: 1
-    title: "Влитые PR за 90 дней"
-    unit: "шт."
-    display: number
-    normalize: { fn: log_saturate, k: 10 }
-  - id: activity.pr_authors_365d
-    category: activity
-    weight: 1
-    title: "Разных авторов влитых PR за год"
-    unit: "чел."
-    display: number
-    normalize: { fn: log_saturate, k: 2 }
-  - id: activity.release_recency_days
-    category: activity
-    weight: 1
-    title: "Давность последнего релиза или тега"
-    unit: "дней назад"
-    display: days
-    normalize: { fn: recency, tau: 180 }
-
-  # ---------- Docs & practices ----------
-  - id: docs.readme_quality
-    category: docs
-    weight: 4
-    title: "README: наличие, объём и ключевые разделы"
-    unit: ""
-    display: percent
-    normalize: { fn: ratio }
-  - id: docs.license
-    category: docs
-    weight: 2
-    title: "Лицензия (распознанный SPDX)"
-    unit: ""
-    display: license
-    normalize: { fn: ratio }
-  - id: docs.practices
-    category: docs
-    weight: 2
-    title: "CONTRIBUTING, CODEOWNERS, CHANGELOG, SECURITY.md"
-    unit: "из 4"
-    display: number
-    normalize: { fn: linear, lo: 0, hi: 3 }
-  - id: docs.description
-    category: docs
-    weight: 1
-    title: "Описание репозитория заполнено в SourceCraft"
-    unit: ""
-    display: bool
-    normalize: { fn: bool }
-  - id: docs.sourcecraft_policies
-    category: docs
-    weight: 2
-    title: "Правила ревью и политики веток"
-    unit: "из 2"
-    display: number
-    normalize: { fn: steps, steps: [[0, 0.0], [1, 0.6], [2, 1.0]] }
-  - id: docs.run_instructions
-    category: docs
-    weight: 2
-    title: "Инструкция запуска и сборки"
-    unit: ""
-    display: bool
-    normalize: { fn: bool }
-
-  # ---------- CI/CD ----------
-  - id: ci.config_present
-    category: ci
-    weight: 3
-    title: "Есть конфигурация CI (.sourcecraft/ci.yaml)"
-    unit: ""
-    display: bool
-    normalize: { fn: bool }
-  - id: ci.success_rate
-    category: ci
-    weight: 4
-    title: "Успешные прогоны среди последних 30 (с весом по свежести)"
-    unit: ""
-    display: percent
-    normalize: { fn: ratio }
-  - id: ci.last_status_ok
-    category: ci
-    weight: 2
-    title: "Последний прогон успешен"
-    unit: ""
-    display: bool
-    normalize: { fn: bool }
-  - id: ci.flakiness
-    category: ci
-    weight: 2
-    title: "Нестабильность: чередование успех/провал"
-    unit: ""
-    display: percent
-    normalize: { fn: linear, lo: 0.6, hi: 0.1 }
-  - id: ci.duration_median_min
-    category: ci
-    weight: 1
-    title: "Медианная длительность прогона"
-    unit: "мин"
-    display: number
-    normalize: { fn: linear, lo: 30, hi: 5 }
-  - id: ci.pr_trigger
-    category: ci
-    weight: 1
-    title: "CI запускается на pull request"
-    unit: ""
-    display: bool
-    normalize: { fn: bool }
-
-  # ---------- Issues ----------
-  - id: issues.stale_share
-    category: issues
-    weight: 3
-    title: "Зависшие открытые issues (без обновления > 60 дней)"
-    unit: "открытых"
-    display: percent
-    normalize: { fn: linear, lo: 1, hi: 0 }
-  - id: issues.first_response_median_h
-    category: issues
-    weight: 3
-    title: "Медиана первого ответа или текущего ожидания"
-    unit: "ч"
-    display: number
-    normalize: { fn: linear, lo: 336, hi: 24 }
-  - id: issues.close_median_days
-    category: issues
-    weight: 2
-    title: "Медианное время закрытия (за 180 дней)"
-    unit: "дней"
-    display: number
-    normalize: { fn: linear, lo: 90, hi: 7 }
-  - id: issues.backlog_trend
-    category: issues
-    weight: 2
-    title: "Закрытые / созданные за 90 дней"
-    unit: ""
-    display: ratio
-    normalize: { fn: linear, lo: 0.5, hi: 1.2 }
-  - id: issues.triage_usage
-    category: issues
-    weight: 1
-    title: "Использование меток, приоритетов, исполнителей"
-    unit: "issues"
-    display: percent
-    normalize: { fn: ratio }
-
-# Существенные проблемы ограничивают категорию сверху независимо от остальных метрик.
+- id: security.open_weighted
+  category: security
+  weight: 5
+  title: Открытые уязвимости, взвешенные по критичности
+  unit: балл риска
+  display: number
+  normalize:
+    fn: linear
+    lo: 30
+    hi: 0
+- id: security.scan_fresh
+  category: security
+  weight: 1
+  title: Свежий скан безопасности (≤ 30 дней)
+  unit: ''
+  display: bool
+  normalize:
+    fn: bool
+- id: code.tests_ratio
+  category: code_health
+  weight: 3
+  title: Найдены тестовые файлы (не покрытие кода)
+  unit: кода в тестах
+  display: percent
+  normalize:
+    fn: steps
+    steps:
+    - - 0
+      - 0
+    - - 0.0001
+      - 1
+- id: code.lockfile
+  category: code_health
+  weight: 2
+  title: Зафиксированные зависимости (lockfile) при наличии манифеста
+  unit: ''
+  display: bool
+  normalize:
+    fn: bool
+- id: code.quality_tooling
+  category: code_health
+  weight: 1
+  title: Найдена конфигурация линтера или форматтера
+  unit: инструментов
+  display: number
+  normalize:
+    fn: steps
+    steps:
+    - - 0
+      - 0
+    - - 1
+      - 1
+- id: activity.days_since_last_commit
+  category: activity
+  weight: 1
+  title: Давность последнего коммита
+  unit: дней назад
+  display: days
+  normalize:
+    fn: recency
+    tau: 180
+- id: docs.readme_quality
+  category: docs
+  weight: 4
+  title: 'README: наличие и разделы описания, использования, запуска'
+  unit: ''
+  display: percent
+  normalize:
+    fn: ratio
+- id: docs.license
+  category: docs
+  weight: 2
+  title: Лицензия (распознанный SPDX)
+  unit: ''
+  display: license
+  normalize:
+    fn: ratio
+- id: docs.practices
+  category: docs
+  weight: 1
+  title: CONTRIBUTING, CODEOWNERS, CHANGELOG, SECURITY.md
+  unit: из 4
+  display: number
+  normalize:
+    fn: linear
+    lo: 0
+    hi: 3
+- id: docs.description
+  category: docs
+  weight: 1
+  title: Описание репозитория заполнено в SourceCraft
+  unit: ''
+  display: bool
+  normalize:
+    fn: bool
+- id: ci.config_present
+  category: ci
+  weight: 2
+  title: Есть конфигурация CI (.sourcecraft/ci.yaml)
+  unit: ''
+  display: bool
+  normalize:
+    fn: bool
+- id: ci.success_rate
+  category: ci
+  weight: 3
+  title: Доля успешных из последних 30 завершённых прогонов (не менее 5)
+  unit: ''
+  display: percent
+  normalize:
+    fn: ratio
+- id: ci.pr_trigger
+  category: ci
+  weight: 1
+  title: CI запускается на pull request
+  unit: ''
+  display: bool
+  normalize:
+    fn: bool
+- id: issues.stale_share
+  category: issues
+  weight: 1
+  title: Зависшие открытые issues (без обновления > 60 дней)
+  unit: открытых
+  display: percent
+  normalize:
+    fn: linear
+    lo: 1
+    hi: 0
+- id: issues.triage_usage
+  category: issues
+  weight: 1
+  title: Использование меток, приоритетов, исполнителей
+  unit: issues
+  display: percent
+  normalize:
+    fn: ratio
+- id: issues.response_within_7d
+  category: issues
+  weight: 2
+  title: Доля issues с ответом другого человека за 7 дней
+  unit: issues
+  display: percent
+  normalize:
+    fn: ratio
 gates:
-  - id: gate.security.critical_open
-    category: security
-    when: "raw.get('security.open_critical', 0) > 0"
-    cap: 25
-    title: "Открытая critical-уязвимость по данным AppSec"
-  - id: gate.security.secret_open
-    category: security
-    when: "raw.get('security.open_secrets_high', 0) > 0"
-    cap: 15
-    title: "Находка Secret scanning высокой критичности"
-  - id: gate.ci.five_failures
-    category: ci
-    when: "raw.get('ci.last5_all_failed') is True"
-    cap: 30
-    title: "Последние 5 прогонов CI неуспешны"
-  - id: gate.activity.dead_year
-    category: activity
-    when: "raw.get('activity.last_commit_confirmed') is True and raw.get('activity.days_since_last_commit') is not None and raw['activity.days_since_last_commit'] > 365"
-    cap: 20
-    title: "Нет коммитов больше года"
-  - id: gate.docs.no_readme
-    category: docs
-    when: "raw.get('docs.readme_length') == 0"
-    cap: 40
-    title: "README отсутствует"
-
-# Множители: антинакрутка. Активность умножается на индекс подлинности, если он ниже порога.
-modifiers:
-  - id: mod.activity.authenticity
-    category: activity
-    when: "raw.get('activity.authenticity') is not None and raw['activity.authenticity'] < 0.5"
-    multiply_by_raw: activity.authenticity
-    title: "Признаки искусственной активности: пустые, залповые или шаблонные коммиты"
-    flag: artificial_activity
-
+- id: gate.security.critical_open
+  category: security
+  when: raw.get('security.open_critical', 0) > 0
+  cap: 25
+  title: Открытая critical-уязвимость по данным AppSec
+- id: gate.security.secret_open
+  category: security
+  when: raw.get('security.open_secrets_high', 0) > 0
+  cap: 15
+  title: Находка Secret scanning высокой критичности
+- id: gate.ci.five_failures
+  category: ci
+  when: raw.get('ci.last5_all_failed') is True
+  cap: 30
+  title: Последние 5 прогонов CI неуспешны
+- id: gate.activity.dead_year
+  category: activity
+  when: raw.get('activity.last_commit_confirmed') is True and raw.get('activity.days_since_last_commit')
+    is not None and raw['activity.days_since_last_commit'] > 365
+  cap: 20
+  title: Нет коммитов больше года
+- id: gate.docs.no_readme
+  category: docs
+  when: raw.get('docs.readme_length') == 0
+  cap: 40
+  title: README отсутствует
+modifiers: []
 strengths_threshold: 0.8
 weaknesses_threshold: 0.3
+aggregation: evidence_bounds
+min_overall_coverage: 0.7
+required_categories:
+- security
+- code_health
+- ci
+min_sample_size: 5
+global_gates:
+- id: risk.critical
+  when: raw.get('security.open_critical', 0) > 0
+  cap: 49
+  title: 'Открытая critical-находка: итог не выше 49'
+- id: risk.secret
+  when: raw.get('security.open_secrets_high', 0) > 0
+  cap: 29
+  title: 'Секрет высокой критичности: итог не выше 29'

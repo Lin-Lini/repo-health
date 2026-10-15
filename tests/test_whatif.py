@@ -80,10 +80,10 @@ def test_no_recommendations_for_categories_without_data():
     snap.security = None
     snap.coverage.pop("security", None)
     res = score_snapshot(snap, now=NOW)
-    assert all(r["category"] != "security" for r in res.recommendations)
+    assert all(r["rule_id"] == "evidence.security" for r in res.recommendations if r["category"] == "security")
 
 
-def test_adding_ci_config_does_not_fake_score_gain_without_runs():
+def test_adding_ci_config_confirms_setup_but_does_not_invent_run_results():
     snap = healthy()
     snap.files.ci_config = False
     snap.ci.config_present = False
@@ -94,7 +94,8 @@ def test_adding_ci_config_does_not_fake_score_gain_without_runs():
     simulated = score_snapshot(snap, overrides=overrides_for_rules(["ci.no_config"]), now=NOW,
                                with_recommendations=False)
     assert base.categories["ci"].score == 0
-    assert simulated.categories["ci"].status == "no_data"
-    assert comparable_score_delta(base, simulated) is None
-    assert rec["expected_delta"] is None
-    assert "нужны новые данные" in rec["delta_note"]
+    assert simulated.categories["ci"].status == "ok"
+    assert simulated.raw["ci.success_rate"] is None
+    assert simulated.categories["ci"].lower == 50
+    assert simulated.categories["ci"].upper == 100
+    assert rec["expected_delta"] == comparable_score_delta(base, simulated)

@@ -1,3 +1,4 @@
+import { MethodologyV2, type EvidenceMethodology } from "@/components/MethodologyV2";
 import { API_BASE, CATEGORY_SHORT } from "@/lib/api";
 import { ConfidenceExplorer } from "@/components/ConfidenceExplorer";
 
@@ -6,6 +7,7 @@ const SSR_BASE = process.env.API_INTERNAL_BASE || API_BASE;
 export const dynamic = "force-dynamic";
 
 interface MethodologyDoc {
+  aggregation?: string;
   version: string;
   min_category_coverage: number;
   max_security_scan_age_days: number;
@@ -40,6 +42,7 @@ export default async function MethodologyPage() {
     return <p className="text-muted">Методика недоступна: сервис API не отвечает.</p>;
   }
   const { methodology: m } = (await res.json()) as { methodology: MethodologyDoc };
+  if (m.aggregation === "evidence_bounds") return <MethodologyV2 m={m as unknown as EvidenceMethodology} />;
   const categories = Object.entries(m.categories).map(([id, category]) => ({ id, ...category }));
 
   return (

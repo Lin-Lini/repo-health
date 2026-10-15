@@ -285,14 +285,14 @@ def analyze_repository(org: str, slug: str, trigger: str = "cli", requested_by: 
             session.add(score_row)
             session.flush()
             run.score_id = score_row.id
-            if shared_result and meta.visibility == "public" and score_row.total is not None:
+            if shared_result and meta.visibility == "public":
                 repo.current_score_id = score_row.id
                 repo.current_total, repo.current_confidence, repo.current_categories = score_row.total, score_row.confidence, score_row.categories
                 repo.current_snapshot_hash = content_hash
             total = score_row.total
             for rec in score_payload.recommendations:
                 session.add(m.Recommendation(score_id=score_row.id, **rec))
-            if shared_result and meta.visibility == "public" and score_row.total is not None:
+            if shared_result and meta.visibility == "public":
                 record_point(session, repo, score_row)
     outcome = AnalysisOutcome(run_id, repo_id, "partial" if partial else "done", kind, content_hash, unchanged, total, time.monotonic() - t_start, statuses)
     log.info("analysis.done", repo=f"{org}/{slug}", **{k: v for k, v in outcome.__dict__.items() if k != "coverage"}, coverage=statuses)

@@ -31,6 +31,8 @@ def record_point(session: Session, repo: m.Repository, score: m.Score, now: date
         session.add(row)
     else:
         row.total, row.categories, row.methodology_version = score.total, categories, score.methodology_version
+    if score.total is None:
+        row.rank = None
     return row
 
 
@@ -45,6 +47,8 @@ def refresh_ranks(now: datetime | None = None) -> int:
                       m.Repository.last_updated.desc().nullslast(), m.Repository.likes_total.desc(), m.Repository.id.asc())
         ).all()
         rows = {r.repo_id: r for r in session.scalars(select(m.ScoreHistory).where(m.ScoreHistory.day == day))}
+        for row in rows.values():
+            row.rank = None
         updated = 0
         for rank, repo in enumerate(repos, start=1):
             row = rows.get(repo.id)

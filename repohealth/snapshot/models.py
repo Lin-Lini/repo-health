@@ -76,6 +76,8 @@ class IssueRec(BaseModel):
     closed_at: datetime | None = None
     first_response_hours: float | None = None  # первый комментарий не автора
     comments: int | None = None
+    comments_complete: bool = False  # old snapshots cannot prove an unanswered issue
+    response_checked: bool = False  # non-author, identifiable, non-bot responses checked
 
 
 class IssuesStats(BaseModel):

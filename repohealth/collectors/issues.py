@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from repohealth.collectors.base import CollectorResult, Context, fact, parse_dt
 from repohealth.snapshot.models import IssueRec, IssuesStats, SourceStatus
 
@@ -40,10 +42,18 @@ def collect_issues(ctx: Context) -> CollectorResult:
         comments = list(ctx.client.issue_comments(ctx.org, ctx.slug, rec.slug, limit=100))
         sampled += 1
         rec.comments = len(comments)
+        rec.comments_complete = len(comments) < 100
+        rec.response_checked = bool(rec.author) and all(
+            (c.get("author") or {}).get("slug") and parse_dt(c.get("created_at")) for c in comments
+        )
         for c in sorted(comments, key=lambda c: c.get("created_at") or ""):
-            author = (c.get("author") or {}).get("slug") or ""
+            identity = c.get("author") or {}
+            author = identity.get("slug") or ""
             created = parse_dt(c.get("created_at"))
-            if author and author != rec.author and created:
+            bot = identity.get("is_bot") or identity.get("type") in {"bot", "service_account"} or re.search(r"bot|assistant|appsec|code-review-agent", author, re.I)
+            if not author or not created:
+                rec.response_checked = False
+            if author and author != rec.author and not bot and created and created >= rec.created_at:
                 rec.first_response_hours = round((created - rec.created_at).total_seconds() / 3600, 2)
                 break
     stats = IssuesStats(

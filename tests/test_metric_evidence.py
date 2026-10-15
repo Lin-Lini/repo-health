@@ -15,9 +15,9 @@ def test_scored_metrics_have_fact_links_without_changing_snapshot():
 
     assert evaluated
     assert all(any(key in facts for key in metric["evidence"]) for metric in evaluated)
-    release = facts["metric.activity.release_recency_days"]
-    assert release["value"]["saved_inputs"]["latest_tag_at"]
-    assert release["url"].endswith("/releases")
+    commit = facts["metric.activity.days_since_last_commit"]
+    assert commit["value"]["saved_inputs"]["last_commit_at"]
+    assert "/commits/" in commit["url"]
     assert snapshot.content_hash() == before
     assert not snapshot.facts  # View-time explanation did not rewrite the immutable capture.
 
@@ -36,13 +36,12 @@ def test_recommendations_reference_saved_facts_even_for_older_snapshots():
     facts = {fact["key"]: fact for fact in view["snapshot"]["facts"]}
     recommendations = {rec["rule_id"]: rec for rec in view["recommendations"]}
 
-    for rule_id in ("code.tooling", "code.lockfile", "activity.no_releases"):
+    for rule_id in ("code.tooling", "code.lockfile"):
         assert rule_id in recommendations
         assert all(item["key"] in facts for item in recommendations[rule_id]["evidence"])
     assert facts["files.tooling"]["value"]["linters"]["count"] == 0
     assert facts["files.dependencies"]["value"]["unlocked_manifests"]["sample"] == ["pyproject.toml"]
-    assert facts["releases.count"]["value"] == 0
-    assert facts["tags.count"]["value"] == 0
+    assert "activity.no_releases" not in recommendations
     assert not snapshot.facts
 
 

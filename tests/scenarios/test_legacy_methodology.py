@@ -2,10 +2,17 @@
 отсутствие данных не считается дефектом, второстепенные показатели не доминируют, расчёт детерминирован."""
 from datetime import timedelta
 
-from repohealth.methodology.engine import _eval, score_snapshot
+from repohealth.methodology.engine import METHODOLOGY_PATH, _eval, load_methodology
+from repohealth.methodology.engine import score_snapshot as evaluate_snapshot
 from repohealth.methodology.metrics import compute_raw
 from repohealth.snapshot.models import Coverage, FilesStats, ReleasesStats, SecurityFinding, SecurityStats, SourceStatus
 from tests.scenarios.factory import NOW, healthy, na
+
+
+def score_snapshot(*args, **kwargs):
+    """Frozen v1.6 regression suite; v2 behavior is tested in test_evidence_methodology.py."""
+    kwargs.setdefault("methodology", load_methodology(str(METHODOLOGY_PATH.with_name("legacy-1.6.yaml"))))
+    return evaluate_snapshot(*args, **kwargs)
 
 
 def score(snap):

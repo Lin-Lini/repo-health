@@ -51,8 +51,13 @@ def recommend(snap: Snapshot, result: ScoreResult, methodology: dict[str, Any] |
     out: list[dict[str, Any]] = []
     fact_urls = {f.key: f.url for f in snap.facts}
     for rule in rules["rules"]:
+        if methodology and methodology.get("aggregation") == "evidence_bounds" and rule.get("diagnostic_only_v2"):
+            continue
+        if not (methodology and methodology.get("aggregation") == "evidence_bounds") and rule.get("since_version") == "2.0":
+            continue
         if result.categories.get(rule["category"], None) is None or (
             result.categories[rule["category"]].status != "ok" and not rule.get("allow_no_data")
+            and not (methodology and methodology.get("aggregation") == "evidence_bounds")
         ):
             # Исключение возможно только для факта об отсутствии актуального скана.
             continue

@@ -153,6 +153,7 @@ rules:
     whatif: { docs.readme_quality: 1.0, docs.readme_length: 2000, docs.run_instructions: true }
     link: ""
   - id: docs.readme_short
+    diagnostic_only_v2: true
     category: docs
     when: "raw.get('docs.readme_length') is not None and raw['docs.readme_length'] > 0 and raw['docs.readme_length'] < 200"
     severity: medium
@@ -177,6 +178,7 @@ rules:
     whatif: { docs.readme_quality: 1.0, docs.run_instructions: true }
     link: "/-/blob/{branch}/README.md"
   - id: docs.run_instructions
+    diagnostic_only_v2: true
     category: docs
     when: "raw.get('docs.run_instructions') is False and raw.get('docs.readme_length') is not None and raw['docs.readme_length'] >= 200"
     severity: medium
@@ -201,6 +203,7 @@ rules:
     whatif: { docs.practices: 3 }
     link: ""
   - id: docs.policies
+    diagnostic_only_v2: true
     category: docs
     when: "raw.get('docs.sourcecraft_policies') == 0 and raw.get('activity.merged_prs_90d', 0) >= 3"
     severity: low
@@ -225,6 +228,7 @@ rules:
     whatif: { docs.description: true }
     link: ""
   - id: code.todo_heavy
+    diagnostic_only_v2: true
     category: code_health
     when: "raw.get('code.todo_density') is not None and raw['code.todo_density'] > 5"
     severity: medium
@@ -237,6 +241,7 @@ rules:
     whatif: { code.todo_density: 1, code.todo_old_share: 0 }
     link: ""
   - id: code.todo_old
+    diagnostic_only_v2: true
     category: code_health
     when: "raw.get('code.todo_old_share') is not None and raw['code.todo_old_share'] > 0.5 and raw.get('code.todo_density', 0) <= 5"
     severity: low
@@ -309,6 +314,7 @@ rules:
     evidence: [git.last_commit_at]
     link: "/-/commits/{branch}"
   - id: activity.bus_factor
+    diagnostic_only_v2: true
     category: activity
     when: "raw.get('activity.bus_factor') == 1 and raw.get('activity.meaningful_commits_90d', 0) > 0"
     severity: medium
@@ -321,6 +327,7 @@ rules:
     whatif: { activity.bus_factor: 2, activity.human_authors_365d: 3 }
     link: ""
   - id: activity.artificial
+    diagnostic_only_v2: true
     category: activity
     when: "raw.get('activity.authenticity') is not None and raw['activity.authenticity'] < 0.5"
     severity: medium
@@ -333,6 +340,7 @@ rules:
     whatif: { activity.authenticity: 1.0 }
     link: "/-/commits/{branch}"
   - id: activity.no_releases
+    diagnostic_only_v2: true
     category: activity
     when: "raw.get('activity.no_releases_confirmed') is True and raw.get('activity.meaningful_commits_90d', 0) >= 10"
     severity: low
@@ -357,6 +365,7 @@ rules:
     whatif: { issues.stale_share: 0.1 }
     link: "/issues"
   - id: issues.slow_response
+    diagnostic_only_v2: true
     category: issues
     when: "raw.get('issues.first_response_median_h') is not None and raw['issues.first_response_median_h'] > 72"
     severity: medium
@@ -380,5 +389,19 @@ rules:
     evidence: [issues.open]
     whatif: { issues.triage_usage: 0.8 }
     link: "/issues"
+
+  - id: issues.response_deadline
+    since_version: "2.0"
+    category: issues
+    severity: medium
+    effort: low
+    when: "raw.get('issues.response_within_7d') is not None and raw['issues.response_within_7d'] < 0.8"
+    title: "Наладить первый ответ на issues"
+    problem: "Не все issues получили ответ другого человека в течение 7 дней."
+    why: "Первичный ответ помогает автору обращения понять, что его запрос замечен."
+    action: "Разберите обращения без ответа; назначьте ответственного за первичный ответ."
+    evidence: [issues.open, issues.closed]
+    whatif: { issues.response_within_7d: 0.8 }
+
 severity_weight: { critical: 4, high: 3, medium: 2, low: 1 }
 effort_weight: { low: 1, medium: 1.5, high: 2.5 }

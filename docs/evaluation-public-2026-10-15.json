@@ -1,0 +1,176 @@
+{
+  "sampling": "first 12 of public v1.6 leaderboard; purposive, not representative or validation labels",
+  "source": "https://89.23.102.94.sslip.io",
+  "results": [
+    {
+      "repo": "lct-hackaton-2026/case-18-repo-health-score-team-14",
+      "collected_at": "2026-10-14T16:10:24.567075Z",
+      "snapshot_hash": "94bdeee4770a4368fb4c0d1bf841739f5fc79eadc8e112cf351a8cbe0abe4fd4",
+      "legacy": 89.8,
+      "current": null,
+      "lower": 57.4,
+      "upper": 99.0,
+      "coverage": 58.3,
+      "reasons": [
+        "охват 58% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ]
+    },
+    {
+      "repo": "alexeylcp/lucx-ui",
+      "collected_at": "2026-10-14T15:39:29.882918Z",
+      "snapshot_hash": "241c91fb647e2687ad7441b884afaf8812d529763d7d1df05005d8f40affbeee",
+      "legacy": 87.9,
+      "current": null,
+      "lower": 58.3,
+      "upper": 97.2,
+      "coverage": 61.1,
+      "reasons": [
+        "охват 61% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ]
+    },
+    {
+      "repo": "lct-hackaton-2026/case-13-field-engineer-routing-team-22",
+      "collected_at": "2026-10-15T13:19:37.506652Z",
+      "snapshot_hash": "bb4b18c0749e462adbe6f01583472d207ad6fd3cba4f7cc2739760bd15180ccd",
+      "legacy": 87.8,
+      "current": null,
+      "lower": 29.8,
+      "upper": 91.5,
+      "coverage": 38.3,
+      "reasons": [
+        "охват 38% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ]
+    },
+    {
+      "repo": "n4e6yc/deepseek-crystallizer",
+      "collected_at": "2026-10-13T15:49:23.134026Z",
+      "snapshot_hash": "4283cda3ee1324bb82a218224f55f16460d52d77ff470a9c6d3264631bc6839a",
+      "legacy": 84.6,
+      "current": null,
+      "lower": 19.9,
+      "upper": 86.6,
+      "coverage": 33.3,
+      "reasons": [
+        "охват 33% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»",
+        "не подтверждена категория «Инженерные практики»",
+        "подтверждено меньше трёх категорий"
+      ]
+    },
+    {
+      "repo": "lct-hackaton-2026/case-18-repo-health-score-team-70",
+      "collected_at": "2026-10-13T09:09:53.651469Z",
+      "snapshot_hash": "4050d3dfc9282dc957e9914e8e59496fc804d7d7f96bc1727c6d8d00be7955e9",
+      "legacy": 83.5,
+      "current": null,
+      "lower": 51.8,
+      "upper": 93.5,
+      "coverage": 58.3,
+      "reasons": [
+        "охват 58% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ]
+    },
+    {
+      "repo": "nv-lang/nova",
+      "collected_at": "2026-10-12T03:14:47.797004Z",
+      "snapshot_hash": "999d3a490901bd28cb421d78a927ed57f6efd5639391832a6a4fe8b157386d63",
+      "legacy": 82.1,
+      "current": null,
+      "lower": 54.6,
+      "upper": 93.5,
+      "coverage": 61.1,
+      "reasons": [
+        "охват 61% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ]
+    },
+    {
+      "repo": "tessera-labs/tessera",
+      "collected_at": "2026-10-15T03:19:30.169192Z",
+      "snapshot_hash": "95b8c12f5b834b2a6b25fb6763a5fce0302f23b00f066f89151bef59db5fc4b2",
+      "legacy": 81.8,
+      "current": null,
+      "lower": 55.3,
+      "upper": 95.3,
+      "coverage": 60.0,
+      "reasons": [
+        "охват 60% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ]
+    },
+    {
+      "repo": "lct-hackaton-2026/case-18-repo-health-score-team-44",
+      "collected_at": "2026-10-14T20:40:36.270936Z",
+      "snapshot_hash": "c5ac7463e379fee05c6f57c7694101244a0be0e73300834d7113ddd1555c151f",
+      "legacy": 81.7,
+      "current": null,
+      "lower": 51.9,
+      "upper": 90.8,
+      "coverage": 61.1,
+      "reasons": [
+        "охват 61% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ]
+    },
+    {
+      "repo": "balabza/lisa-mipra-cubes-showcase",
+      "collected_at": "2026-10-12T04:10:24.862376Z",
+      "snapshot_hash": "68e123185dbee5922741c59468e2546107231ff1301d87b3a4abc581e5bc2ceb",
+      "legacy": 81.4,
+      "current": null,
+      "lower": 53.0,
+      "upper": 91.9,
+      "coverage": 61.1,
+      "reasons": [
+        "охват 61% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ]
+    },
+    {
+      "repo": "glike35/universal-datetime-picker",
+      "collected_at": "2026-10-13T00:40:25.680802Z",
+      "snapshot_hash": "fd26cef70e8a7fc2e35105417fdf488876e3d3fd3f9701aa71e0d42a0ba9a374",
+      "legacy": 81.4,
+      "current": null,
+      "lower": 56.1,
+      "upper": 95.0,
+      "coverage": 61.1,
+      "reasons": [
+        "охват 61% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ]
+    },
+    {
+      "repo": "lct-hackaton-2026/case-18-repo-health-score-team-7",
+      "collected_at": "2026-10-12T19:40:24.768928Z",
+      "snapshot_hash": "6c9f5f3ee99ab4a4b36df92a4267a5eda72ad34cb2e397d9aeaaea4d633d8adb",
+      "legacy": 80.8,
+      "current": null,
+      "lower": 54.9,
+      "upper": 93.8,
+      "coverage": 61.1,
+      "reasons": [
+        "охват 61% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ]
+    },
+    {
+      "repo": "vasilyevpm-org/knowledge-base-skill",
+      "collected_at": "2026-10-12T16:40:27.439967Z",
+      "snapshot_hash": "02b0dce65a33025e6335e53f1768dd44a7a02d24c950b6b4ee2d3c829322d1eb",
+      "legacy": 80.4,
+      "current": null,
+      "lower": 48.9,
+      "upper": 87.8,
+      "coverage": 61.1,
+      "reasons": [
+        "охват 61% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ]
+    }
+  ]
+}

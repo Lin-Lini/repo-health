@@ -54,7 +54,7 @@ def test_rescore_updates_hash_contract_and_uses_collection_time():
     engine.dispose()
 
 
-def test_unscored_partial_recalculation_preserves_published_score(monkeypatch):
+def test_unscored_recalculation_replaces_stale_published_score(monkeypatch):
     engine = create_engine("sqlite+pysqlite:///:memory:")
     m.Base.metadata.create_all(engine)
     snap = healthy()
@@ -74,5 +74,7 @@ def test_unscored_partial_recalculation_preserves_published_score(monkeypatch):
         session.flush()
         result = _persist_score(session, repo, row)
         assert result.total is None
-        assert (repo.current_score_id, repo.current_total, repo.current_snapshot_hash) == ("old", 72, "old-hash")
+        assert repo.current_score_id == result.id
+        assert repo.current_total is None
+        assert repo.current_snapshot_hash == snap.content_hash()
     engine.dispose()

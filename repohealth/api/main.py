@@ -432,6 +432,8 @@ def _common_comparison_basis(repos: list[m.Repository], versions: list[str | Non
         return {"status": "unavailable", "reason": "Сначала нужен Score для каждого проекта."}
     if len(set(versions)) != 1 or versions[0] is None:
         return {"status": "unavailable", "reason": "Проекты оценены разными версиями методики."}
+    if versions[0] == "2.0":
+        return {"status": "unavailable", "reason": "Версия 2.0 сравнивает диапазоны и подтверждённые минимумы. Пересчёт по пересечению категорий скрывал бы неизвестные данные."}
     evaluated = [
         {cid for cid in CATEGORY_ORDER if (repo.current_categories or {}).get(cid, {}).get("status") == "ok"
          and (repo.current_categories or {}).get(cid, {}).get("score") is not None}

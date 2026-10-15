@@ -180,6 +180,8 @@ class MetricResult:
     norm: float | None
     contribution: float | None
     evidence: list[str] = field(default_factory=list)
+    state: str = "observed"
+    reason: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return self.__dict__.copy()
@@ -198,11 +200,13 @@ class CategoryResult:
     gates: list[dict[str, Any]] = field(default_factory=list)
     modifiers: list[dict[str, Any]] = field(default_factory=list)
     reason: str = ""
+    lower: float | None = None
+    upper: float | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {"id": self.id, "title": self.title, "weight": self.weight, "status": self.status, "score": self.score, "raw_score": self.raw_score,
                 "coverage": self.coverage, "gates": self.gates, "modifiers": self.modifiers, "reason": self.reason,
-                "metrics": [m.as_dict() for m in self.metrics]}
+                "lower": self.lower, "upper": self.upper, "metrics": [m.as_dict() for m in self.metrics]}
 
 
 @dataclass
@@ -219,12 +223,13 @@ class ScoreResult:
     no_data: list[dict[str, Any]]
     recommendations: list[dict[str, Any]] = field(default_factory=list)
     computed_at: datetime | None = None
+    assessment: dict[str, Any] = field(default_factory=dict)
 
     def as_row(self) -> dict[str, Any]:
         return {
             "methodology_version": self.methodology_version, "total": self.total, "confidence": self.confidence, "coverage_pct": self.coverage_pct,
-            "categories": {k: {"score": v.score, "status": v.status, "coverage": v.coverage, "title": v.title, "weight": v.weight} for k, v in self.categories.items()},
-            "explanation": {"formula": explain_formula(self), "categories": {k: v.as_dict() for k, v in self.categories.items()}, "raw": _jsonable(self.raw), "no_data": self.no_data},
+            "categories": {k: {"score": v.score, "status": v.status, "coverage": v.coverage, "title": v.title, "weight": v.weight, "lower": v.lower, "upper": v.upper} for k, v in self.categories.items()},
+            "explanation": {"formula": explain_formula(self), "assessment": self.assessment, "categories": {k: v.as_dict() for k, v in self.categories.items()}, "raw": _jsonable(self.raw), "no_data": self.no_data},
             "strengths": self.strengths, "weaknesses": self.weaknesses, "flags": self.flags,
         }
 
@@ -234,6 +239,8 @@ def comparable_score_delta(base: ScoreResult, simulated: ScoreResult) -> float |
     if base.total is None or simulated.total is None or base.methodology_version != simulated.methodology_version:
         return None
     if any(base.categories[cid].status != simulated.categories[cid].status for cid in base.categories):
+        return None
+    if base.assessment.get("basis") != simulated.assessment.get("basis"):
         return None
     return round(simulated.total - base.total, 1)
 
@@ -251,6 +258,10 @@ def score_snapshot(snap: Snapshot, overrides: dict[str, Any] | None = None, meth
     raw, evidence = compute_raw(snap, now=reference_at,
                                 max_security_scan_age_days=int(meth.get("max_security_scan_age_days", 90)),
                                 max_ci_run_age_days=int(meth.get("max_ci_run_age_days", 90)))
+    if meth.get("aggregation") == "evidence_bounds":
+        from repohealth.methodology.evidence import evaluate
+
+        return evaluate(snap, raw, evidence, meth, reference_at, overrides, with_recommendations)
     if overrides:
         raw.update(overrides)
     norm: dict[str, float | None] = {}
@@ -420,6 +431,17 @@ def _metric_reason(snap: Snapshot, metric_id: str) -> str:
 
 
 def explain_formula(res: ScoreResult) -> str:
+    if res.assessment:
+        a = res.assessment
+        if a["lower"] is None:
+            return "Пустой репозиторий не оценивается."
+        return (f"Диапазон по доступным доказательствам: {a['lower']}–{a['upper']} из 100. "
+                "Неизвестные значения дают диапазон [0, 1], их вес не передаётся известным. "
+                "Только подтверждённо неприменимые показатели исключаются из знаменателя. "
+                f"Взвешенный охват: {res.confidence:.0%}. "
+                + (f"Рейтинговый Score — подтверждённая нижняя граница {res.total}. " if a["eligible"]
+                   else "Общий Score и место в рейтинге не присваиваются: " + "; ".join(a["reasons"]) + ". ")
+                + "Это диапазон неопределённости данных, не статистический доверительный интервал и не вероятность безопасности.")
     avail = [c for c in res.categories.values() if c.status == "ok"]
     if not avail or res.total is None:
         missing = [c.title for c in res.categories.values() if c.status != "ok"]

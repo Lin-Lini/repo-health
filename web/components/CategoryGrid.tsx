@@ -13,7 +13,7 @@ export function CategoryGrid({ categories, securityNote }: { categories: Categor
             key={c.id}
             href={`#metric-${c.id}`}
             className={`card category-link p-4 focus-ring ${ok ? "" : "bg-surface-2"}`}
-            aria-label={`${c.title}: ${ok ? `${c.score} из 100` : "нет данных"}. Открыть подробный расчёт`}
+            aria-label={`${c.title}: ${ok ? `${c.lower ?? c.score}–${c.upper ?? c.score} из 100` : "нет данных"}. Открыть подробный расчёт`}
           >
             <div className="flex items-start justify-between gap-2">
               <span className={`text-[13px] font-medium leading-snug min-w-0 ${ok ? "text-ink" : "text-none"}`}>{c.title}</span>
@@ -21,12 +21,12 @@ export function CategoryGrid({ categories, securityNote }: { categories: Categor
             </div>
             {ok ? (
               <div className="text-[30px] font-bold leading-none tabular-nums tracking-tight mt-2 mb-2.5" style={{ color: scoreColor(c.score) }}>
-                {c.score}
+                {c.lower != null && c.upper != null && c.upper !== c.lower ? `${c.lower}–${c.upper}` : c.score}
               </div>
             ) : (
               <div className="text-[15px] font-semibold text-none mt-3 mb-3 flex items-center gap-1.5">
                 <NoDataIcon />
-                Нет данных
+                {c.status === "not_applicable" ? "Не применимо" : c.lower != null ? `${c.lower}–${c.upper} · мало данных` : "Нет данных"}
               </div>
             )}
             <ScoreBar value={c.score} status={c.status} />

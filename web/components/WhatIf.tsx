@@ -146,6 +146,8 @@ export function Recommendations({ org, slug, items, total, missingCategories = 0
               <input
                 type="checkbox"
                 checked={on}
+                disabled={r.rule_id.startsWith("evidence.")}
+                title={r.rule_id.startsWith("evidence.") ? "Результат сбора данных нельзя предсказать" : undefined}
                 onChange={() => toggle(r.rule_id)}
                 className="mt-1 size-4 accent-[var(--accent)] cursor-pointer"
                 aria-label={`Считать выполненным: ${r.title}`}
