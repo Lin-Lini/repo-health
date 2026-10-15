@@ -115,7 +115,7 @@ def _fake_appsec(monkeypatch, *, groups=None, scan_status="FINISHED", scan_sha="
 def test_current_finished_clean_appsec_scan_is_scored(monkeypatch):
     requests = _fake_appsec(monkeypatch)
     result = collect_security(_appsec_ctx())
-    assert result.status == SourceStatus.PARTIAL
+    assert result.status == SourceStatus.OK
     assert result.data.scanning_enabled is True
     assert result.data.last_scan_at == NOW
     assert result.data.open_by_severity == {}
@@ -133,7 +133,7 @@ def test_verified_clean_appsec_scan_is_not_replaced_by_upload_or_pr_comments(mon
         slug="1", status="merged", created_at=NOW, appsec_comments=3,
     )])
     result = collect_security(ctx)
-    assert result.status == SourceStatus.PARTIAL
+    assert result.status == SourceStatus.OK
     assert result.data.source == "sourcecraft_appsec"
     assert result.data.findings == []
     assert "открытых групп: 0" in result.note
@@ -149,7 +149,7 @@ def test_current_findings_use_named_filters_instead_of_numeric_enum_guesses(monk
     ]
     requests = _fake_appsec(monkeypatch, groups=groups)
     result = collect_security(_appsec_ctx())
-    assert result.status == SourceStatus.PARTIAL  # resolved history remains unavailable
+    assert result.status == SourceStatus.OK  # complete current findings; resolved history is not a scored metric
     assert result.data.open_by_severity == {"high": 1, "critical": 1}
     assert result.data.open_secrets == 1
     assert {f.kind for f in result.data.findings} == {"sast", "secret"}

@@ -11,6 +11,7 @@ from tests.scenarios.factory import NOW, healthy
 
 def complete():
     snap = healthy()
+    snap.security.source = "sourcecraft_appsec"
     for issue in snap.issues.items:
         issue.comments_complete = issue.response_checked = True
     # Five open issues, so every scored proportion meets the declared floor.
@@ -25,7 +26,7 @@ def complete():
 
 def test_complete_profile_is_high_and_interval_collapses():
     result = score_snapshot(complete())
-    assert result.methodology_version == "2.0"
+    assert result.methodology_version == "2.1"
     assert result.total >= 95
     assert result.confidence == 1
     assert result.assessment["lower"] == result.assessment["upper"]

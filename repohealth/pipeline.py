@@ -130,7 +130,15 @@ def build_snapshot(client: SourceCraftClient, meta: RepoMeta, kind: str, setting
                                       host=settings.sc_git_host, shallow_since=shallow_since, timeout=settings.git_clone_timeout_s)
             ctx.clone_path, ctx.clone_shallow = clone.path, clone.shallow
             ctx.extra["clone_seconds"], ctx.extra["clone_bytes"] = clone.seconds, clone.size_bytes
-            meta.head_sha = meta.head_sha or clone.head_sha
+            previous_head = meta.head_sha
+            meta.head_sha = clone.head_sha
+            if previous_head != meta.head_sha:
+                # The branch can move between the metadata read and the clone.
+                # Never combine a different tree with code and AppSec on this SHA.
+                ctx.extra.pop("tree_paths", None)
+                results["tree"] = run_collector("tree", collect_tree, ctx)
+                ctx.extra["tree_status"] = results["tree"].status
+                tree_files = results["tree"].data.files if results["tree"].data else None
         except gitmod.GitError as exc:
             results["git"] = CollectorResult("git", SourceStatus.UNAVAILABLE, error=str(exc)[:300])
             results["code"] = CollectorResult("code", SourceStatus.UNAVAILABLE, error="клон не выполнен")
@@ -158,6 +166,7 @@ def build_snapshot(client: SourceCraftClient, meta: RepoMeta, kind: str, setting
     git_commits = snap.git.total_commits if snap.git else None
     snap.size_class = size_class(tree_files, git_commits,
                                  max(ctx.extra.get("clone_bytes", 0), (meta.counters or {}).get("size_bytes", 0)), settings)
+    snap.collected_at = datetime.now(UTC)
     return snap
 
 

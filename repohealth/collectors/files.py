@@ -64,6 +64,19 @@ def _readme_features(text: str) -> ReadmeFeatures:
     f = ReadmeFeatures(present=True, length=len(text))
     f.headings = len(re.findall(r"^#{1,6}\s", text, re.M))
     f.sections = [name for name, pat in SECTION_PATTERNS.items() if pat.search(text)]
+    # Keep heading inventory for diagnostics, but score only sections with body
+    # content. Empty headings, badges and fenced markers cannot buy points.
+    f.content_sections = []
+    headings = list(re.finditer(r"^#{1,6}[^\n]*", text, re.M))
+    for index, heading in enumerate(headings):
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(text)
+        body = re.sub(r"<!--.*?-->", "", text[heading.end():end], flags=re.S)
+        body = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", body)
+        body = re.sub(r"^\s*```[^\n]*$", "", body, flags=re.M)
+        if not re.search(r"[^\W_]", body):
+            continue
+        f.content_sections.extend(name for name, pattern in SECTION_PATTERNS.items() if pattern.search(heading.group()))
+    f.content_sections = sorted(set(f.content_sections))
     f.has_badges = bool(re.search(r"!\[[^\]]*\]\([^)]*(badge|shields\.io|svg)", text, re.I))
     f.has_code_blocks = "```" in text
     if "run" not in f.sections and re.search(r"```(bash|sh|shell|console)?\s*\n\s*(docker|make|npm|pip|python|go run|cargo run|yarn|pnpm)", text, re.I):

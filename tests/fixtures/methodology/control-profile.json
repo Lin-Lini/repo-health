@@ -1,0 +1,954 @@
+{
+  "schema_version": "1",
+  "collector_version": "0.1.0",
+  "collected_at": "2026-09-22T12:00:00Z",
+  "meta": {
+    "id": "h",
+    "org": "org",
+    "slug": "healthy",
+    "web_url": "https://sourcecraft.dev/org/healthy",
+    "default_branch": "main",
+    "description": "A well maintained library for parsing things",
+    "language": "Python",
+    "visibility": "public",
+    "is_empty": false,
+    "is_template": false,
+    "is_fork": false,
+    "last_updated": null,
+    "counters": {},
+    "rating_value": 0.0,
+    "rating_percentile": null,
+    "reactions": {},
+    "external_links": [],
+    "head_sha": "fixture-head"
+  },
+  "coverage": {
+    "issues": {
+      "status": "ok",
+      "completeness": 1.0,
+      "note": "",
+      "error": "",
+      "seconds": 0.0
+    },
+    "pulls": {
+      "status": "ok",
+      "completeness": 1.0,
+      "note": "",
+      "error": "",
+      "seconds": 0.0
+    },
+    "ci": {
+      "status": "ok",
+      "completeness": 1.0,
+      "note": "",
+      "error": "",
+      "seconds": 0.0
+    },
+    "releases": {
+      "status": "ok",
+      "completeness": 1.0,
+      "note": "",
+      "error": "",
+      "seconds": 0.0
+    },
+    "tree": {
+      "status": "ok",
+      "completeness": 1.0,
+      "note": "",
+      "error": "",
+      "seconds": 0.0
+    },
+    "files": {
+      "status": "ok",
+      "completeness": 1.0,
+      "note": "",
+      "error": "",
+      "seconds": 0.0
+    },
+    "git": {
+      "status": "ok",
+      "completeness": 1.0,
+      "note": "",
+      "error": "",
+      "seconds": 0.0
+    },
+    "code": {
+      "status": "ok",
+      "completeness": 1.0,
+      "note": "",
+      "error": "",
+      "seconds": 0.0
+    },
+    "security": {
+      "status": "ok",
+      "completeness": 1.0,
+      "note": "",
+      "error": "",
+      "seconds": 0.0
+    }
+  },
+  "issues": {
+    "total_seen": 13,
+    "open": 5,
+    "closed": 8,
+    "cancelled": 0,
+    "items": [
+      {
+        "slug": "0",
+        "status_type": "completed",
+        "status_slug": "",
+        "priority": "",
+        "author": "",
+        "assignee": "",
+        "labels": 1,
+        "created_at": "2026-08-23T12:00:00Z",
+        "updated_at": "2026-09-02T12:00:00Z",
+        "closed_at": "2026-09-02T12:00:00Z",
+        "first_response_hours": 6.0,
+        "comments": 2,
+        "comments_complete": true,
+        "response_checked": true
+      },
+      {
+        "slug": "1",
+        "status_type": "completed",
+        "status_slug": "",
+        "priority": "",
+        "author": "",
+        "assignee": "",
+        "labels": 1,
+        "created_at": "2026-08-22T12:00:00Z",
+        "updated_at": "2026-09-01T12:00:00Z",
+        "closed_at": "2026-09-01T12:00:00Z",
+        "first_response_hours": 6.0,
+        "comments": 2,
+        "comments_complete": true,
+        "response_checked": true
+      },
+      {
+        "slug": "2",
+        "status_type": "completed",
+        "status_slug": "",
+        "priority": "",
+        "author": "",
+        "assignee": "",
+        "labels": 1,
+        "created_at": "2026-08-21T12:00:00Z",
+        "updated_at": "2026-08-31T12:00:00Z",
+        "closed_at": "2026-08-31T12:00:00Z",
+        "first_response_hours": 6.0,
+        "comments": 2,
+        "comments_complete": true,
+        "response_checked": true
+      },
+      {
+        "slug": "3",
+        "status_type": "completed",
+        "status_slug": "",
+        "priority": "",
+        "author": "",
+        "assignee": "",
+        "labels": 1,
+        "created_at": "2026-08-20T12:00:00Z",
+        "updated_at": "2026-08-30T12:00:00Z",
+        "closed_at": "2026-08-30T12:00:00Z",
+        "first_response_hours": 6.0,
+        "comments": 2,
+        "comments_complete": true,
+        "response_checked": true
+      },
+      {
+        "slug": "4",
+        "status_type": "completed",
+        "status_slug": "",
+        "priority": "",
+        "author": "",
+        "assignee": "",
+        "labels": 1,
+        "created_at": "2026-08-19T12:00:00Z",
+        "updated_at": "2026-08-29T12:00:00Z",
+        "closed_at": "2026-08-29T12:00:00Z",
+        "first_response_hours": 6.0,
+        "comments": 2,
+        "comments_complete": true,
+        "response_checked": true
+      },
+      {
+        "slug": "5",
+        "status_type": "completed",
+        "status_slug": "",
+        "priority": "",
+        "author": "",
+        "assignee": "",
+        "labels": 1,
+        "created_at": "2026-08-18T12:00:00Z",
+        "updated_at": "2026-08-28T12:00:00Z",
+        "closed_at": "2026-08-28T12:00:00Z",
+        "first_response_hours": 6.0,
+        "comments": 2,
+        "comments_complete": true,
+        "response_checked": true
+      },
+      {
+        "slug": "6",
+        "status_type": "completed",
+        "status_slug": "",
+        "priority": "",
+        "author": "",
+        "assignee": "",
+        "labels": 1,
+        "created_at": "2026-08-17T12:00:00Z",
+        "updated_at": "2026-08-27T12:00:00Z",
+        "closed_at": "2026-08-27T12:00:00Z",
+        "first_response_hours": 6.0,
+        "comments": 2,
+        "comments_complete": true,
+        "response_checked": true
+      },
+      {
+        "slug": "7",
+        "status_type": "completed",
+        "status_slug": "",
+        "priority": "",
+        "author": "",
+        "assignee": "",
+        "labels": 1,
+        "created_at": "2026-08-16T12:00:00Z",
+        "updated_at": "2026-08-26T12:00:00Z",
+        "closed_at": "2026-08-26T12:00:00Z",
+        "first_response_hours": 6.0,
+        "comments": 2,
+        "comments_complete": true,
+        "response_checked": true
+      },
+      {
+        "slug": "10",
+        "status_type": "initial",
+        "status_slug": "",
+        "priority": "",
+        "author": "",
+        "assignee": "dev",
+        "labels": 1,
+        "created_at": "2026-09-19T12:00:00Z",
+        "updated_at": "2026-09-21T12:00:00Z",
+        "closed_at": null,
+        "first_response_hours": 10.0,
+        "comments": 1,
+        "comments_complete": true,
+        "response_checked": true
+      },
+      {
+        "slug": "11",
+        "status_type": "initial",
+        "status_slug": "",
+        "priority": "",
+        "author": "",
+        "assignee": "dev",
+        "labels": 1,
+        "created_at": "2026-09-18T12:00:00Z",
+        "updated_at": "2026-09-20T12:00:00Z",
+        "closed_at": null,
+        "first_response_hours": 10.0,
+        "comments": 1,
+        "comments_complete": true,
+        "response_checked": true
+      },
+      {
+        "slug": "12",
+        "status_type": "initial",
+        "status_slug": "",
+        "priority": "",
+        "author": "",
+        "assignee": "dev",
+        "labels": 1,
+        "created_at": "2026-09-17T12:00:00Z",
+        "updated_at": "2026-09-19T12:00:00Z",
+        "closed_at": null,
+        "first_response_hours": 10.0,
+        "comments": 1,
+        "comments_complete": true,
+        "response_checked": true
+      },
+      {
+        "slug": "extra-0",
+        "status_type": "initial",
+        "status_slug": "",
+        "priority": "",
+        "author": "",
+        "assignee": "dev",
+        "labels": 1,
+        "created_at": "2026-09-17T12:00:00Z",
+        "updated_at": "2026-09-19T12:00:00Z",
+        "closed_at": null,
+        "first_response_hours": 10.0,
+        "comments": 1,
+        "comments_complete": true,
+        "response_checked": true
+      },
+      {
+        "slug": "extra-1",
+        "status_type": "initial",
+        "status_slug": "",
+        "priority": "",
+        "author": "",
+        "assignee": "dev",
+        "labels": 1,
+        "created_at": "2026-09-17T12:00:00Z",
+        "updated_at": "2026-09-19T12:00:00Z",
+        "closed_at": null,
+        "first_response_hours": 10.0,
+        "comments": 1,
+        "comments_complete": true,
+        "response_checked": true
+      }
+    ],
+    "comments_sampled": 11
+  },
+  "pulls": {
+    "total_seen": 12,
+    "by_status": {
+      "merged": 12
+    },
+    "items": [
+      {
+        "slug": "0",
+        "status": "merged",
+        "author": "dev0",
+        "created_at": "2026-09-17T12:00:00Z",
+        "updated_at": "2026-09-18T12:00:00Z",
+        "merged_by": "lead",
+        "reviewers": 1,
+        "approvals": 1,
+        "comments": 2,
+        "appsec_comments": 0,
+        "ci_workflows": [
+          {
+            "workflow": "ci",
+            "status": "success",
+            "disabled": false
+          }
+        ],
+        "merge_check_status": null,
+        "has_conflicts": null
+      },
+      {
+        "slug": "1",
+        "status": "merged",
+        "author": "dev1",
+        "created_at": "2026-09-10T12:00:00Z",
+        "updated_at": "2026-09-11T12:00:00Z",
+        "merged_by": "lead",
+        "reviewers": 1,
+        "approvals": 1,
+        "comments": 2,
+        "appsec_comments": 0,
+        "ci_workflows": [
+          {
+            "workflow": "ci",
+            "status": "success",
+            "disabled": false
+          }
+        ],
+        "merge_check_status": null,
+        "has_conflicts": null
+      },
+      {
+        "slug": "2",
+        "status": "merged",
+        "author": "dev2",
+        "created_at": "2026-09-03T12:00:00Z",
+        "updated_at": "2026-09-04T12:00:00Z",
+        "merged_by": "lead",
+        "reviewers": 1,
+        "approvals": 1,
+        "comments": 2,
+        "appsec_comments": 0,
+        "ci_workflows": [
+          {
+            "workflow": "ci",
+            "status": "success",
+            "disabled": false
+          }
+        ],
+        "merge_check_status": null,
+        "has_conflicts": null
+      },
+      {
+        "slug": "3",
+        "status": "merged",
+        "author": "dev0",
+        "created_at": "2026-08-27T12:00:00Z",
+        "updated_at": "2026-08-28T12:00:00Z",
+        "merged_by": "lead",
+        "reviewers": 1,
+        "approvals": 1,
+        "comments": 2,
+        "appsec_comments": 0,
+        "ci_workflows": [
+          {
+            "workflow": "ci",
+            "status": "success",
+            "disabled": false
+          }
+        ],
+        "merge_check_status": null,
+        "has_conflicts": null
+      },
+      {
+        "slug": "4",
+        "status": "merged",
+        "author": "dev1",
+        "created_at": "2026-08-20T12:00:00Z",
+        "updated_at": "2026-08-21T12:00:00Z",
+        "merged_by": "lead",
+        "reviewers": 1,
+        "approvals": 1,
+        "comments": 2,
+        "appsec_comments": 0,
+        "ci_workflows": [
+          {
+            "workflow": "ci",
+            "status": "success",
+            "disabled": false
+          }
+        ],
+        "merge_check_status": null,
+        "has_conflicts": null
+      },
+      {
+        "slug": "5",
+        "status": "merged",
+        "author": "dev2",
+        "created_at": "2026-08-13T12:00:00Z",
+        "updated_at": "2026-08-14T12:00:00Z",
+        "merged_by": "lead",
+        "reviewers": 1,
+        "approvals": 1,
+        "comments": 2,
+        "appsec_comments": 0,
+        "ci_workflows": [
+          {
+            "workflow": "ci",
+            "status": "success",
+            "disabled": false
+          }
+        ],
+        "merge_check_status": null,
+        "has_conflicts": null
+      },
+      {
+        "slug": "6",
+        "status": "merged",
+        "author": "dev0",
+        "created_at": "2026-08-06T12:00:00Z",
+        "updated_at": "2026-08-07T12:00:00Z",
+        "merged_by": "lead",
+        "reviewers": 1,
+        "approvals": 1,
+        "comments": 2,
+        "appsec_comments": 0,
+        "ci_workflows": [
+          {
+            "workflow": "ci",
+            "status": "success",
+            "disabled": false
+          }
+        ],
+        "merge_check_status": null,
+        "has_conflicts": null
+      },
+      {
+        "slug": "7",
+        "status": "merged",
+        "author": "dev1",
+        "created_at": "2026-07-30T12:00:00Z",
+        "updated_at": "2026-07-31T12:00:00Z",
+        "merged_by": "lead",
+        "reviewers": 1,
+        "approvals": 1,
+        "comments": 2,
+        "appsec_comments": 0,
+        "ci_workflows": [
+          {
+            "workflow": "ci",
+            "status": "success",
+            "disabled": false
+          }
+        ],
+        "merge_check_status": null,
+        "has_conflicts": null
+      },
+      {
+        "slug": "8",
+        "status": "merged",
+        "author": "dev2",
+        "created_at": "2026-07-23T12:00:00Z",
+        "updated_at": "2026-07-24T12:00:00Z",
+        "merged_by": "lead",
+        "reviewers": 1,
+        "approvals": 1,
+        "comments": 2,
+        "appsec_comments": 0,
+        "ci_workflows": [
+          {
+            "workflow": "ci",
+            "status": "success",
+            "disabled": false
+          }
+        ],
+        "merge_check_status": null,
+        "has_conflicts": null
+      },
+      {
+        "slug": "9",
+        "status": "merged",
+        "author": "dev0",
+        "created_at": "2026-07-16T12:00:00Z",
+        "updated_at": "2026-07-17T12:00:00Z",
+        "merged_by": "lead",
+        "reviewers": 1,
+        "approvals": 1,
+        "comments": 2,
+        "appsec_comments": 0,
+        "ci_workflows": [
+          {
+            "workflow": "ci",
+            "status": "success",
+            "disabled": false
+          }
+        ],
+        "merge_check_status": null,
+        "has_conflicts": null
+      },
+      {
+        "slug": "10",
+        "status": "merged",
+        "author": "dev1",
+        "created_at": "2026-07-09T12:00:00Z",
+        "updated_at": "2026-07-10T12:00:00Z",
+        "merged_by": "lead",
+        "reviewers": 1,
+        "approvals": 1,
+        "comments": 2,
+        "appsec_comments": 0,
+        "ci_workflows": [
+          {
+            "workflow": "ci",
+            "status": "success",
+            "disabled": false
+          }
+        ],
+        "merge_check_status": null,
+        "has_conflicts": null
+      },
+      {
+        "slug": "11",
+        "status": "merged",
+        "author": "dev2",
+        "created_at": "2026-07-02T12:00:00Z",
+        "updated_at": "2026-07-03T12:00:00Z",
+        "merged_by": "lead",
+        "reviewers": 1,
+        "approvals": 1,
+        "comments": 2,
+        "appsec_comments": 0,
+        "ci_workflows": [
+          {
+            "workflow": "ci",
+            "status": "success",
+            "disabled": false
+          }
+        ],
+        "merge_check_status": null,
+        "has_conflicts": null
+      }
+    ],
+    "detailed": 12
+  },
+  "ci": {
+    "config_present": true,
+    "config_workflows": [
+      "ci"
+    ],
+    "config_triggers": [
+      "push",
+      "pull_request"
+    ],
+    "runs": [
+      {
+        "slug": "0",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-22T11:50:00Z",
+        "started_at": "2026-09-22T11:50:00Z",
+        "finished_at": "2026-09-22T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "1",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-21T11:50:00Z",
+        "started_at": "2026-09-21T11:50:00Z",
+        "finished_at": "2026-09-21T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "2",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-20T11:50:00Z",
+        "started_at": "2026-09-20T11:50:00Z",
+        "finished_at": "2026-09-20T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "3",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-19T11:50:00Z",
+        "started_at": "2026-09-19T11:50:00Z",
+        "finished_at": "2026-09-19T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "4",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-18T11:50:00Z",
+        "started_at": "2026-09-18T11:50:00Z",
+        "finished_at": "2026-09-18T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "5",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-17T11:50:00Z",
+        "started_at": "2026-09-17T11:50:00Z",
+        "finished_at": "2026-09-17T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "6",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-16T11:50:00Z",
+        "started_at": "2026-09-16T11:50:00Z",
+        "finished_at": "2026-09-16T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "7",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-15T11:50:00Z",
+        "started_at": "2026-09-15T11:50:00Z",
+        "finished_at": "2026-09-15T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "8",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-14T11:50:00Z",
+        "started_at": "2026-09-14T11:50:00Z",
+        "finished_at": "2026-09-14T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "9",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-13T11:50:00Z",
+        "started_at": "2026-09-13T11:50:00Z",
+        "finished_at": "2026-09-13T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "10",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-12T11:50:00Z",
+        "started_at": "2026-09-12T11:50:00Z",
+        "finished_at": "2026-09-12T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "11",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-11T11:50:00Z",
+        "started_at": "2026-09-11T11:50:00Z",
+        "finished_at": "2026-09-11T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "12",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-10T11:50:00Z",
+        "started_at": "2026-09-10T11:50:00Z",
+        "finished_at": "2026-09-10T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "13",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-09T11:50:00Z",
+        "started_at": "2026-09-09T11:50:00Z",
+        "finished_at": "2026-09-09T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "14",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-08T11:50:00Z",
+        "started_at": "2026-09-08T11:50:00Z",
+        "finished_at": "2026-09-08T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "15",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-07T11:50:00Z",
+        "started_at": "2026-09-07T11:50:00Z",
+        "finished_at": "2026-09-07T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "16",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-06T11:50:00Z",
+        "started_at": "2026-09-06T11:50:00Z",
+        "finished_at": "2026-09-06T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "17",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-05T11:50:00Z",
+        "started_at": "2026-09-05T11:50:00Z",
+        "finished_at": "2026-09-05T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "18",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-04T11:50:00Z",
+        "started_at": "2026-09-04T11:50:00Z",
+        "finished_at": "2026-09-04T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      },
+      {
+        "slug": "19",
+        "status": "success",
+        "event_type": "push",
+        "created_at": "2026-09-03T11:50:00Z",
+        "started_at": "2026-09-03T11:50:00Z",
+        "finished_at": "2026-09-03T11:56:00Z",
+        "workflows": [
+          "ci"
+        ]
+      }
+    ],
+    "pr_workflow_statuses": []
+  },
+  "releases": {
+    "items": [
+      {
+        "tag": "v1.2.0",
+        "status": "published",
+        "released_at": "2026-09-02T12:00:00Z",
+        "is_pre_release": false
+      }
+    ],
+    "tags_total": 5,
+    "latest_tag_at": "2026-09-02T12:00:00Z"
+  },
+  "tree": {
+    "files": 300,
+    "dirs": 30,
+    "truncated": false,
+    "root_entries": [
+      "README.md",
+      "LICENSE",
+      "src",
+      "tests"
+    ],
+    "has_sourcecraft_dir": false,
+    "sourcecraft_files": [],
+    "top_extensions": {},
+    "test_paths": 40
+  },
+  "files": {
+    "inventory_complete": true,
+    "readme_readable": true,
+    "readme": {
+      "present": true,
+      "length": 3000,
+      "headings": 8,
+      "sections": [
+        "description",
+        "install",
+        "run",
+        "build",
+        "test",
+        "usage",
+        "license"
+      ],
+      "content_sections": [
+        "description",
+        "install",
+        "run",
+        "build",
+        "test",
+        "usage",
+        "license"
+      ],
+      "has_badges": false,
+      "has_code_blocks": true
+    },
+    "license_present": true,
+    "license_spdx": "MIT",
+    "contributing": true,
+    "codeowners": true,
+    "changelog": true,
+    "security_md": false,
+    "review_config": true,
+    "branch_policy": true,
+    "ci_config": true,
+    "dependency_manifests": [
+      "pyproject.toml"
+    ],
+    "lockfiles": [
+      "poetry.lock"
+    ],
+    "lockfile_required_manifests": null,
+    "unlocked_manifests": [],
+    "run_instructions": true,
+    "linters": [
+      "ruff",
+      "pre-commit"
+    ],
+    "editorconfig": true,
+    "gitignore": false
+  },
+  "git": {
+    "shallow": false,
+    "total_commits": 800,
+    "commits_in_window": 400,
+    "window_days": 730,
+    "last_commit_at": "2026-09-20T12:00:00Z",
+    "last_change_at": "2026-09-20T12:00:00Z",
+    "last_change_checked": true,
+    "first_commit_in_window_at": null,
+    "commits_90d": 60,
+    "commits_365d": 250,
+    "meaningful_commits_90d": 55,
+    "meaningful_commits_365d": 230,
+    "empty_commits_365d": 0,
+    "merge_commits_365d": 0,
+    "burst_commits_365d": 0,
+    "bot_commits_365d": 0,
+    "authors_180d": 5,
+    "authors_365d": 6,
+    "human_authors_365d": 6,
+    "bus_factor_365d": 3,
+    "top_authors_365d": [],
+    "activity_authenticity": 0.95,
+    "hot_files_share_365d": null,
+    "clone_seconds": 0.0,
+    "clone_bytes": 0
+  },
+  "code": {
+    "files_scanned": 280,
+    "files_skipped_large": 0,
+    "truncated": false,
+    "code_lines": 20000,
+    "lines_by_language": {
+      "Python": 20000
+    },
+    "todo_total": 10,
+    "todo_by_kind": {},
+    "todo_files": 6,
+    "todo_old_180d": 2,
+    "todo_blamed": 10,
+    "todo_examples": [],
+    "test_files": 40,
+    "nonempty_test_files": 40,
+    "test_content_checked": true,
+    "test_lines": 4000,
+    "large_files": 0,
+    "binary_files": 0
+  },
+  "security": {
+    "source": "sourcecraft_appsec",
+    "findings": [
+      {
+        "severity": "low",
+        "kind": "sast",
+        "status": "resolved",
+        "title": "",
+        "location": "",
+        "detected_at": null,
+        "resolved_at": "2026-09-12T12:00:00Z"
+      }
+    ],
+    "open_by_severity": {},
+    "resolved_90d": 0,
+    "open_secrets": 0,
+    "last_scan_at": "2026-09-21T12:00:00Z",
+    "scanning_enabled": true,
+    "current_head_unverified": false,
+    "prior_open_count": 0,
+    "verified_commit_sha": "fixture-head",
+    "open_findings_complete": true
+  },
+  "facts": [],
+  "size_class": "medium"
+}

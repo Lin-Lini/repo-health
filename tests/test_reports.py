@@ -18,7 +18,9 @@ from tests.scenarios.factory import NOW, healthy, na
 def view():
     snap = healthy()
     snap.files.license_present, snap.files.license_spdx = False, None  # чтобы появились рекомендации
-    snap.security = SecurityStats(source="upload", findings=[SecurityFinding(severity="critical", kind="sca", status="open")], last_scan_at=NOW)
+    snap.security = SecurityStats(source="sourcecraft_appsec", scanning_enabled=True,
+                                  verified_commit_sha=snap.meta.head_sha, open_findings_complete=True,
+                                  findings=[SecurityFinding(severity="critical", kind="sca", status="open")], last_scan_at=NOW)
     return view_from_score(snap, score_snapshot(snap, now=NOW))
 
 

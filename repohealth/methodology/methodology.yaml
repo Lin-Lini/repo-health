@@ -1,5 +1,5 @@
-# Версия 2.0: правила выбора и ограничения доказательств — docs/methodology-research.md.
-version: '2.0'
+# Версия 2.1: правила выбора и ограничения доказательств — docs/methodology-research.md.
+version: '2.1'
 scale: 100
 min_category_coverage: 0.5
 low_confidence_categories: 3
@@ -52,16 +52,11 @@ metrics:
 - id: code.tests_ratio
   category: code_health
   weight: 3
-  title: Найдены тестовые файлы (не покрытие кода)
-  unit: кода в тестах
-  display: percent
+  title: Найдены непустые тестовые файлы (не покрытие кода)
+  unit: ''
+  display: bool
   normalize:
-    fn: steps
-    steps:
-    - - 0
-      - 0
-    - - 0.0001
-      - 1
+    fn: bool
 - id: code.lockfile
   category: code_health
   weight: 2
@@ -86,7 +81,7 @@ metrics:
 - id: activity.days_since_last_commit
   category: activity
   weight: 1
-  title: Давность последнего коммита
+  title: Давность последнего коммита с изменением файлов
   unit: дней назад
   display: days
   normalize:
@@ -95,7 +90,7 @@ metrics:
 - id: docs.readme_quality
   category: docs
   weight: 4
-  title: 'README: наличие и разделы описания, использования, запуска'
+  title: 'README: наличие и содержимое разделов описания, использования, запуска'
   unit: ''
   display: percent
   normalize:
@@ -200,7 +195,7 @@ gates:
   title: Нет коммитов больше года
 - id: gate.docs.no_readme
   category: docs
-  when: raw.get('docs.readme_length') == 0
+  when: raw.get('docs.readme_present') is False
   cap: 40
   title: README отсутствует
 modifiers: []

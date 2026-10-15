@@ -32,10 +32,11 @@ jobs:
           cache-dependency-path: requirements-dev.lock
       - run: python -m pip install -r requirements-dev.lock
       - run: python -m pip install --no-deps -e .
-      - run: ruff check repohealth tests scripts/evaluate_methodology.py scripts/preview_methodology.py
+      - run: ruff check repohealth tests scripts/evaluate_methodology.py scripts/preview_methodology.py scripts/capture_validation_sample.py scripts/validate_methodology.py
       - run: python -m repohealth init-db
       - run: pytest -q
       - run: python -m repohealth.methodology.docgen && git diff --exit-code -- docs/methodology.md
+      - run: python scripts/validate_methodology.py && git diff --exit-code -- docs/validation-2.1.json
   frontend:
     runs-on: ubuntu-latest
     defaults:

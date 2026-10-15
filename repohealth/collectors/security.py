@@ -118,6 +118,8 @@ def _from_sourcecraft(ctx: Context, stats: SecurityStats) -> str | None:
                     if group_id not in group_ids or group_id in kinds:
                         raise ValueError("SourceCraft AppSec вернул несогласованный тип находки")
                     kinds[group_id] = kind
+            if set(kinds) != group_ids:
+                raise ValueError("SourceCraft AppSec вернул находки с неизвестным типом")
         else:
             kinds = {}
 
@@ -133,6 +135,8 @@ def _from_sourcecraft(ctx: Context, stats: SecurityStats) -> str | None:
             status="open", title=str(raw.get("ruleName") or ""),
             location=location, detected_at=detected_at,
         ))
+    stats.verified_commit_sha = ctx.meta.head_sha
+    stats.open_findings_complete = True
     stats.source = "sourcecraft_appsec"
     stats.findings = findings
     stats.scanning_enabled = True
@@ -209,7 +213,7 @@ def collect_security(ctx: Context) -> CollectorResult:
                 fact("security.open_by_severity", {}, "security", ctx.url("/security/overview")),
                 fact("security.source", stats.source, "security", ctx.url("/security/overview")),
             ]
-            status = SourceStatus.PARTIAL if stats.source == "sourcecraft_appsec" else SourceStatus.OK
+            status = SourceStatus.OK
             return CollectorResult("security", status, stats, facts=facts,
                                    note=note or f"источник: {stats.source}, открытых findings нет")
         status = SourceStatus.ACCESS_RESTRICTED if appsec_error and (
@@ -229,5 +233,5 @@ def collect_security(ctx: Context) -> CollectorResult:
         fact("security.open_by_severity", stats.open_by_severity, "security", ctx.url("/security/overview")),
         fact("security.source", stats.source, "security", ctx.url("/security/overview")),
     ]
-    status = SourceStatus.PARTIAL if stats.source == "sourcecraft_appsec" else SourceStatus.OK
+    status = SourceStatus.OK
     return CollectorResult("security", status, stats, facts=facts, note=note or f"источник: {stats.source}")
