@@ -32,7 +32,7 @@ export function ConfidenceExplorer({ categories }: { categories: CategoryWeight[
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">Попробуйте сами</div>
-          <h3 className="mt-1 text-[16px] font-semibold">Для каких категорий хватило данных?</h3>
+          <h3 className="mt-1 text-[16px] font-semibold">Какие категории проверены полностью?</h3>
           <p className="mt-1 text-[12.5px] text-muted">Нажмите на категорию: так меняется охват оценки. Это учебный пример, не анализ проекта.</p>
         </div>
         <div className="rounded-xl border border-line bg-surface px-4 py-2 text-right shadow-sm" aria-live="polite" aria-atomic="true">
@@ -67,7 +67,7 @@ export function ConfidenceExplorer({ categories }: { categories: CategoryWeight[
         })}
       </div>
       <p className="mt-4 text-[12.5px] text-muted">
-        В Score входят только выбранные здесь категории. Их значения могут быть высокими или низкими — процент выше этого не показывает.
+        В этом примере все проверки выбранной категории известны, а остальные неизвестны. Процент показывает полноту данных, а не качество проекта.
       </p>
     </div>
   );

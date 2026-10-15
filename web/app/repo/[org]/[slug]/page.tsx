@@ -147,7 +147,7 @@ function MetricsTable({ category, facts }: { category: Category; facts: Fact[] }
                       </details>
                     )}
                   </>;
-                })() : <span title={mt.reason}>{mt.state === "not_applicable" ? "Не применимо" : "Неизвестно"}</span>}
+                })() : mt.raw_text}
               </td>
               <td className="num">
                 {mt.has_data ? (
@@ -177,8 +177,47 @@ function MetricsTable({ category, facts }: { category: Category; facts: Fact[] }
   );
 }
 
-function ScoreFormula({ score }: { score: NonNullable<RepoView["score"]>; categories: Category[] }) {
-  return <div className="card p-5"><h3 className="font-semibold">Расчёт и границы оценки</h3><p className="mt-2 text-sm leading-relaxed text-muted">{score.formula}</p></div>;
+function ScoreFormula({ score, categories }: { score: NonNullable<RepoView["score"]>; categories: Category[] }) {
+  const evidence = Boolean(score.assessment);
+  const included = categories.filter((category) => evidence
+    ? category.status !== "not_applicable"
+    : category.status === "ok" && category.score !== null);
+  const excluded = categories.filter((category) => evidence
+    ? category.status === "not_applicable"
+    : category.status !== "ok" || category.score === null);
+  const value = (category: Category) => evidence ? category.lower ?? 0 : category.score;
+  const capped = score.assessment?.risks.some((risk) => score.total === risk.cap) ?? false;
+  if (!included.length || score.total === null) return null;
+  const totalWeight = included.reduce((sum, category) => sum + category.weight, 0);
+
+  return (
+    <div className="card score-formula p-4 sm:p-5">
+      <div className="score-formula-heading">Расчёт Score</div>
+      <div className="score-formula-equation" role="img" aria-label={score.formula}>
+        <span className="score-formula-label" aria-hidden="true">Score</span>
+        <span className="score-formula-operator" aria-hidden="true">=</span>
+        <span className="score-formula-fraction" aria-hidden="true">
+          <span className="score-formula-numerator">
+            {included.map((category, index) => (
+              <span className="score-formula-term" key={category.id}>
+                {index > 0 && <span className="score-formula-plus">+</span>}
+                <span title={`${category.title}: ${value(category)} балла, вес ${category.weight}%`}>
+                  {fmtScore(value(category))} <span className="score-formula-times">×</span> {Math.round(category.weight)}
+                </span>
+              </span>
+            ))}
+          </span>
+          <span className="score-formula-denominator">{Math.round(totalWeight)} <span>сумма весов {evidence ? "применимых" : "оценённых"} категорий</span></span>
+        </span>
+        <span className="score-formula-operator" aria-hidden="true">{capped ? "≥" : "="}</span>
+        <strong className="score-formula-result" aria-hidden="true">{fmtScore(score.total)}</strong>
+      </div>
+      {(excluded.length > 0 || capped) && <p className="score-formula-note">
+        {excluded.length > 0 && <>{evidence ? "Не применимо" : "Без данных"}: {excluded.map((category) => category.title).join(", ")}. Их вес не входит в знаменатель. </>}
+        {capped && <>Ограничение риска: {score.assessment?.risks.map((risk) => `${risk.title} — не выше ${risk.cap}`).join("; ")}.</>}
+      </p>}
+    </div>
+  );
 }
 
 function sourceTime(section: unknown, key: string): string | null {
@@ -232,7 +271,7 @@ function DecisionPanel({
   slug: string;
 }) {
   const known = categories.filter((c) => c.status === "ok" && c.score !== null);
-  const weakest = known.filter(c => c.upper == null || c.upper < 70).sort((a, b) => (a.score ?? 101) - (b.score ?? 101))[0] ?? null;
+  const weakest = known.filter((c) => c.upper == null || c.upper < 70).sort((a, b) => (a.score ?? 101) - (b.score ?? 101))[0] ?? null;
   const missing = categories.filter((c) => c.status !== "not_applicable" && (c.status !== "ok" || c.score === null));
   const primary = recommendations[0] ?? null;
   const confidence = score ? Math.round(score.confidence * 100) : null;
@@ -265,7 +304,7 @@ function DecisionPanel({
       <div className="card p-4">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <div className="text-[11.5px] text-muted">Подтверждённая слабость</div>
+            <div className="text-[11.5px] text-muted">Слабая категория</div>
             <div className="font-semibold mt-0.5" style={{ color: scoreColor(weakest?.score) }}>
               {weakest ? `${weakest.title} · ${weakest.score}` : "—"}
             </div>
@@ -359,21 +398,14 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
       <div className="card p-6">
       <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-start lg:items-center">
         <div className="w-full flex justify-center lg:w-auto lg:block">
-          {score?.assessment && <div className="card p-4 max-w-sm border-accent/30">
-            <div className="text-xs text-muted">Возможный диапазон оценки</div>
-            <div className="text-3xl font-semibold mt-2 tabular-nums">{score.assessment.lower ?? "—"}–{score.assessment.upper ?? "—"}</div>
-            <p className="text-xs text-muted mt-2">Границы зависят от доступности проверок.</p>
-            {!score.assessment.eligible && <p className="text-sm mt-3">Общий балл пока недоступен. Дополните данные по рекомендациям ниже.</p>}
-            {score.assessment.risks.map(r => <p key={r.id} className="text-sm text-bad mt-2">{r.title}</p>)}
-          </div>}
-          <ScoreRing value={score?.total ?? null} caption={score?.assessment ? (score.total === null ? "нет оценки" : "подтверждено") : "из 100"} />
+          <ScoreRing value={score?.total ?? null} />
         </div>
         <div className="min-w-0 w-full flex-1 space-y-3">
           <div>
             <div className="text-[19px] font-semibold">{score?.verdict ?? "Анализ не выполнен"}</div>
             {score && (
               <div className="text-muted text-[13px] mt-1">
-                Охват данных <b className="text-ink">{Math.round(score.confidence * 100)}%</b>: доля веса применимых проверок с известным результатом. Пробелы в данных расширяют диапазон оценки
+                Охват данных <b className="text-ink">{Math.round(score.confidence * 100)}%</b>: доля веса применимых проверок с известным результатом
                 {noDataCount > 0 && <> · метрик без данных: {noDataCount}</>}.
               </div>
             )}
@@ -382,7 +414,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
             {[
               { label: "Последняя активность", value: relativeDays(repo.last_updated) },
               { label: "Оценки сообщества", value: repo.likes || "—" },
-              { label: "Вес проверок с данными", value: score ? `${score.coverage_pct}%` : "—" },
+              { label: "Охват проверок", value: score ? `${score.coverage_pct}%` : "—" },
               { label: "Данные обновлены", value: relativeDays(snapshot?.collected_at ?? repo.last_analyzed_at) },
             ].map((x) => (
               <div key={x.label}>
@@ -543,7 +575,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
                     <div className="card overflow-hidden">
                       <div className="px-4 py-3 bg-surface-2 border-b border-line font-medium flex items-center gap-2">
                         <NoDataIcon className="text-none" />
-                        Неизвестные проверки — они расширяют диапазон оценки
+                        Нет данных — результат этих проверок неизвестен
                       </div>
                       <table className="tbl">
                         <tbody>

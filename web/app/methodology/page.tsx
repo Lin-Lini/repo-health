@@ -1,4 +1,3 @@
-import { MethodologyV2, type EvidenceMethodology } from "@/components/MethodologyV2";
 import { API_BASE, CATEGORY_SHORT } from "@/lib/api";
 import { ConfidenceExplorer } from "@/components/ConfidenceExplorer";
 
@@ -7,15 +6,19 @@ const SSR_BASE = process.env.API_INTERNAL_BASE || API_BASE;
 export const dynamic = "force-dynamic";
 
 interface MethodologyDoc {
-  aggregation?: string;
   version: string;
   min_category_coverage: number;
+  min_overall_coverage: number;
+  low_confidence_categories: number;
+  required_categories: string[];
+  min_sample_size: number;
+  global_gates: { id: string; cap: number; title: string }[];
   max_security_scan_age_days: number;
   max_ci_run_age_days: number;
   categories: Record<string, { weight: number; title: string; short: string }>;
   metrics: { id: string; category: string; weight: number; title: string; unit?: string; normalize: Record<string, unknown> }[];
   gates: { id: string; category: string; cap: number; title: string }[];
-  modifiers: { id: string; category: string; title: string }[];
+
 }
 
 function normText(spec: Record<string, unknown>): string {
@@ -42,7 +45,6 @@ export default async function MethodologyPage() {
     return <p className="text-muted">Методика недоступна: сервис API не отвечает.</p>;
   }
   const { methodology: m } = (await res.json()) as { methodology: MethodologyDoc };
-  if (m.aggregation === "evidence_bounds") return <MethodologyV2 m={m as unknown as EvidenceMethodology} />;
   const categories = Object.entries(m.categories).map(([id, category]) => ({ id, ...category }));
 
   return (
@@ -52,7 +54,7 @@ export default async function MethodologyPage() {
           <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Как устроена оценка</span>
           <h1 className="mt-3 text-[28px] font-semibold tracking-tight sm:text-[36px]">Что показывает Repo Health Score</h1>
           <p className="mt-3 text-[15px] leading-relaxed text-muted">
-            Score описывает состояние репозитория по доступным признакам. Рядом мы показываем охват данных: насколько широко удалось применить методику к этому проекту.
+            Score отражает подтверждённые практики репозитория. Охват данных показывает, какую часть проверок удалось выполнить; общий балл доступен, когда данных достаточно.
           </p>
           <div className="mt-5 flex flex-wrap gap-2 text-[12px]">
             <a href="#how-score-works" className="btn">Как считаем Score ↓</a>
@@ -70,8 +72,8 @@ export default async function MethodologyPage() {
         <div className="grid gap-3 md:grid-cols-3">
           {[
             { number: "01", title: "Собираем факты", body: "Читаем доступные данные SourceCraft: код, активность, документацию, CI, задачи и безопасность." },
-            { number: "02", title: "Оцениваем категории", body: `Нормализуем метрики и собираем балл категории от 0 до 100. Категория участвует, если доступно не менее ${Math.round(m.min_category_coverage * 100)}% веса её метрик.` },
-            { number: "03", title: "Считаем Score", body: "Берём взвешенное среднее оценённых категорий. Категория без данных не превращается в ноль." },
+            { number: "02", title: "Оцениваем категории", body: `Нормализуем метрики и определяем границы оценки от 0 до 100. Балл категории доступен, если известно не менее ${Math.round(m.min_category_coverage * 100)}% веса её метрик.` },
+            { number: "03", title: "Считаем Score", body: "Объединяем подтверждённые баллы с фиксированными весами. Неизвестные проверки расширяют диапазон возможной оценки." },
           ].map((step) => (
             <div key={step.number} className="card method-step p-5">
               <span className="method-step-number">{step.number}</span>
@@ -82,31 +84,31 @@ export default async function MethodologyPage() {
         </div>
         <div className="mt-3 grid gap-3 md:grid-cols-2">
           <div className="method-formula-card">
-            <div className="method-formula-eyebrow">Качество по доступным данным</div>
+            <div className="method-formula-eyebrow">Подтверждённые результаты</div>
             <h3 className="mt-1 text-[16px] font-semibold">Формула Score</h3>
-            <div className="method-equation" role="img" aria-label="Score равен сумме произведений веса и балла по оценённым категориям, делённой на сумму весов этих категорий">
+            <div className="method-equation" role="img" aria-label="Score до ограничений риска равен сумме произведений веса категории и её подтверждённого балла, делённой на сумму весов применимых категорий">
               <span className="method-equation-name" aria-hidden="true">Score</span>
               <span className="method-equation-equals" aria-hidden="true">=</span>
               <span className="method-fraction" aria-hidden="true">
-                <span>Σ (вес × балл)</span>
-                <span>Σ весов оценённых категорий</span>
+                <span>Σ (вес × подтверждённый балл)</span>
+                <span>Σ весов применимых категорий</span>
               </span>
             </div>
-            <p className="text-[12px] leading-relaxed text-muted">Считаем категории, для которых хватило данных. Если таких нет, Score не показываем.</p>
+            <p className="text-[12px] leading-relaxed text-muted">Score — нижняя граница оценки с учётом ограничений риска. Если данных недостаточно, общий балл не показываем.</p>
           </div>
           <div className="method-formula-card">
             <div className="method-formula-eyebrow">Охват методики</div>
             <h3 className="mt-1 text-[16px] font-semibold">Формула охвата данных</h3>
-            <div className="method-equation" role="img" aria-label="Охват данных равен сумме весов оценённых категорий, делённой на сумму весов всех категорий, умноженной на 100 процентов">
+            <div className="method-equation" role="img" aria-label="Охват данных равен сумме произведений веса категории и доли её известных проверок, делённой на сумму весов применимых категорий, умноженной на 100 процентов">
               <span className="method-equation-name" aria-hidden="true">D</span>
               <span className="method-equation-equals" aria-hidden="true">=</span>
               <span className="method-fraction" aria-hidden="true">
-                <span>Σ весов оценённых категорий</span>
-                <span>Σ весов всех категорий</span>
+                <span>Σ (вес × охват категории)</span>
+                <span>Σ весов применимых категорий</span>
               </span>
               <span className="method-equation-unit" aria-hidden="true">× 100%</span>
             </div>
-            <p className="text-[12px] leading-relaxed text-muted">D показывает, какая часть категорий методики вошла в расчёт Score.</p>
+            <p className="text-[12px] leading-relaxed text-muted">D показывает долю веса применимых проверок с известным результатом.</p>
           </div>
         </div>
       </section>
@@ -115,14 +117,14 @@ export default async function MethodologyPage() {
         <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent">02 / Охват данных</span>
         <h2 className="mt-1 text-[21px] font-semibold tracking-tight">Сколько методики удалось применить</h2>
         <p className="mt-2 max-w-[750px] text-[14px] leading-relaxed text-muted">
-          Охват данных — доля суммарного веса категорий, для которых хватило данных. Например, если оценены код (21%), активность (18%) и документация (17%), показатель равен 56%.
+          Охват данных учитывает доступность каждой проверки внутри категории. Например, при полном наборе данных только о коде (20%), активности (10%) и документации (15%) охват составит 45%, если все категории применимы.
         </p>
         <div className="my-5 rounded-xl border border-accent/25 bg-accent-soft px-4 py-3 text-[13px] leading-relaxed">
-          <strong>Как читать:</strong> при охвате 56% Score рассчитан по категориям с общим весом 56%. По остальным категориям данных не хватило, и они не повлияли на результат. Чем ниже охват, тем меньше сторон проекта удалось оценить.
+          <strong>Как читать:</strong> общий балл доступен при охвате от {Math.round(m.min_overall_coverage * 100)}%, не менее {m.low_confidence_categories} оценённых категориях и достаточных данных по обязательным категориям: {m.required_categories.map((id) => m.categories[id].title).join(", ")}.
         </div>
         <ConfidenceExplorer categories={categories.map(({ id, title, weight }) => ({ id, title, weight }))} />
         <p className="mt-4 text-[12.5px] leading-relaxed text-muted">
-          Сравнивайте Score внимательнее, если охват данных у проектов сильно различается: оценки могут опираться на разные наборы категорий.
+          В примере выбранная категория считается полностью проверенной. В реальном проекте её охват может быть частичным. Сравнивайте проекты с сопоставимыми данными и одной версией методики.
         </p>
       </section>
 
@@ -130,12 +132,12 @@ export default async function MethodologyPage() {
         <div className="card method-step p-5">
           <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Нет данных</div>
           <h2 className="mt-2 text-[16px] font-semibold">Мы не знаем, есть ли признак</h2>
-          <p className="mt-2 text-[13px] leading-relaxed text-muted">Неизвестная метрика не получает ноль. Если данных по категории недостаточно, её исключаем из Score — и охват данных снижается.</p>
+          <p className="mt-2 text-[13px] leading-relaxed text-muted">Для неизвестной метрики допустим весь диапазон от 0 до 1. Её вес сохраняется: нижняя граница учитывает подтверждённые баллы, верхняя — также возможный вклад неизвестных проверок.</p>
         </div>
         <div className="card method-step p-5">
           <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Подтверждённое отсутствие</div>
           <h2 className="mt-2 text-[16px] font-semibold">Мы знаем, что признака нет</h2>
-          <p className="mt-2 text-[13px] leading-relaxed text-muted">Подтверждённый факт может дать ноль. Например, если полное дерево репозитория доказывает отсутствие SourceCraft CI, категория CI оценивается в 0.</p>
+          <p className="mt-2 text-[13px] leading-relaxed text-muted">Подтверждённое отсутствие признака даёт ноль соответствующей метрике. Например, отсутствие CI-конфигурации снижает её балл, а успешность запусков без истории остаётся неизвестной.</p>
         </div>
       </section>
 
@@ -145,7 +147,7 @@ export default async function MethodologyPage() {
             <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent">03 / Веса</span>
             <h2 className="mt-1 text-[20px] font-semibold tracking-tight">Из чего складывается Score</h2>
           </div>
-          <span className="text-[12px] text-muted">При наличии данных по всем категориям</span>
+          <span className="text-[12px] text-muted">Для применимых категорий</span>
         </div>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           {categories.map((c) => (
@@ -170,7 +172,7 @@ export default async function MethodologyPage() {
               <div>
                 <span className="method-formula-eyebrow">Входные данные</span>
                 <div className="mt-1 font-semibold text-ink">Каждая доступная метрика получает значение от 0 до 1</div>
-                <p className="mt-1 text-[12.5px] text-muted">Неизвестное значение помечаем «нет данных» — оно не становится нулём.</p>
+                <p className="mt-1 text-[12.5px] text-muted">Неизвестное значение задаёт диапазон [0; 1]. Подтверждённо неприменимые проверки исключаем из расчёта с указанием причины.</p>
               </div>
               <span className="method-rule-metric-value" aria-label="Значение метрики от нуля до единицы">0 ≤ m<sub>i</sub> ≤ 1</span>
             </div>
@@ -178,49 +180,49 @@ export default async function MethodologyPage() {
             <div className="method-rule-grid mt-3">
               <div className="method-rule-card">
                 <div className="method-formula-eyebrow">01 / Балл категории</div>
-                <div className="method-rule-equation" role="img" aria-label="Базовый балл категории равен 100, умноженным на сумму произведений веса и значения доступных метрик, делённую на сумму весов доступных метрик">
+                <div className="method-rule-equation" role="img" aria-label="Подтверждённый балл категории равен 100, умноженным на сумму произведений веса и значения известных метрик, делённую на сумму весов применимых метрик">
                   <span className="method-rule-symbol" aria-hidden="true">S<sub>c</sub><sup>0</sup></span><span aria-hidden="true">= 100 ×</span>
-                  <span className="method-fraction" aria-hidden="true"><span>Σ (w<sub>i</sub> · m<sub>i</sub>)</span><span>Σ w<sub>i</sub> доступных</span></span>
+                  <span className="method-fraction" aria-hidden="true"><span>Σ (w<sub>i</sub> · m<sub>i</sub>)</span><span>Σ w<sub>i</sub> применимых</span></span>
                 </div>
-                <p>Это базовый балл. После поправок и ограничений получаем итоговый S<sub>c</sub>.</p>
+                <p>Суммируем только известные значения. Верхняя граница равна этому баллу плюс 100 × доля веса неизвестных проверок. Обе границы учитывают ограничения категории.</p>
               </div>
               <div className="method-rule-card">
                 <div className="method-formula-eyebrow">02 / Достаточность данных</div>
-                <div className="method-rule-equation" role="img" aria-label={`Доля веса доступных метрик категории равна сумме их весов, делённой на сумму весов всех метрик категории. Порог участия — ${Math.round(m.min_category_coverage * 100)} процентов`}>
+                <div className="method-rule-equation" role="img" aria-label={`Доля веса известных метрик категории равна сумме их весов, делённой на сумму весов применимых метрик категории. Порог оценки — ${Math.round(m.min_category_coverage * 100)} процентов`}>
                   <span className="method-rule-symbol" aria-hidden="true">cov<sub>c</sub></span><span aria-hidden="true">=</span>
-                  <span className="method-fraction" aria-hidden="true"><span>Σ w<sub>i</sub> доступных</span><span>Σ w<sub>i</sub> всех</span></span>
+                  <span className="method-fraction" aria-hidden="true"><span>Σ w<sub>i</sub> доступных</span><span>Σ w<sub>i</sub> применимых</span></span>
                 </div>
-                <p><span className="method-rule-threshold">Порог участия: ≥ {Math.round(m.min_category_coverage * 100)}%.</span> При меньшем охвате категория получает статус «нет данных». Доказанное отсутствие CI — отдельное исключение.</p>
+                <p><span className="method-rule-threshold">Порог оценки: ≥ {Math.round(m.min_category_coverage * 100)}%.</span> При меньшем охвате балл категории недоступен. Её вес и границы сохраняются в общем расчёте.</p>
               </div>
               <div className="method-rule-card">
                 <div className="method-formula-eyebrow">03 / Общий Score</div>
-                <div className="method-rule-equation" role="img" aria-label="Score равен сумме произведений веса категории и её итогового балла, делённой на сумму весов оценённых категорий">
+                <div className="method-rule-equation" role="img" aria-label="Score до ограничений риска равен сумме произведений веса и нижней границы категории, делённой на сумму весов применимых категорий">
                   <span className="method-rule-symbol" aria-hidden="true">Score</span><span aria-hidden="true">=</span>
-                  <span className="method-fraction" aria-hidden="true"><span>Σ (W<sub>c</sub> · S<sub>c</sub>)</span><span>Σ W<sub>c</sub> оценённых</span></span>
+                  <span className="method-fraction" aria-hidden="true"><span>Σ (W<sub>c</sub> · S<sub>c</sub>)</span><span>Σ W<sub>c</sub> применимых</span></span>
                 </div>
-                <p>В расчёте участвуют только оценённые категории. Их итоговый балл — от 0 до 100.</p>
+                <p>S<sub>c</sub> — нижняя граница категории после её ограничений. Верхняя граница общего результата считается аналогично. Ограничение критического риска применяется к обеим границам.</p>
               </div>
               <div className="method-rule-card">
                 <div className="method-formula-eyebrow">04 / Охват данных</div>
-                <div className="method-rule-equation" role="img" aria-label="Охват данных равен сумме весов оценённых категорий, делённой на сумму весов всех категорий, умноженной на 100 процентов">
+                <div className="method-rule-equation" role="img" aria-label="Охват данных равен сумме произведений веса категории и доли её известных проверок, делённой на сумму весов применимых категорий, умноженной на 100 процентов">
                   <span className="method-rule-symbol" aria-hidden="true">D</span><span aria-hidden="true">=</span>
-                  <span className="method-fraction" aria-hidden="true"><span>Σ W<sub>c</sub> оценённых</span><span>Σ W<sub>c</sub> всех</span></span>
+                  <span className="method-fraction" aria-hidden="true"><span>Σ (W<sub>c</sub> · cov<sub>c</sub>)</span><span>Σ W<sub>c</sub> применимых</span></span>
                   <span className="method-rule-threshold" aria-hidden="true">× 100%</span>
                 </div>
-                <p>Показатель говорит, какая часть категорий методики участвовала в расчёте.</p>
+                <p>cov — доля веса известных проверок внутри категории. Охват описывает полноту данных, а не вероятность правильности оценки.</p>
               </div>
             </div>
             <div className="method-rule-cap">
               <span className="method-formula-eyebrow">Когда срабатывает ограничение</span>
-              <span className="method-rule-cap-equation" role="img" aria-label="Итоговый балл категории не превышает установленный предел: берётся минимум из балла после поправок и предела">
-                S<sub>c</sub> = min(балл после поправок, предел)
+              <span className="method-rule-cap-equation" role="img" aria-label="Итоговая оценка не превышает установленный предел: берётся минимум из расчётного балла и предела риска">
+                Score = min(расчётный балл, предел риска)
               </span>
             </div>
             <div className="method-rule-footnote">
               <span><b>m<sub>i</sub></b> — значение метрики</span>
               <span><b>w<sub>i</sub></b> — вес метрики</span>
-              <span><b>S<sub>c</sub><sup>0</sup></b> — базовый балл</span>
-              <span><b>S<sub>c</sub></b> — итоговый балл</span>
+              <span><b>S<sub>c</sub><sup>0</sup></b> — подтверждённый балл</span>
+              <span><b>S<sub>c</sub></b> — нижняя граница категории</span>
               <span><b>W<sub>c</sub></b> — вес категории</span>
               <span><b>D</b> — охват данных</span>
             </div>
@@ -250,12 +252,12 @@ export default async function MethodologyPage() {
           <summary>Ограничения и исключения</summary>
           <div className="method-details-body space-y-4 text-[13px] leading-relaxed">
             <p>Жёсткий предел применяем только к подтверждённой существенной проблеме. Другие недостатки снижают балл через метрики и появляются в рекомендациях без дополнительного ограничения.</p>
-            <ul className="list-disc space-y-1 pl-5">{m.gates.map((g) => <li key={g.id}>{g.title} · {CATEGORY_SHORT[g.category] ?? g.category}: не выше {g.cap}</li>)}</ul>
-            <p>Отсутствие LICENSE влияет на документацию только у открытых репозиториев. Короткий README можно улучшить по рекомендации; предел срабатывает, лишь когда README нет совсем.</p>
-            <p>При доказанном отсутствии SourceCraft CI категория получает 0 даже без истории запусков. Недоступные метрики запусков остаются помечены как «нет данных».</p>
+            <ul className="list-disc space-y-1 pl-5">{m.gates.map((g) => <li key={g.id}>{g.title} · {CATEGORY_SHORT[g.category] ?? g.category}: не выше {g.cap}</li>)}{m.global_gates.map((g) => <li key={g.id}>{g.title} · общий Score: не выше {g.cap}</li>)}</ul>
+            <p>LICENSE оцениваем у открытых репозиториев. README оцениваем по наличию описания, примера использования и инструкций запуска, а не по длине текста.</p>
+            <p>Для долей успешных запусков CI и работы с issues требуется не менее {m.min_sample_size} наблюдений. Ответ в issue учитывается в пределах семи дней; полнота списка и комментариев должна быть подтверждена.</p>
             <p>Прогоны CI старше {m.max_ci_run_age_days} дней и загруженные результаты сканирования старше {m.max_security_scan_age_days} дней не подтверждают текущее состояние. Дату загрузки отчёта не принимаем за дату сканирования.</p>
             <p>Комментарии AppSec в PR не раскрывают статус и критичность уязвимостей, поэтому не участвуют в оценке безопасности. Пустой репозиторий не оценивается.</p>
-            <p>Ожидаемый эффект рекомендации показываем, только если после симуляции набор оценённых категорий не изменился.</p>
+            <p>Ожидаемый эффект рекомендации показываем, только если после симуляции сохраняются доступность проверок и сопоставимость оценки. Результат сбора недостающих данных заранее неизвестен.</p>
           </div>
         </details>
 
@@ -263,10 +265,10 @@ export default async function MethodologyPage() {
           <summary>Защита от накрутки</summary>
           <div className="method-details-body text-[13px] leading-relaxed">
             <ul className="list-disc space-y-2 pl-5">
-              <li>Пустые и merge-коммиты, а также залпы более 20 коммитов автора за 10 минут не считаются осмысленной работой.</li>
-              <li>Коммиты ботов исключаются из числа авторов и из bus factor.</li>
-              <li>Счётчики нормализуются логарифмически: тысяча коммитов не даёт преимущества перед сотней.</li>
-              {m.modifiers.map((mod) => <li key={mod.id}>{mod.title} — оценка активности умножается на индекс подлинности.</li>)}
+              <li>Количество коммитов, авторов и релизов не приносит баллы. Свежесть сопровождения определяется датой последнего коммита.</li>
+              <li>Наличие тестовых файлов подтверждает практику тестирования, но не измеряет покрытие или качество тестов.</li>
+              <li>Длина README, повторение заголовков и объём тестовых файлов не увеличивают оценку.</li>
+              <li>В выборке CI каждый датированный завершённый запуск учитывается один раз; для ответа в issue исключаем автора и распознанных ботов.</li>
               <li>Оценки сообщества не влияют на Score, повторный анализ ограничен по частоте.</li>
             </ul>
           </div>

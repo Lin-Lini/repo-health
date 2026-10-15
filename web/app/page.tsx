@@ -109,7 +109,7 @@ function StatCard({ label, value, note, tone = "ink" }: { label: string; value: 
 function ScoreLegend() {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-muted">
-      <span className="font-medium text-ink">Подтверждённый минимум Score:</span>
+      <span className="font-medium text-ink">Score по доступным данным:</span>
       <span className="inline-flex items-center gap-1.5"><span className="score-dot text-good" />70–100 высокий</span>
       <span className="inline-flex items-center gap-1.5"><span className="score-dot text-warn" />40–69 средний</span>
       <span className="inline-flex items-center gap-1.5"><span className="score-dot text-bad" />0–39 низкий</span>
@@ -119,8 +119,8 @@ function ScoreLegend() {
 }
 
 function HealthLabel({ total }: { total: number | null }) {
-  const label = total === null ? "Без оценки" : total >= 70 ? "Высокий минимум" : total >= 40 ? "Средний минимум" : "Низкий минимум";
-  return <span className="text-[11px] font-medium" style={{ color: scoreColor(total) }} title="Подтверждённый минимум; учитывайте охват и диапазон в карточке">{label}</span>;
+  const label = total === null ? "Без оценки" : total >= 70 ? "Высокое" : total >= 40 ? "Среднее" : "Низкое";
+  return <span className="text-[11px] font-medium" style={{ color: scoreColor(total) }} title="Сигнал здоровья по текущему Score">{label}</span>;
 }
 
 function JourneyPanel({ stats, repos }: { stats: Awaited<ReturnType<typeof api.stats>> | null; repos: RepoSummary[] }) {
