@@ -30,6 +30,16 @@ def test_failed_rescore_savepoint_preserves_old_result_and_next_repo_is_ranked(m
     monkeypatch.setattr(rescore, "session_scope", scope)
     monkeypatch.setattr("repohealth.history.session_scope", scope)
     snap = complete()
+
+    class SnapshotClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return snap.collected_at.astimezone(tz or UTC)
+
+    # This scenario tests transaction isolation, with observations fresh at the
+    # scenario date. Ranking-expiry scenarios are covered separately.
+    monkeypatch.setattr("repohealth.ranking.datetime", SnapshotClock)
+    monkeypatch.setattr("repohealth.history.datetime", SnapshotClock)
     with scope() as session:
         for rid in ("bad", "good"):
             repo = m.Repository(id=rid, org_slug="org", slug=rid, visibility="public", is_active=True,
