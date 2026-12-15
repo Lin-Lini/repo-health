@@ -1,7 +1,5 @@
 # Repo Health — ITимка · кейс 18 ЛЦТ 2026
 
-**Соавторы проекта:** [@Lin-Lini](https://github.com/Lin-Lini) и [@MikhailVoznyuk](https://github.com/MikhailVoznyuk).
-
 > **Условия доступа:** новые публикации распространяются по [лицензии «только просмотр»](LICENSE). Разрешено читать и изучать код. Использование в других проектах, запуск, изменение и распространение требуют отдельного письменного разрешения. Исключения для GitHub, ранее опубликованного MIT-кода и сторонних материалов описаны в лицензии.
 
 > Методика 2.2: [исследование](docs/methodology-research.md), [правила расчёта](docs/methodology.md), [проверка 47 снимков и 16 контролей](docs/validation-2.2.json). Результат без достаточных подтверждённых данных не получает общего рейтинга.
@@ -217,6 +215,13 @@ cd web && npm run lint && npm run build
 - `docs/business_plan_for_jury.md` — продуктовая и экономическая модель для жюри
 - `docs/mcp.md` — семь инструментов MCP и подключение агента
 - `docs/yandex_local_auth.md` — отдельное OAuth-приложение Яндекс ID для локальной проверки
+
+## Авторы
+
+Соавторы проекта Repo Health, команда ITимка:
+
+- [@Lin-Lini](https://github.com/Lin-Lini)
+- [@MikhailVoznyuk](https://github.com/MikhailVoznyuk)
 
 ## Лицензия
 
