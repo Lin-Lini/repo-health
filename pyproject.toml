@@ -2,6 +2,7 @@
 name = "repohealth"
 version = "0.1.0"
 description = "SourceCraft Repo Health: оценка здоровья открытых репозиториев"
+authors = [{name = "Lin-Lini"}, {name = "MikhailVoznyuk"}]
 license = {file = "LICENSE"}
 requires-python = ">=3.12"
 dependencies = [
