@@ -4,6 +4,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 RUN groupadd --system app && useradd --system --create-home --gid app app \
     && pip install --no-cache-dir mcp==2.2.0 httpx==0.28.1
+COPY --chown=app:app LICENSE /app/LICENSE
+COPY --chown=app:app LICENSES /app/LICENSES
 COPY --chown=app:app repohealth/__init__.py repohealth/mcp_server.py /app/repohealth/
 USER app
 EXPOSE 8001

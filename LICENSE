@@ -1,21 +1,86 @@
-MIT License
+Repo Health — Source Viewing Only License, Version 1.0
 
-Copyright (c) 2026 Repo Health Team
+Copyright (c) 2026 Repo Health Team.
+All rights reserved, except for the permissions and exceptions stated below.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. Scope and ownership
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+"Material" means the original source code, documentation and other original
+project material distributed with this license, to the extent that the
+copyright holders are entitled to license it on these terms. "You" means a
+person or entity accessing the Material. Ownership remains with the respective
+copyright holders. This is a proprietary, source-visible license, not an
+open-source license.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. Permission to view
+
+You may view, read and study the Material solely to understand, inspect or
+review the project. Temporary technical copies strictly necessary for that
+viewing are permitted. These permissions do not authorize execution,
+deployment, modification or incorporation into another project.
+
+3. Rights reserved
+
+Except as expressly permitted by Sections 2, 4 and 5, or by separate prior
+written permission from the relevant copyright holders, You may not:
+
+(a) run, build, deploy or operate the Material, including as a hosted service;
+(b) copy, adapt, translate, modify, merge or create derivative works of it;
+(c) incorporate it, in whole or in part, into another project, product or service;
+(d) publish, redistribute, sublicense, sell, rent or otherwise supply it to others;
+(e) remove or obscure copyright, license or attribution notices.
+
+These restrictions apply to commercial and non-commercial activities, including
+personal, educational, internal and competing projects. Attribution alone does
+not grant permission. No patent or trademark license is granted. Instructions
+for building, testing or deploying the project are provided for authorized
+operators and do not themselves grant permission to perform those activities.
+
+4. Hosting-platform rights and applicable law
+
+This license does not restrict rights granted directly under the applicable
+terms of the hosting platform. For a public GitHub repository, this includes
+viewing and forking within GitHub to the extent permitted by GitHub's Terms of
+Service. Such platform rights do not grant any additional permission under this
+license to reuse or deploy the Material outside their scope.
+
+Nothing in this license limits rights that cannot lawfully be restricted,
+applicable copyright exceptions, or the use of unprotected ideas, facts or
+general knowledge independently of copying protected expression.
+
+5. Prior licenses and third-party material
+
+This license takes effect with the first commit that includes it and applies
+to subsequent publications made under it. It does not revoke or narrow rights
+already granted under earlier licenses. Material previously released under the
+MIT License remains available under that license to the extent of those grants,
+including from the repository's history. A copy of the earlier MIT license and
+copyright notice is preserved in LICENSES/MIT-legacy.txt. The last main-branch
+revision before this license change is:
+
+    4aab6de54d29e740d743059d4c65043c25050532
+
+Third-party code, dependencies, fonts, images, trademarks and other separately
+licensed material retain their respective licenses and ownership. This license
+does not replace those terms or claim additional rights in that material.
+
+6. Additional permission
+
+Any activity beyond the permissions above requires a separate written license
+from the relevant copyright holders. Requests may be directed to the repository
+owner through https://github.com/Lin-Lini. Silence is not permission.
+
+7. Termination
+
+The permissions granted by this license terminate automatically upon breach.
+On termination, You must stop exercising those permissions and delete copies
+made solely under this license, except where retention is required by law.
+Termination does not affect independent rights under Sections 4 and 5.
+
+8. No warranty; limitation of liability
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE MATERIAL IS PROVIDED
+"AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT.
+THE AUTHORS AND COPYRIGHT HOLDERS SHALL NOT BE LIABLE FOR ANY CLAIM, DAMAGES
+OR OTHER LIABILITY ARISING FROM ACCESS TO OR DEALINGS IN THE MATERIAL.

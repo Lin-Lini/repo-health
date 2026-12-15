@@ -2,6 +2,7 @@
 name = "repohealth"
 version = "0.1.0"
 description = "SourceCraft Repo Health: оценка здоровья открытых репозиториев"
+license = {file = "LICENSE"}
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",
@@ -35,6 +36,9 @@ repohealth = "repohealth.cli:main"
 [build-system]
 requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+license-files = ["LICENSE", "LICENSES/MIT-legacy.txt"]
 
 [tool.setuptools.packages.find]
 include = ["repohealth*"]
