@@ -26,7 +26,7 @@ export function CategoryGrid({ categories, securityNote }: { categories: Categor
             ) : (
               <div className="text-[15px] font-semibold text-none mt-3 mb-3 flex items-center gap-1.5">
                 <NoDataIcon />
-                Нет данных
+                {c.status === "not_applicable" ? "Не применимо" : "Нет данных"}
               </div>
             )}
             <ScoreBar value={c.score} status={c.status} />

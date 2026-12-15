@@ -41,6 +41,9 @@ def verdict(total: float | None, flags: list[str], confidence: float | None = No
 
 
 FLAG_TITLES = {
+    "insufficient_evidence": "Недостаточно доказательств для общего Score и места в рейтинге",
+    "high_risk": "Открытая High-находка: действует общий потолок 69",
+    "critical_risk": "Подтверждён критический риск: действует общий потолок",
     "empty_repository": "Пустой репозиторий",
     "low_confidence": "Малый охват данных: доступно меньше трёх категорий",
     "artificial_activity": "Признаки искусственной активности",
@@ -57,6 +60,8 @@ def _round_score(value: float) -> float:
 
 def history_impact(history: list[dict[str, Any]], min_delta: float = 5.0) -> dict[str, Any] | None:
     """Выделяет заметное изменение Score и категорий между первой и последней точкой истории."""
+    if history and history[-1].get("total") is None:
+        return None
     points = [p for p in history if p.get("total") is not None]
     if points and points[-1].get("methodology_version"):
         version = points[-1]["methodology_version"]
@@ -99,10 +104,13 @@ def _assemble(repo: dict[str, Any], score: dict[str, Any] | None, snapshot: dict
             "norm": met["norm"], "norm_pct": None if met["norm"] is None else round(met["norm"] * 100),
             "contribution": met.get("contribution"), "evidence": met.get("evidence", []),
             "has_data": met["norm"] is not None,
+            "state": met.get("state", "observed" if met["norm"] is not None else "unknown"),
+            "reason": met.get("reason", ""),
         } for met in cat.get("metrics", [])]
         categories.append({
             "id": cid, "title": cat["title"], "weight": cat["weight"], "status": cat["status"],
             "score": cat["score"], "raw_score": cat.get("raw_score"), "coverage": cat.get("coverage"),
+            "lower": cat.get("lower"), "upper": cat.get("upper"),
             "reason": cat.get("reason", ""), "gates": cat.get("gates", []), "modifiers": cat.get("modifiers", []),
             "metrics": metrics,
         })
@@ -154,6 +162,7 @@ def _assemble(repo: dict[str, Any], score: dict[str, Any] | None, snapshot: dict
             "verdict": verdict(score["total"], score.get("flags") or [], score.get("confidence")),
             "flags": [{"id": f, "title": FLAG_TITLES.get(f, f)} for f in (score.get("flags") or [])],
             "formula": explanation.get("formula", ""),
+            "assessment": explanation.get("assessment") or None,
             "strengths": score.get("strengths") or [], "weaknesses": score.get("weaknesses") or [],
             "no_data": explanation.get("no_data", []),
         },

@@ -21,12 +21,22 @@ def collect_git(ctx: Context) -> CollectorResult:
     shallow = gitmod.is_shallow(repo)
     stats = GitStats(shallow=shallow, window_days=window, commits_in_window=len(commits), clone_seconds=ctx.extra.get("clone_seconds", 0.0), clone_bytes=ctx.extra.get("clone_bytes", 0))
     stats.total_commits = None if shallow else gitmod.commit_count(repo)
+    # Measure an actual file change, not an empty commit or a subjective subject.
+    candidates = [c for c in commits if c.files_changed > 0 and not c.is_merge and c.authored_at <= now]
+    if not candidates:
+        candidates = [c for c in gitmod.iter_commits(repo, max_count=1000)
+                      if c.files_changed > 0 and not c.is_merge and c.authored_at <= now]
+    stats.last_change_at = max((c.authored_at for c in candidates), default=None)
+    stats.last_change_checked = stats.last_change_at is not None
+    change_fact = fact("git.last_change_at", stats.last_change_at.isoformat() if stats.last_change_at else None,
+                       "git", ctx.url(f"/-/commits/{ctx.meta.default_branch}"))
     if not commits:
         # Возможно, история старше окна: берём последний коммит без ограничения
         last = next(iter(gitmod.iter_commits(repo, max_count=1)), None)
         if last:
             stats.last_commit_at = last.authored_at
-        return CollectorResult("git", SourceStatus.OK, stats, note="нет коммитов в окне анализа")
+        return CollectorResult("git", SourceStatus.PARTIAL if shallow else SourceStatus.OK, stats,
+                               facts=[change_fact], note="нет коммитов в окне анализа")
     commits.sort(key=lambda c: c.authored_at)
     stats.first_commit_in_window_at = commits[0].authored_at
     stats.last_commit_at = commits[-1].authored_at
@@ -95,6 +105,7 @@ def collect_git(ctx: Context) -> CollectorResult:
         share_not_burst = 1 - stats.burst_commits_365d / stats.commits_365d
         stats.activity_authenticity = round(min(1.0, 0.5 * share_meaningful + 0.2 * share_multi + 0.3 * share_not_burst), 3)
     facts = [
+        change_fact,
         fact("git.last_commit_at", stats.last_commit_at.isoformat() if stats.last_commit_at else None, "git", ctx.url(f"/-/commits/{ctx.meta.default_branch}")),
         fact("git.meaningful_commits_90d", stats.meaningful_commits_90d, "git", ctx.url(f"/-/commits/{ctx.meta.default_branch}")),
         fact("git.human_authors_365d", stats.human_authors_365d, "git", ctx.url()),

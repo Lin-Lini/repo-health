@@ -86,6 +86,8 @@
     </div>
   </div>
 
+  {% if v.score and v.score.assessment %}<p><strong>Диапазон доказательств:</strong> {{ v.score.assessment.lower }}–{{ v.score.assessment.upper }}. Score — подтверждённый минимум при достаточном охвате. {{ v.score.assessment.reasons | join("; ") }}</p>{% endif %}
+
   {% if v.impact %}
   <div class="impact">
     <div>

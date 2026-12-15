@@ -4,7 +4,8 @@ from datetime import timedelta
 from repohealth.methodology.engine import comparable_score_delta, score_snapshot
 from repohealth.recommend.engine import known_rule_ids, overrides_for_rules
 from repohealth.snapshot.models import SecurityFinding, SecurityStats
-from tests.scenarios.factory import NOW, healthy
+from tests.scenarios.factory import NOW
+from tests.scenarios.test_evidence_methodology import complete as healthy
 
 
 def test_expected_delta_matches_recomputation():
@@ -65,6 +66,7 @@ def test_recommendations_reference_facts_and_are_sorted():
     snap = healthy()
     snap.files.license_present, snap.files.license_spdx = False, None
     snap.git.bus_factor_365d = 1
+    snap.code.test_definition_files = snap.code.test_files = snap.code.test_lines = snap.tree.test_paths = 0
     res = score_snapshot(snap, now=NOW)
     assert len(res.recommendations) >= 2
     priorities = [r["priority"] for r in res.recommendations]
@@ -80,12 +82,12 @@ def test_no_recommendations_for_categories_without_data():
     snap.security = None
     snap.coverage.pop("security", None)
     res = score_snapshot(snap, now=NOW)
-    assert all(r["category"] != "security" for r in res.recommendations)
+    assert all(r["rule_id"] == "evidence.security" for r in res.recommendations if r["category"] == "security")
 
 
-def test_adding_ci_config_does_not_fake_score_gain_without_runs():
+def test_adding_ci_config_confirms_setup_but_does_not_invent_run_results():
     snap = healthy()
-    snap.files.ci_config = False
+    snap.files.ci_config = snap.files.ci_config_valid = False
     snap.ci.config_present = False
     snap.ci.runs = []
     snap.ci.pr_workflow_statuses = []
@@ -94,7 +96,45 @@ def test_adding_ci_config_does_not_fake_score_gain_without_runs():
     simulated = score_snapshot(snap, overrides=overrides_for_rules(["ci.no_config"]), now=NOW,
                                with_recommendations=False)
     assert base.categories["ci"].score == 0
-    assert simulated.categories["ci"].status == "no_data"
-    assert comparable_score_delta(base, simulated) is None
-    assert rec["expected_delta"] is None
-    assert "нужны новые данные" in rec["delta_note"]
+    assert simulated.categories["ci"].status == "ok"
+    assert simulated.raw["ci.success_rate"] is None
+    assert simulated.categories["ci"].lower == 50
+    assert simulated.categories["ci"].upper == 100
+    assert rec["expected_delta"] == comparable_score_delta(base, simulated)
+
+
+def test_readme_simulation_matches_actual_collection_and_releases_absence_gate():
+    from repohealth.collectors.files import _readme_features
+    snap = healthy()
+    snap.files.readme.present = False
+    snap.files.readme.length = 0
+    snap.files.readme.content_sections = []
+    base = score_snapshot(snap)
+    simulated = score_snapshot(snap, overrides=overrides_for_rules(["docs.readme_missing"]), with_recommendations=False)
+    snap.files.readme = _readme_features("# Parser\nParses text.\n## Usage\nparse(text)\n## Install\npip install parser\n")
+    actual = score_snapshot(snap)
+    rec = next(r for r in base.recommendations if r["rule_id"] == "docs.readme_missing")
+    assert actual.total == simulated.total > base.total
+    assert rec["expected_delta"] == round(actual.total - base.total, 1)
+
+
+def test_readme_recommendations_follow_content_not_length():
+    from repohealth.collectors.files import _readme_features
+    snap = healthy()
+    snap.files.readme = _readme_features("# Project\nText\n## Usage\n")
+    before = score_snapshot(snap)
+    assert any(r["rule_id"] == "docs.readme_sections" for r in before.recommendations)
+    snap.files.readme.length = 10000
+    after = score_snapshot(snap)
+    assert before.total == after.total
+    assert [r["rule_id"] for r in before.recommendations] == [r["rule_id"] for r in after.recommendations]
+
+
+def test_test_presence_simulation_matches_actual_evidence():
+    snap = healthy()
+    snap.code.test_definition_files = 0
+    before = score_snapshot(snap)
+    simulated = score_snapshot(snap, overrides=overrides_for_rules(["code.no_tests"]), with_recommendations=False)
+    snap.code.test_definition_files = 1
+    actual = score_snapshot(snap)
+    assert simulated.total == actual.total > before.total

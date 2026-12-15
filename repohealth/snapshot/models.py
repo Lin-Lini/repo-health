@@ -76,6 +76,8 @@ class IssueRec(BaseModel):
     closed_at: datetime | None = None
     first_response_hours: float | None = None  # первый комментарий не автора
     comments: int | None = None
+    comments_complete: bool = False  # old snapshots cannot prove an unanswered issue
+    response_checked: bool = False  # non-author, identifiable, non-bot responses checked
 
 
 class IssuesStats(BaseModel):
@@ -157,6 +159,8 @@ class ReadmeFeatures(BaseModel):
     length: int = 0
     headings: int = 0
     sections: list[str] = Field(default_factory=list)  # install/run/build/test/usage/license/contributing
+    content_detection_version: int = 0
+    content_sections: list[str] | None = None  # None: legacy detector checked headings only
     has_badges: bool = False
     has_code_blocks: bool = False
 
@@ -174,6 +178,7 @@ class FilesStats(BaseModel):
     review_config: bool = False
     branch_policy: bool = False
     ci_config: bool = False
+    ci_config_valid: bool | None = None  # content checked; None on legacy/unreadable snapshots
     dependency_manifests: list[str] = Field(default_factory=list)
     lockfiles: list[str] = Field(default_factory=list)
     lockfile_required_manifests: list[str] | None = None  # None у старых снимков без проверки подпроектов
@@ -197,6 +202,8 @@ class GitStats(BaseModel):
     commits_in_window: int = 0
     window_days: int = 730
     last_commit_at: datetime | None = None
+    last_change_at: datetime | None = None
+    last_change_checked: bool = False
     first_commit_in_window_at: datetime | None = None
     commits_90d: int = 0
     commits_365d: int = 0
@@ -230,6 +237,10 @@ class CodeStats(BaseModel):
     todo_blamed: int = 0
     todo_examples: list[dict[str, Any]] = Field(default_factory=list)
     test_files: int = 0
+    nonempty_test_files: int = 0
+    test_content_checked: bool = False
+    test_definition_files: int | None = None
+    test_detection_complete: bool = False
     test_lines: int = 0
     large_files: int = 0
     binary_files: int = 0
@@ -255,6 +266,8 @@ class SecurityStats(BaseModel):
     scanning_enabled: bool | None = None
     current_head_unverified: bool = False
     prior_open_count: int = 0
+    verified_commit_sha: str | None = None
+    open_findings_complete: bool = False
 
 
 class Snapshot(BaseModel):

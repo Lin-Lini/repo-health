@@ -50,13 +50,20 @@ def recommend(snap: Snapshot, result: ScoreResult, methodology: dict[str, Any] |
     cat = {k: v.score for k, v in result.categories.items()}
     out: list[dict[str, Any]] = []
     fact_urls = {f.key: f.url for f in snap.facts}
+    evidence_method = bool(methodology and methodology.get("aggregation") == "evidence_bounds")
     for rule in rules["rules"]:
+        if methodology and methodology.get("aggregation") == "evidence_bounds" and rule.get("diagnostic_only_v2"):
+            continue
+        if not (methodology and methodology.get("aggregation") == "evidence_bounds") and rule.get("since_version") == "2.0":
+            continue
         if result.categories.get(rule["category"], None) is None or (
             result.categories[rule["category"]].status != "ok" and not rule.get("allow_no_data")
+            and not (methodology and methodology.get("aggregation") == "evidence_bounds")
         ):
             # Исключение возможно только для факта об отсутствии актуального скана.
             continue
-        if not _eval(rule["when"], raw, norm, cat):
+        condition = rule.get("when_v2", rule["when"]) if evidence_method else rule["when"]
+        if not _eval(condition, raw, norm, cat):
             continue
         delta = None
         data_note = rule.get("delta_note", "")
@@ -87,7 +94,8 @@ def recommend(snap: Snapshot, result: ScoreResult, methodology: dict[str, Any] |
         link = rule.get("link") or ""
         branch = snap.meta.default_branch or "main"
         url = snap.meta.web_url + link.replace("{branch}", branch) if link else snap.meta.web_url
-        evidence = [{"key": k, "url": fact_urls.get(k, url)} for k in rule.get("evidence", [])]
+        evidence_keys = rule.get("evidence_v2", rule.get("evidence", [])) if evidence_method else rule.get("evidence", [])
+        evidence = [{"key": k, "url": fact_urls.get(k, url)} for k in evidence_keys]
         if link and url not in {e["url"] for e in evidence}:
             evidence.append({"key": "страница в SourceCraft", "url": url})
         out.append({

@@ -35,10 +35,9 @@ def _persist_score(session: Any, repo: m.Repository, snap_row: m.Snapshot) -> m.
     session.flush()
     for rec in result.recommendations:
         session.add(m.Recommendation(score_id=score_row.id, **rec))
-    if score_row.total is not None:
-        repo.current_score_id, repo.current_total, repo.current_confidence, repo.current_categories = score_row.id, score_row.total, score_row.confidence, score_row.categories
-        repo.current_snapshot_hash = snap_row.content_hash
-        record_point(session, repo, score_row)
+    repo.current_score_id, repo.current_total, repo.current_confidence, repo.current_categories = score_row.id, score_row.total, score_row.confidence, score_row.categories
+    repo.current_snapshot_hash = snap_row.content_hash
+    record_point(session, repo, score_row)
     return score_row
 
 
@@ -51,7 +50,8 @@ def rescore_repo(org: str, slug: str) -> dict[str, Any]:
         if not snap:
             return {"error": "no snapshot"}
         try:
-            score = _persist_score(session, repo, snap)
+            with session.begin_nested():
+                score = _persist_score(session, repo, snap)
         except Exception as exc:  # noqa: BLE001
             log.exception("rescore.repo_failed", repo=f"{org}/{slug}")
             return {"repo": f"{org}/{slug}", "error": f"{type(exc).__name__}: {exc}"}
@@ -76,7 +76,8 @@ def rescore_all(batch: int = 200) -> dict[str, int]:
                     counts["skipped"] += 1
                     continue
                 try:
-                    _persist_score(session, repo, snap)
+                    with session.begin_nested():
+                        _persist_score(session, repo, snap)
                     counts["scored"] += 1
                 except Exception:  # noqa: BLE001
                     log.exception("rescore.failed", repo=f"{repo.org_slug}/{repo.slug}")

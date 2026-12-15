@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from repohealth.db import models as m
 from repohealth.db.session import session_scope
 from repohealth.logging import get_logger
+from repohealth.public_visibility import public_scope
+from repohealth.ranking import eligible_score, score_order, score_rank
 
 log = get_logger(__name__)
 
@@ -30,28 +32,46 @@ def record_point(session: Session, repo: m.Repository, score: m.Score, now: date
                              methodology_version=score.methodology_version)
         session.add(row)
     else:
+        if row.total != score.total or row.methodology_version != score.methodology_version:
+            row.rank = None
         row.total, row.categories, row.methodology_version = score.total, categories, score.methodology_version
+    if score.total is None:
+        row.rank = None
     return row
 
 
 def refresh_ranks(now: datetime | None = None) -> int:
     """Проставляет место в рейтинге в сегодняшних точках истории. Порядок тот же, что в leaderboard:
-    Score, затем достоверность, затем свежесть активности."""
+    Одинаковый Score означает одинаковое место; версии методики не смешиваются."""
     day = _today(now)
     with session_scope() as session:
-        repos = session.scalars(
-            select(m.Repository).where(m.Repository.is_active.is_(True), m.Repository.visibility == "public", m.Repository.current_total.is_not(None))
-            .order_by(m.Repository.current_total.desc(), m.Repository.current_confidence.desc().nullslast(),
-                      m.Repository.last_updated.desc().nullslast(), m.Repository.likes_total.desc(), m.Repository.id.asc())
+        ranked = session.execute(
+            select(m.Repository, score_rank().label("place"))
+            .where(*public_scope(session), eligible_score(now)).order_by(*score_order())
         ).all()
         rows = {r.repo_id: r for r in session.scalars(select(m.ScoreHistory).where(m.ScoreHistory.day == day))}
+        for row in rows.values():
+            row.rank = None
+        # Expired snapshots must not be carried forward as today's score in
+        # portfolio history. The immutable original Score remains available.
+        from repohealth.methodology.engine import load_methodology
+        unranked = session.execute(select(m.Repository, m.Score).join(
+            m.Score, m.Score.id == m.Repository.current_score_id).where(
+                *public_scope(session), ~eligible_score(now),
+                m.Score.methodology_version == str(load_methodology()["version"]))).all()
+        for repo, score in unranked:
+            row = record_point(session, repo, score, now=now)
+            row.total, row.rank, row.categories = None, None, {}
         updated = 0
-        for rank, repo in enumerate(repos, start=1):
+        for repo, rank in ranked:
             row = rows.get(repo.id)
             if row is None:
                 score = session.get(m.Score, repo.current_score_id) if repo.current_score_id else None
                 if score is None:
                     continue
+                row = record_point(session, repo, score, now=now)
+            score = session.get(m.Score, repo.current_score_id)
+            if row.methodology_version != score.methodology_version or row.total != score.total:
                 row = record_point(session, repo, score, now=now)
             row.rank = rank
             updated += 1

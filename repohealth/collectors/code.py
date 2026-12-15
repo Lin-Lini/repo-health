@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 
 from repohealth.collectors.base import CollectorResult, Context, fact
+from repohealth.collectors.test_signals import SUPPORTED, has_test_definition
 from repohealth.snapshot.models import CodeStats, SourceStatus
 from repohealth.sourcecraft import git as gitmod
 
@@ -30,7 +31,7 @@ def collect_code(ctx: Context) -> CollectorResult:
     if not ctx.clone_path:
         return CollectorResult("code", SourceStatus.UNAVAILABLE, CodeStats(), error="клон не выполнен")
     s = ctx.settings
-    stats = CodeStats()
+    stats = CodeStats(test_content_checked=True, test_definition_files=0, test_detection_complete=True)
     lines_by_lang: Counter[str] = Counter()
     todo_by_kind: Counter[str] = Counter()
     todo_lines: dict[str, list[int]] = defaultdict(list)
@@ -39,6 +40,7 @@ def collect_code(ctx: Context) -> CollectorResult:
         if SKIP_DIRS.search(f.path):
             continue
         if f.data is None:
+            stats.truncated = True
             stats.files_skipped_large += 1
             stats.large_files += 1
             continue
@@ -57,8 +59,17 @@ def collect_code(ctx: Context) -> CollectorResult:
         if lang in CODE_LANGS:
             lines_by_lang[lang] += n_lines
             stats.code_lines += n_lines
+            if lang not in SUPPORTED:
+                stats.test_detection_complete = False
+            if is_test or lang == "Rust":
+                detected = has_test_definition(text, lang)
+                if detected is None:
+                    stats.test_detection_complete = False
+                elif detected:
+                    stats.test_definition_files += 1
             if is_test:
                 stats.test_files += 1
+                stats.nonempty_test_files += int(bool(text.strip()))
                 stats.test_lines += n_lines
             for i, line in enumerate(text.splitlines(), 1):
                 m = TODO_RE.search(line)
@@ -98,6 +109,8 @@ def collect_code(ctx: Context) -> CollectorResult:
         fact("code.todo_total", stats.todo_total, "code", ctx.url()),
         fact("code.todo_old_180d", stats.todo_old_180d, "code", ctx.url()),
         fact("code.test_files", stats.test_files, "code", ctx.url()),
+        fact("code.test_definition_files", stats.test_definition_files, "code", ctx.url()),
+        fact("code.nonempty_test_files", stats.nonempty_test_files, "code", ctx.url()),
         fact("code.lines", stats.code_lines, "code", ctx.url()),
     ]
     status = SourceStatus.PARTIAL if stats.truncated else SourceStatus.OK

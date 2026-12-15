@@ -13,8 +13,11 @@ from sqlalchemy.pool import StaticPool
 
 from repohealth.config import get_settings
 from repohealth.db import models as m
+from repohealth.methodology.engine import load_methodology
 from repohealth.portfolio import build_portfolio
 from repohealth.webhooks import already_analyzed_push, recover_webhook_pushes, verify_push
+
+VERSION = str(load_methodology()["version"])
 
 
 def test_portfolio_alert_requires_public_comparable_evidence():
@@ -29,15 +32,15 @@ def test_portfolio_alert_requires_public_comparable_evidence():
         session.add_all([
             m.Snapshot(id="snap-old", repo_id=repo.id, collected_at=now-timedelta(days=1), content_hash="old", schema_version="1", size_class="small", coverage={}, data={}),
             m.Snapshot(id="snap-new", repo_id=repo.id, collected_at=now, content_hash="new", schema_version="1", size_class="small", coverage={}, data={}),
-            m.Score(id="old", repo_id=repo.id, snapshot_id="snap-old", methodology_version="1", total=70,
+            m.Score(id="old", repo_id=repo.id, snapshot_id="snap-old", methodology_version=VERSION, total=70,
                     confidence=.8, categories={"docs": {"status": "ok", "score": 70}}, explanation={},
                     computed_at=now-timedelta(days=1)),
-            m.Score(id="new", repo_id=repo.id, snapshot_id="snap-new", methodology_version="1", total=55,
+            m.Score(id="new", repo_id=repo.id, snapshot_id="snap-new", methodology_version=VERSION, total=55,
                     confidence=.8, categories={"docs": {"status": "ok", "score": 55}}, explanation={}, computed_at=now),
             m.AnalysisRun(repo_id=repo.id, trigger="schedule", status="done", score_id="old", snapshot_id="snap-old"),
             m.AnalysisRun(repo_id=repo.id, trigger="webhook", status="done", score_id="new", snapshot_id="snap-new"),
-            m.ScoreHistory(repo_id=repo.id, day=now-timedelta(days=1), total=70, categories={}, methodology_version="1"),
-            m.ScoreHistory(repo_id=repo.id, day=now, total=55, categories={}, methodology_version="1"),
+            m.ScoreHistory(repo_id=repo.id, day=now-timedelta(days=1), total=70, categories={}, methodology_version=VERSION),
+            m.ScoreHistory(repo_id=repo.id, day=now, total=55, categories={}, methodology_version=VERSION),
         ])
         session.commit()
         result = build_portfolio(session, "team")
@@ -54,7 +57,7 @@ def test_portfolio_alert_requires_public_comparable_evidence():
         session.get(m.Score, "old").methodology_version = "0"
         session.commit()
         assert build_portfolio(session, "team")["alerts"] == []
-        session.get(m.Score, "old").methodology_version = "1"
+        session.get(m.Score, "old").methodology_version = VERSION
         session.scalar(select(m.AnalysisRun).where(m.AnalysisRun.score_id == "old")).requested_by = "user"
         session.commit()
         assert build_portfolio(session, "team")["alerts"] == []
@@ -73,7 +76,7 @@ def test_decline_notice_survives_unchanged_rescan():
             stamp = now + timedelta(days=offset)
             session.add(m.Snapshot(id=sid, repo_id="r", collected_at=stamp, content_hash=sha,
                                    schema_version="1", size_class="small", coverage={}, data={}))
-            session.add(m.Score(id=sid, repo_id="r", snapshot_id=sid, methodology_version="1", total=total,
+            session.add(m.Score(id=sid, repo_id="r", snapshot_id=sid, methodology_version=VERSION, total=total,
                                 confidence=.8, categories={"docs": {"status": "ok", "score": total}},
                                 explanation={}, computed_at=stamp))
             session.add(m.AnalysisRun(repo_id="r", trigger="schedule", status="done", score_id=sid, snapshot_id=sid))

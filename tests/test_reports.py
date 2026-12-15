@@ -18,7 +18,9 @@ from tests.scenarios.factory import NOW, healthy, na
 def view():
     snap = healthy()
     snap.files.license_present, snap.files.license_spdx = False, None  # чтобы появились рекомендации
-    snap.security = SecurityStats(source="upload", findings=[SecurityFinding(severity="critical", kind="sca", status="open")], last_scan_at=NOW)
+    snap.security = SecurityStats(source="sourcecraft_appsec", scanning_enabled=True,
+                                  verified_commit_sha=snap.meta.head_sha, open_findings_complete=True,
+                                  findings=[SecurityFinding(severity="critical", kind="sca", status="open")], last_scan_at=NOW)
     return view_from_score(snap, score_snapshot(snap, now=NOW))
 
 
@@ -169,6 +171,6 @@ def test_report_explains_confirmed_absence_of_ci():
     snap.ci.pr_workflow_statuses = []
     view = view_from_score(snap, score_snapshot(snap, now=NOW))
     md = render_markdown(view)
-    assert "Отсутствие SourceCraft CI подтверждено" in md
-    assert "Эффект пока нельзя оценить" in md
-    assert "Отсутствие SourceCraft CI подтверждено" in render_html(view)
+    assert "Диапазон по доступным доказательствам" in md
+    assert "не статистический доверительный интервал" in md
+    assert "Диапазон доказательств" in render_html(view)

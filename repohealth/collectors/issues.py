@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import re
+from datetime import UTC, datetime
+
 from repohealth.collectors.base import CollectorResult, Context, fact, parse_dt
 from repohealth.snapshot.models import IssueRec, IssuesStats, SourceStatus
+from repohealth.sourcecraft.client import ApiError
 
 STATUS_MAP = {"initial": "initial", "in_progress": "in_progress", "completed": "completed", "cancelled": "cancelled"}
 
@@ -33,17 +37,34 @@ def collect_issues(ctx: Context) -> CollectorResult:
             closed_at=closed_at,
         )
         items.append(rec)
-    # Комментарии: время первого ответа не автора. Сначала открытые, затем свежие закрытые, в пределах капа.
-    ordered = sorted(items, key=lambda r: (r.status_type in ("completed", "cancelled"), -(r.created_at.timestamp())))
+    # Collect the measured response cohort before spending the budget on young
+    # or cancelled issues. Missing comments never mean an absent response.
+    now = datetime.now(UTC)
+    def response_cohort(rec: IssueRec) -> bool:
+        age = (now - rec.created_at).total_seconds() / 86400
+        return rec.status_type != "cancelled" and 7 <= age <= 180
+    ordered = sorted(items, key=lambda r: (not response_cohort(r), -r.created_at.timestamp()))
     sampled = 0
     for rec in ordered[: s.cap_issue_comments_issues]:
-        comments = list(ctx.client.issue_comments(ctx.org, ctx.slug, rec.slug, limit=100))
+        try:
+            comments = list(ctx.client.issue_comments(ctx.org, ctx.slug, rec.slug, limit=100))
+        except ApiError:
+            continue
         sampled += 1
         rec.comments = len(comments)
+        rec.comments_complete = len(comments) < 100
+        rec.response_checked = bool(rec.author) and all(
+            (c.get("author") or {}).get("slug") and (created := parse_dt(c.get("created_at")))
+            and rec.created_at <= created <= now for c in comments
+        )
         for c in sorted(comments, key=lambda c: c.get("created_at") or ""):
-            author = (c.get("author") or {}).get("slug") or ""
+            identity = c.get("author") or {}
+            author = identity.get("slug") or ""
             created = parse_dt(c.get("created_at"))
-            if author and author != rec.author and created:
+            bot = identity.get("is_bot") or identity.get("type") in {"bot", "service_account"} or re.search(r"(?:^|[-_\[])bot(?:$|[-_\]])|\[bot\]$|^(?:assistant|appsec|code-review-agent)$", author, re.I)
+            if not author or not created:
+                rec.response_checked = False
+            if author and author != rec.author and not bot and created and rec.created_at <= created <= now:
                 rec.first_response_hours = round((created - rec.created_at).total_seconds() / 3600, 2)
                 break
     stats = IssuesStats(

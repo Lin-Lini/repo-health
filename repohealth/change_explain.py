@@ -24,6 +24,8 @@ def explain_change(
     old_available = {key for key, value in old_categories.items() if value.get("status") == "ok"}
     new_available = {key for key, value in new_categories.items() if value.get("status") == "ok"}
     comparable = old_available == new_available and before.total is not None and after.total is not None
+    comparable = comparable and ((before.explanation or {}).get("assessment", {}).get("basis")
+                                 == (after.explanation or {}).get("assessment", {}).get("basis"))
 
     category_changes: list[dict[str, Any]] = []
     for key in old_categories.keys() | new_categories.keys():

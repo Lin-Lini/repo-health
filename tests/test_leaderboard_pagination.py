@@ -9,7 +9,25 @@ from sqlalchemy.orm import Session
 
 from repohealth.api.main import compare, leaderboard, leaderboard_count
 from repohealth.db import models as m
+from repohealth.methodology.engine import load_methodology
 
+
+def seed_scores(session):
+    """Give scored catalog fixtures a real current-version score row."""
+    session.flush()
+    for repo in session.query(m.Repository).all():
+        if repo.current_total is None or repo.current_score_id:
+            continue
+        snapshot = m.Snapshot(repo_id=repo.id, collected_at=datetime.now(UTC), content_hash=repo.id,
+                              schema_version="1", size_class="small", coverage={}, data={})
+        session.add(snapshot)
+        session.flush()
+        score = m.Score(repo_id=repo.id, snapshot_id=snapshot.id, total=repo.current_total,
+                        confidence=repo.current_confidence or 1, categories={}, explanation={},
+                        methodology_version=str(load_methodology()["version"]))
+        session.add(score)
+        session.flush()
+        repo.current_score_id = score.id
 
 def test_leaderboard_count_matches_filtered_pages():
     engine = create_engine("sqlite+pysqlite:///:memory:")
@@ -25,6 +43,7 @@ def test_leaderboard_count_matches_filtered_pages():
             m.Repository(id="hidden", org_slug="demo", slug="private", web_url="https://example.invalid/private",
                          visibility="private", is_active=False, language="Python", current_total=90),
         ])
+        seed_scores(session)
         session.commit()
 
         filters = dict(language="Python", include_unscored=False, min_confidence=0.0,
@@ -50,6 +69,7 @@ def test_filtered_leaderboard_preserves_global_place():
             m.Repository(id="b", org_slug="demo", slug="python", web_url="https://example.invalid/python",
                          visibility="public", is_active=True, language="Python", current_total=85),
         ])
+        seed_scores(session)
         session.commit()
         filtered = leaderboard(session, language="Python", include_unscored=False, min_confidence=0,
                                with_ci=None, security_status=None, q=None, sort="score", page=1, page_size=50)
@@ -69,6 +89,7 @@ def test_leaderboard_search_treats_like_wildcards_as_literal_name_characters():
                          web_url="https://example.invalid/myXrepo", visibility="public", is_active=True,
                          current_total=50),
         ])
+        seed_scores(session)
         session.commit()
         filters = dict(language=None, include_unscored=False, min_confidence=0.0,
                        with_ci=None, security_status=None, q="my_repo")
@@ -89,12 +110,13 @@ def test_leaderboard_delta_starts_at_current_methodology_version():
             repo,
             m.Snapshot(id="snap", repo_id="one", collected_at=today, content_hash="x", schema_version="1",
                        size_class="small", coverage={"tree": {"status": "ok"}}, data={}),
-            m.Score(id="score", repo_id="one", snapshot_id="snap", methodology_version="1.2", total=70,
+            m.Score(id="score", repo_id="one", snapshot_id="snap", methodology_version=str(load_methodology()["version"]), total=70,
                     confidence=0.69, coverage_pct=50, categories={"ci": {"status": "ok", "score": 0}},
                     explanation={"raw": {"ci.config_present": False}}),
             m.ScoreHistory(repo_id="one", day=today - timedelta(days=10), total=85, rank=1,
                            categories={}, methodology_version="1.1"),
         ])
+        seed_scores(session)
         session.commit()
         filters = dict(language=None, include_unscored=False, min_confidence=0.0,
                        with_ci=None, security_status=None, q=None, sort="score", page=1, page_size=50)
@@ -104,7 +126,8 @@ def test_leaderboard_delta_starts_at_current_methodology_version():
         assert leaderboard_count(session, **count_filters, with_ci=True) == {"total": 0}
         assert leaderboard_count(session, **count_filters, with_ci=False) == {"total": 1}
         session.add(m.ScoreHistory(repo_id="one", day=today - timedelta(days=2), total=75, rank=1,
-                                   categories={}, methodology_version="1.2"))
+                                   categories={}, methodology_version=str(load_methodology()["version"])))
+        seed_scores(session)
         session.commit()
         assert leaderboard(session, **filters)[0].score_delta_30d == -5
     engine.dispose()
@@ -155,6 +178,7 @@ def test_compare_uses_only_shared_categories_and_rejects_mixed_versions():
                     confidence=0.69, categories=categories_a, explanation={}),
             second_score,
         ])
+        seed_scores(session)
         session.commit()
 
         basis = compare(session, repos="demo/a,demo/b")["common_basis"]
@@ -164,6 +188,7 @@ def test_compare_uses_only_shared_categories_and_rejects_mixed_versions():
         assert basis["scores"] == {"a": 73.4, "b": 69.8}
 
         second_score.methodology_version = "1.4"
+        seed_scores(session)
         session.commit()
         assert compare(session, repos="demo/a,demo/b")["common_basis"]["status"] == "unavailable"
     engine.dispose()

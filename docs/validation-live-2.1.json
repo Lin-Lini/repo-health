@@ -1,0 +1,93 @@
+{
+  "repo": "repo-health-team/repo-health-demo",
+  "methodology_version": "2.1",
+  "total": null,
+  "coverage_pct": 72.2,
+  "bounds": [
+    70.0,
+    97.8
+  ],
+  "sources": {
+    "issues": {
+      "status": "not_applicable",
+      "note": "в репозитории нет issues",
+      "error": ""
+    },
+    "pulls": {
+      "status": "ok",
+      "note": "",
+      "error": ""
+    },
+    "releases": {
+      "status": "not_applicable",
+      "note": "нет релизов и тегов",
+      "error": ""
+    },
+    "tree": {
+      "status": "ok",
+      "note": "",
+      "error": ""
+    },
+    "files": {
+      "status": "ok",
+      "note": "git",
+      "error": ""
+    },
+    "ci": {
+      "status": "ok",
+      "note": "",
+      "error": ""
+    },
+    "git": {
+      "status": "ok",
+      "note": "",
+      "error": ""
+    },
+    "code": {
+      "status": "partial",
+      "note": "просканировано 213 файлов (усечено)",
+      "error": ""
+    },
+    "security": {
+      "status": "not_applicable",
+      "note": "последнее сканирование SourceCraft AppSec относится к другому коммиту",
+      "error": ""
+    }
+  },
+  "security_verified": false,
+  "categories": {
+    "security": {
+      "score": null,
+      "coverage": 0.0,
+      "status": "no_data"
+    },
+    "code_health": {
+      "score": 100.0,
+      "coverage": 1.0,
+      "status": "ok"
+    },
+    "activity": {
+      "score": 91.6,
+      "coverage": 1.0,
+      "status": "ok"
+    },
+    "docs": {
+      "score": 94.4,
+      "coverage": 1.0,
+      "status": "ok"
+    },
+    "ci": {
+      "score": 98.3,
+      "coverage": 1.0,
+      "status": "ok"
+    },
+    "issues": {
+      "score": null,
+      "coverage": 0.0,
+      "status": "not_applicable"
+    }
+  },
+  "collected_at": "2026-10-15T17:27:25.293164Z",
+  "head_sha": "06ca17cfac72a9ed4aad4819f2c262ae24b9c7cc",
+  "scope": "read-only full collection of current private demo; aggregate results only"
+}

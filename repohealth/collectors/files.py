@@ -61,9 +61,44 @@ SECTION_PATTERNS = {
 
 
 def _readme_features(text: str) -> ReadmeFeatures:
-    f = ReadmeFeatures(present=True, length=len(text))
+    f = ReadmeFeatures(present=True, length=len(text), content_detection_version=2)
     f.headings = len(re.findall(r"^#{1,6}\s", text, re.M))
     f.sections = [name for name, pat in SECTION_PATTERNS.items() if pat.search(text)]
+    # Ignore headings inside fenced examples and HTML comments. Preserve the
+    # example's body as usage content, but do not let it create new sections.
+    cleaned = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    cleaned = re.sub(r"(?m)^([^\n]+)\n(?:={3,}|-{3,})\s*$", r"# \1", cleaned)
+    lines, fence = [], None
+    for line in cleaned.splitlines():
+        marker = re.match(r"^\s{0,3}(`{3,}|~{3,})", line)
+        if marker:
+            token = marker[1]
+            if fence is None:
+                fence = token
+            elif token[0] == fence[0] and len(token) >= len(fence):
+                fence = None
+            lines.append("")
+        else:
+            lines.append("    " + line if fence else line)
+    cleaned = "\n".join(lines)
+    headings = list(re.finditer(r"^#{1,6}\s+[^\n]*", cleaned, re.M))
+    f.content_sections = []
+    intro = cleaned[:headings[0].start()] if headings else cleaned
+    if re.search(r"[^\W_]", re.sub(r"!\[[^\]]*\]\([^)]*\)", "", intro)):
+        f.content_sections.append("description")
+    for index, heading in enumerate(headings):
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(cleaned)
+        body = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", cleaned[heading.end():end])
+        if not re.search(r"[^\W_]", body):
+            continue
+        names = [name for name, pattern in SECTION_PATTERNS.items()
+                 if name != "description" and pattern.search(heading.group())]
+        f.content_sections.extend(names)
+        if (index == 0 and heading.group().startswith("# ") and not names) or re.search(
+            r"overview|about|description|обзор|описание|о проекте", heading.group(), re.I
+        ):
+            f.content_sections.append("description")
+    f.content_sections = sorted(set(f.content_sections))
     f.has_badges = bool(re.search(r"!\[[^\]]*\]\([^)]*(badge|shields\.io|svg)", text, re.I))
     f.has_code_blocks = "```" in text
     if "run" not in f.sections and re.search(r"```(bash|sh|shell|console)?\s*\n\s*(docker|make|npm|pip|python|go run|cargo run|yarn|pnpm)", text, re.I):
@@ -76,10 +111,24 @@ def _parse_ci_config(text: str) -> dict:
         cfg = yaml.safe_load(text) or {}
     except yaml.YAMLError:
         return {"workflows": [], "triggers": [], "invalid": True}
-    workflows = list((cfg.get("workflows") or {}).keys()) if isinstance(cfg.get("workflows"), dict) else []
+    if not isinstance(cfg, dict):
+        return {"workflows": [], "triggers": [], "invalid": True}
+    workflows = [name for name, workflow in (cfg.get("workflows") or {}).items()
+                 if isinstance(name, str) and isinstance(workflow, dict) and isinstance(workflow.get("tasks"), (list, dict)) and workflow["tasks"]
+                 ] if isinstance(cfg.get("workflows"), dict) else []
     on_block = cfg.get("on") if "on" in cfg else cfg.get(True)  # PyYAML читает ключ on как булево True
-    triggers = list(on_block.keys()) if isinstance(on_block, dict) else []
-    return {"workflows": workflows, "triggers": triggers, "invalid": False}
+    def referenced(value, depth=0):
+        if depth > 8:  # YAML aliases can be recursive.
+            return []
+        if isinstance(value, str):
+            return [value]
+        if isinstance(value, list):
+            return [name for item in value for name in referenced(item, depth + 1)]
+        if isinstance(value, dict):
+            return referenced(value.get("workflows"), depth + 1)
+        return []
+    triggers = [event for event, value in on_block.items() if set(referenced(value)) & set(workflows)] if isinstance(on_block, dict) else []
+    return {"workflows": workflows, "triggers": triggers, "invalid": not bool(workflows)}
 
 
 def _dependency_files(paths: set[str]) -> tuple[list[str], list[str], list[str], list[str]]:
@@ -146,7 +195,7 @@ def collect_files(ctx: Context) -> CollectorResult:
     readme_name = present(README_NAMES)
     if readme_name:
         text = read_text(readme_name)
-        stats.readme = _readme_features(text) if text.strip() else ReadmeFeatures(present=True, length=0)
+        stats.readme = _readme_features(text) if text.strip() else ReadmeFeatures(present=True, length=0, content_sections=[], content_detection_version=2)
         stats.readme_readable = readme_name not in unreadable
     license_name = present(LICENSE_NAMES)
     if license_name:
@@ -166,8 +215,10 @@ def collect_files(ctx: Context) -> CollectorResult:
     if stats.ci_config:
         ci_text = read_text(".sourcecraft/ci.yaml")
         ctx.extra["ci_config"] = None if ".sourcecraft/ci.yaml" in unreadable else _parse_ci_config(ci_text)
+        stats.ci_config_valid = None if ctx.extra["ci_config"] is None else not ctx.extra["ci_config"]["invalid"]
     else:
         ctx.extra["ci_config"] = {} if stats.inventory_complete else None
+        stats.ci_config_valid = False if stats.inventory_complete else None
     stats.dependency_manifests, stats.lockfiles, stats.lockfile_required_manifests, stats.unlocked_manifests = _dependency_files(paths)
     stats.run_instructions = present(RUN_FILES) is not None or "run" in stats.readme.sections or "install" in stats.readme.sections
     project_paths = {p for p in paths if not (set(PurePosixPath(p).parts[:-1]) & IGNORED_PROJECT_DIRS)}
@@ -185,11 +236,13 @@ def collect_files(ctx: Context) -> CollectorResult:
     if unreadable:
         stats.inventory_complete = False
     facts = [
-        fact("files.readme", {"present": stats.readme.present, "length": stats.readme.length, "sections": stats.readme.sections}, "files",
+        fact("files.readme", {"present": stats.readme.present, "length": stats.readme.length, "sections": stats.readme.sections, "content_sections": stats.readme.content_sections, "content_detection_version": stats.readme.content_detection_version}, "files",
              ctx.url(f"/-/blob/{ctx.meta.default_branch}/{readme_name}") if readme_name else ctx.url()),
         fact("files.license", {"present": stats.license_present, "spdx": stats.license_spdx}, "files", ctx.url()),
         fact("files.ci_config", stats.ci_config, "files",
              ctx.url(f"/-/blob/{ctx.meta.default_branch}/.sourcecraft/ci.yaml") if stats.ci_config else ctx.url()),
+        fact("files.ci_config_valid", {"valid": stats.ci_config_valid, "triggers": (ctx.extra.get("ci_config") or {}).get("triggers", [])}, "files",
+             ctx.url(f"/-/blob/{ctx.meta.default_branch}/.sourcecraft/ci.yaml")),
         fact("files.practices", {"contributing": stats.contributing, "codeowners": stats.codeowners, "changelog": stats.changelog, "security_md": stats.security_md, "review_config": stats.review_config, "branch_policy": stats.branch_policy}, "files", ctx.url()),
         fact("files.dependencies", {"manifests": stats.dependency_manifests, "lockfiles": stats.lockfiles, "unlocked": stats.unlocked_manifests}, "files", ctx.url()),
         fact("files.tooling", {"linters": stats.linters, "editorconfig": stats.editorconfig}, "files", ctx.url()),

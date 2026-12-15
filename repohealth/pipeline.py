@@ -130,7 +130,15 @@ def build_snapshot(client: SourceCraftClient, meta: RepoMeta, kind: str, setting
                                       host=settings.sc_git_host, shallow_since=shallow_since, timeout=settings.git_clone_timeout_s)
             ctx.clone_path, ctx.clone_shallow = clone.path, clone.shallow
             ctx.extra["clone_seconds"], ctx.extra["clone_bytes"] = clone.seconds, clone.size_bytes
-            meta.head_sha = meta.head_sha or clone.head_sha
+            previous_head = meta.head_sha
+            meta.head_sha = clone.head_sha
+            if previous_head != meta.head_sha:
+                # The branch can move between the metadata read and the clone.
+                # Never combine a different tree with code and AppSec on this SHA.
+                ctx.extra.pop("tree_paths", None)
+                results["tree"] = run_collector("tree", collect_tree, ctx)
+                ctx.extra["tree_status"] = results["tree"].status
+                tree_files = results["tree"].data.files if results["tree"].data else None
         except gitmod.GitError as exc:
             results["git"] = CollectorResult("git", SourceStatus.UNAVAILABLE, error=str(exc)[:300])
             results["code"] = CollectorResult("code", SourceStatus.UNAVAILABLE, error="клон не выполнен")
@@ -158,6 +166,7 @@ def build_snapshot(client: SourceCraftClient, meta: RepoMeta, kind: str, setting
     git_commits = snap.git.total_commits if snap.git else None
     snap.size_class = size_class(tree_files, git_commits,
                                  max(ctx.extra.get("clone_bytes", 0), (meta.counters or {}).get("size_bytes", 0)), settings)
+    snap.collected_at = datetime.now(UTC)
     return snap
 
 
@@ -285,14 +294,14 @@ def analyze_repository(org: str, slug: str, trigger: str = "cli", requested_by: 
             session.add(score_row)
             session.flush()
             run.score_id = score_row.id
-            if shared_result and meta.visibility == "public" and score_row.total is not None:
+            if shared_result and meta.visibility == "public":
                 repo.current_score_id = score_row.id
                 repo.current_total, repo.current_confidence, repo.current_categories = score_row.total, score_row.confidence, score_row.categories
                 repo.current_snapshot_hash = content_hash
             total = score_row.total
             for rec in score_payload.recommendations:
                 session.add(m.Recommendation(score_id=score_row.id, **rec))
-            if shared_result and meta.visibility == "public" and score_row.total is not None:
+            if shared_result and meta.visibility == "public":
                 record_point(session, repo, score_row)
     outcome = AnalysisOutcome(run_id, repo_id, "partial" if partial else "done", kind, content_hash, unchanged, total, time.monotonic() - t_start, statuses)
     log.info("analysis.done", repo=f"{org}/{slug}", **{k: v for k, v in outcome.__dict__.items() if k != "coverage"}, coverage=statuses)

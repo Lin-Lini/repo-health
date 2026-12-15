@@ -8,7 +8,7 @@ from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, Respo
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -21,6 +21,7 @@ from repohealth.db import models as m
 from repohealth.db.session import get_sessionmaker
 from repohealth.logging import configure_logging
 from repohealth.public_visibility import public_scope, verify_public_repo
+from repohealth.ranking import eligible_score, score_order, score_rank
 from repohealth.views import CATEGORY_ORDER, build_repo_view, personal_history
 
 configure_logging()
@@ -93,8 +94,7 @@ def _summary(r: m.Repository, rank: int | None = None) -> RepoSummary:
 
 def _global_score_order():
     """One stable order for current places, history, and filtered views."""
-    return (m.Repository.current_total.desc(), m.Repository.current_confidence.desc().nullslast(),
-            m.Repository.last_updated.desc().nullslast(), m.Repository.likes_total.desc(), m.Repository.id.asc())
+    return score_order()
 
 
 def _repo_or_404(session: Session, org: str, slug: str, request: Request | None = None) -> m.Repository:
@@ -140,14 +140,14 @@ def stats(session: DB) -> dict:
     settings = get_settings()
     public = public_scope(session)
     total = session.scalar(select(func.count()).select_from(m.Repository).where(*public))
-    scored = session.scalar(select(func.count()).select_from(m.Repository).where(*public, m.Repository.current_total.is_not(None)))
+    scored = session.scalar(select(func.count()).select_from(m.Repository).where(*public, eligible_score()))
     by_tier = dict(session.execute(select(m.Repository.tier, func.count()).where(*public).group_by(m.Repository.tier)).all())
     runs_24h = dict(session.execute(
         select(m.AnalysisRun.status, func.count()).join(m.Repository, m.Repository.id == m.AnalysisRun.repo_id)
         .where(*public, m.AnalysisRun.requested_by.is_(None),
                m.AnalysisRun.created_at > datetime.now(UTC) - timedelta(hours=24)).group_by(m.AnalysisRun.status)
     ).all())
-    avg = session.scalar(select(func.avg(m.Repository.current_total)).where(*public, m.Repository.current_total.is_not(None)))
+    avg = session.scalar(select(func.avg(m.Repository.current_total)).where(*public, eligible_score()))
     last_complete = session.scalar(select(m.DiscoveryRun.finished_at).where(m.DiscoveryRun.status == "completed")
         .order_by(m.DiscoveryRun.finished_at.desc()).limit(1))
     latest_discovery = session.scalar(select(m.DiscoveryRun).order_by(m.DiscoveryRun.started_at.desc()).limit(1))
@@ -277,8 +277,10 @@ def _leaderboard_statement(session: Session, language: str | None, include_unsco
                            with_ci: bool | None, security_status: str | None, q: str | None):
     """Keep the list and its pagination count on exactly the same filters."""
     stmt = select(m.Repository).where(*public_scope(session))
-    if not include_unscored:
-        stmt = stmt.where(m.Repository.current_total.is_not(None))
+    if include_unscored:
+        stmt = stmt.where(or_(m.Repository.current_total.is_(None), eligible_score()))
+    else:
+        stmt = stmt.where(eligible_score())
     if min_confidence > 0:
         stmt = stmt.where(m.Repository.current_confidence >= min_confidence)
     if language:
@@ -339,7 +341,7 @@ def leaderboard(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
 ) -> list[RepoSummary]:
-    """Рейтинг здоровья. Здоровье — главный фактор: лайки только вторичная сортировка и отдельная колонка."""
+    """Рейтинг здоровья. Score определяет место; одинаковые баллы делят позицию. Лайки доступны отдельной сортировкой."""
     stmt = _leaderboard_statement(session, language, include_unscored, min_confidence, with_ci, security_status, q)
     order = {
         "score": _global_score_order(),
@@ -350,8 +352,8 @@ def leaderboard(
     rank_map: dict[str, int] = {}
     if sort == "score" and rows:
         global_ranks = (select(m.Repository.id.label("repo_id"),
-                               func.row_number().over(order_by=_global_score_order()).label("place"))
-                        .where(*public_scope(session), m.Repository.current_total.is_not(None)).subquery())
+                               score_rank().label("place"))
+                        .where(*public_scope(session), eligible_score()).subquery())
         rank_map = dict(session.execute(select(global_ranks.c.repo_id, global_ranks.c.place)
                                         .where(global_ranks.c.repo_id.in_([r.id for r in rows]))).all())
     out = [_summary(r, rank_map.get(r.id)) for r in rows]
@@ -382,7 +384,7 @@ def leaderboard(
 @app.get("/api/v1/languages", tags=["Рейтинг"])
 def languages(session: DB) -> list[dict]:
     rows = session.execute(
-        select(m.Repository.language, func.count()).where(*public_scope(session), m.Repository.current_total.is_not(None))
+        select(m.Repository.language, func.count()).where(*public_scope(session), eligible_score())
         .group_by(m.Repository.language).order_by(func.count().desc())
     ).all()
     return [{"language": lang or "none", "count": n} for lang, n in rows]
@@ -432,6 +434,8 @@ def _common_comparison_basis(repos: list[m.Repository], versions: list[str | Non
         return {"status": "unavailable", "reason": "Сначала нужен Score для каждого проекта."}
     if len(set(versions)) != 1 or versions[0] is None:
         return {"status": "unavailable", "reason": "Проекты оценены разными версиями методики."}
+    if versions[0] and versions[0].split(".")[0] == "2":
+        return {"status": "unavailable", "reason": "Эта методика сравнивает диапазоны и подтверждённые минимумы. Пересчёт по пересечению категорий скрывал бы неизвестные данные."}
     evaluated = [
         {cid for cid in CATEGORY_ORDER if (repo.current_categories or {}).get(cid, {}).get("status") == "ok"
          and (repo.current_categories or {}).get(cid, {}).get("score") is not None}
@@ -645,7 +649,8 @@ def badge(org: str, slug: str, session: DB, label: Annotated[str, Query(max_leng
                                               m.Repository.visibility == "public", m.Repository.is_active.is_(True)))
     if repo is not None:
         verify_public_repo(session, repo)
-    svg = score_badge(repo.current_total if repo else None, label=label,
+    current = repo is not None and session.scalar(select(eligible_score()).select_from(m.Repository).where(m.Repository.id == repo.id))
+    svg = score_badge(repo.current_total if current else None, label=label,
                       link=f"{get_settings().public_base_url}/repo/{org}/{slug}")
     return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 

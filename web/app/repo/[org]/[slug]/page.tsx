@@ -178,8 +178,15 @@ function MetricsTable({ category, facts }: { category: Category; facts: Fact[] }
 }
 
 function ScoreFormula({ score, categories }: { score: NonNullable<RepoView["score"]>; categories: Category[] }) {
-  const included = categories.filter((category) => category.status === "ok" && category.score !== null);
-  const excluded = categories.filter((category) => category.status !== "ok" || category.score === null);
+  const evidence = Boolean(score.assessment);
+  const included = categories.filter((category) => evidence
+    ? category.status !== "not_applicable"
+    : category.status === "ok" && category.score !== null);
+  const excluded = categories.filter((category) => evidence
+    ? category.status === "not_applicable"
+    : category.status !== "ok" || category.score === null);
+  const value = (category: Category) => evidence ? category.lower ?? 0 : category.score;
+  const capped = score.assessment?.risks.some((risk) => score.total === risk.cap) ?? false;
   if (!included.length || score.total === null) return null;
   const totalWeight = included.reduce((sum, category) => sum + category.weight, 0);
 
@@ -194,19 +201,20 @@ function ScoreFormula({ score, categories }: { score: NonNullable<RepoView["scor
             {included.map((category, index) => (
               <span className="score-formula-term" key={category.id}>
                 {index > 0 && <span className="score-formula-plus">+</span>}
-                <span title={`${category.title}: ${category.score} балла, вес ${category.weight}%`}>
-                  {fmtScore(category.score)} <span className="score-formula-times">×</span> {Math.round(category.weight)}
+                <span title={`${category.title}: ${value(category)} балла, вес ${category.weight}%`}>
+                  {fmtScore(value(category))} <span className="score-formula-times">×</span> {Math.round(category.weight)}
                 </span>
               </span>
             ))}
           </span>
-          <span className="score-formula-denominator">{Math.round(totalWeight)} <span>сумма весов оценённых категорий</span></span>
+          <span className="score-formula-denominator">{Math.round(totalWeight)} <span>сумма весов {evidence ? "применимых" : "оценённых"} категорий</span></span>
         </span>
-        <span className="score-formula-operator" aria-hidden="true">=</span>
+        <span className="score-formula-operator" aria-hidden="true">{capped ? "≥" : "="}</span>
         <strong className="score-formula-result" aria-hidden="true">{fmtScore(score.total)}</strong>
       </div>
-      {excluded.length > 0 && <p className="score-formula-note">
-        Без данных: {excluded.map((category) => category.title).join(", ")}. Их вес не входит в знаменатель.
+      {(excluded.length > 0 || capped) && <p className="score-formula-note">
+        {excluded.length > 0 && <>{evidence ? "Не применимо" : "Без данных"}: {excluded.map((category) => category.title).join(", ")}. Их вес не входит в знаменатель. </>}
+        {capped && <>Ограничение риска: {score.assessment?.risks.map((risk) => `${risk.title} — не выше ${risk.cap}`).join("; ")}.</>}
       </p>}
     </div>
   );
@@ -263,8 +271,8 @@ function DecisionPanel({
   slug: string;
 }) {
   const known = categories.filter((c) => c.status === "ok" && c.score !== null);
-  const weakest = [...known].sort((a, b) => (a.score ?? 101) - (b.score ?? 101))[0] ?? null;
-  const missing = categories.filter((c) => c.status !== "ok" || c.score === null);
+  const weakest = known.filter((c) => c.upper == null || c.upper < 70).sort((a, b) => (a.score ?? 101) - (b.score ?? 101))[0] ?? null;
+  const missing = categories.filter((c) => c.status !== "not_applicable" && (c.status !== "ok" || c.score === null));
   const primary = recommendations[0] ?? null;
   const confidence = score ? Math.round(score.confidence * 100) : null;
 
@@ -342,7 +350,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
   const earlierHistory = score?.methodology_version
     ? history.filter((point) => point.methodology_version !== score.methodology_version && point.total !== null)
     : [];
-  const movement = comparableHistory.length > 1
+  const movement = comparableHistory.length > 1 && comparableHistory.at(-1)?.total != null && comparableHistory[0]?.total != null
     ? Math.round(((comparableHistory.at(-1)?.total ?? 0) - (comparableHistory[0]?.total ?? 0)) * 10) / 10
     : null;
   const facts = (snapshot?.facts ?? []).filter((f: Fact) => f.value !== null && f.value !== undefined);
@@ -397,7 +405,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
             <div className="text-[19px] font-semibold">{score?.verdict ?? "Анализ не выполнен"}</div>
             {score && (
               <div className="text-muted text-[13px] mt-1">
-                Охват данных <b className="text-ink">{Math.round(score.confidence * 100)}%</b>: в расчёт вошли категории с таким суммарным весом. Остальные категории не повлияли на Score
+                Охват данных <b className="text-ink">{Math.round(score.confidence * 100)}%</b>: доля веса применимых проверок с известным результатом
                 {noDataCount > 0 && <> · метрик без данных: {noDataCount}</>}.
               </div>
             )}
@@ -406,7 +414,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
             {[
               { label: "Последняя активность", value: relativeDays(repo.last_updated) },
               { label: "Оценки сообщества", value: repo.likes || "—" },
-              { label: "Метрик с данными", value: score ? `${score.coverage_pct}%` : "—" },
+              { label: "Охват проверок", value: score ? `${score.coverage_pct}%` : "—" },
               { label: "Данные обновлены", value: relativeDays(snapshot?.collected_at ?? repo.last_analyzed_at) },
             ].map((x) => (
               <div key={x.label}>
@@ -567,7 +575,7 @@ export default async function RepoPage({ params }: { params: Promise<{ org: stri
                     <div className="card overflow-hidden">
                       <div className="px-4 py-3 bg-surface-2 border-b border-line font-medium flex items-center gap-2">
                         <NoDataIcon className="text-none" />
-                        Нет данных — эти показатели вне расчёта Score
+                        Нет данных — результат этих проверок неизвестен
                       </div>
                       <table className="tbl">
                         <tbody>

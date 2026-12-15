@@ -45,8 +45,8 @@ def healthy(**overrides) -> Snapshot:
                         first_response_hours=10.0, comments=1, labels=1, assignee="dev") for i in range(3)]
     pulls = [PullRec(slug=str(i), status="merged", author=f"dev{i % 3}", created_at=d - timedelta(days=5 + i * 7), updated_at=d - timedelta(days=4 + i * 7),
                      merged_by="lead", reviewers=1, approvals=1, comments=2, appsec_comments=0, ci_workflows=[{"workflow": "ci", "status": "success", "disabled": False}]) for i in range(12)]
-    runs = [RunRec(slug=str(i), status="success", event_type="push", created_at=d - timedelta(days=i), started_at=d - timedelta(days=i),
-                   finished_at=d - timedelta(days=i) + timedelta(minutes=6), workflows=["ci"]) for i in range(20)]
+    runs = [RunRec(slug=str(i), status="success", event_type="push", created_at=d - timedelta(days=i, minutes=10), started_at=d - timedelta(days=i, minutes=10),
+                   finished_at=d - timedelta(days=i, minutes=10) + timedelta(minutes=6), workflows=["ci"]) for i in range(20)]
     snap = Snapshot(
         collected_at=d,
         meta=RepoMeta(id="h", org="org", slug="healthy", web_url="https://sourcecraft.dev/org/healthy", description="A well maintained library for parsing things", language="Python"),
@@ -65,6 +65,19 @@ def healthy(**overrides) -> Snapshot:
         security=SecurityStats(source="upload", findings=[SecurityFinding(severity="low", kind="sast", status="resolved", resolved_at=d - timedelta(days=10))], last_scan_at=d - timedelta(days=1)),
         size_class="medium",
     )
+    snap.files.readme.content_detection_version = 2
+    snap.files.readme.content_sections = list(snap.files.readme.sections)
+    snap.code.nonempty_test_files = snap.code.test_files
+    snap.code.test_content_checked = True
+    snap.code.test_definition_files = snap.code.test_files
+    snap.code.test_detection_complete = True
+    snap.files.ci_config_valid = snap.files.ci_config
+    snap.meta.head_sha = "fixture-head"
+    snap.security.scanning_enabled = True
+    snap.security.verified_commit_sha = snap.meta.head_sha
+    snap.security.open_findings_complete = True
+    snap.git.last_change_at = snap.git.last_commit_at
+    snap.git.last_change_checked = True
     for k, v in overrides.items():
         setattr(snap, k, v)
     return snap

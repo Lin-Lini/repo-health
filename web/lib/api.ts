@@ -70,9 +70,13 @@ export interface Metric {
   contribution: number | null;
   evidence: string[];
   has_data: boolean;
+  state?: string;
+  reason?: string;
 }
 
 export interface Category {
+  lower?: number | null;
+  upper?: number | null;
   id: string;
   title: string;
   weight: number;
@@ -158,6 +162,7 @@ export interface RepoView {
     methodology_version: string;
     computed_at: string | null;
     verdict: string;
+    assessment?: {lower: number | null; upper: number | null; eligible: boolean; reasons: string[]; risks: {id: string; title: string; cap: number}[]} | null;
     flags: { id: string; title: string }[];
     formula: string;
     strengths: { id: string; title: string; raw: unknown; unit: string; display: string; text: string; norm: number }[];

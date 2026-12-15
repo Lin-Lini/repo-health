@@ -1,0 +1,331 @@
+{
+  "sampling": "purposive snapshot replay; no independent quality labels",
+  "results": [
+    {
+      "repo": "alexeylcp/lucx-ui",
+      "collected_at": "2026-10-14T15:39:29.882918+00:00",
+      "source_hash": null,
+      "replay_hash": "241c91fb647e2687ad7441b884afaf8812d529763d7d1df05005d8f40affbeee",
+      "legacy": 87.9,
+      "current": null,
+      "lower": 58.3,
+      "upper": 97.2,
+      "coverage": 61.1,
+      "reasons": [
+        "охват 61% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ],
+      "weight_sensitivity": {
+        "equal": {
+          "lower": 66.6,
+          "upper": 96.6,
+          "eligible": false
+        },
+        "legacy": {
+          "lower": 68.6,
+          "upper": 96.7,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "repo": "balabza/lisa-mipra-cubes-showcase",
+      "collected_at": "2026-10-12T04:10:24.862376+00:00",
+      "source_hash": null,
+      "replay_hash": "68e123185dbee5922741c59468e2546107231ff1301d87b3a4abc581e5bc2ceb",
+      "legacy": 81.4,
+      "current": null,
+      "lower": 53.0,
+      "upper": 91.9,
+      "coverage": 61.1,
+      "reasons": [
+        "охват 61% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ],
+      "weight_sensitivity": {
+        "equal": {
+          "lower": 61.3,
+          "upper": 91.3,
+          "eligible": false
+        },
+        "legacy": {
+          "lower": 62.6,
+          "upper": 90.7,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "repo": "glike35/universal-datetime-picker",
+      "collected_at": "2026-10-13T00:40:25.680802+00:00",
+      "source_hash": null,
+      "replay_hash": "fd26cef70e8a7fc2e35105417fdf488876e3d3fd3f9701aa71e0d42a0ba9a374",
+      "legacy": 81.4,
+      "current": null,
+      "lower": 56.1,
+      "upper": 95.0,
+      "coverage": 61.1,
+      "reasons": [
+        "охват 61% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ],
+      "weight_sensitivity": {
+        "equal": {
+          "lower": 63.4,
+          "upper": 93.4,
+          "eligible": false
+        },
+        "legacy": {
+          "lower": 65.3,
+          "upper": 93.5,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "repo": "lct-hackaton-2026/case-13-field-engineer-routing-team-22",
+      "collected_at": "2026-10-15T13:19:37.506652+00:00",
+      "source_hash": null,
+      "replay_hash": "2981904d7ba4bf8290501a04b310b5df236b2372d51efcc22ad6f2ecced98592",
+      "legacy": 87.8,
+      "current": null,
+      "lower": 29.8,
+      "upper": 91.5,
+      "coverage": 38.3,
+      "reasons": [
+        "охват 38% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ],
+      "weight_sensitivity": {
+        "equal": {
+          "lower": 31.2,
+          "upper": 92.4,
+          "eligible": false
+        },
+        "legacy": {
+          "lower": 29.2,
+          "upper": 90.9,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "repo": "lct-hackaton-2026/case-18-repo-health-score-team-14",
+      "collected_at": "2026-10-14T16:10:24.567075+00:00",
+      "source_hash": null,
+      "replay_hash": "b68fb915d5895951d9a74ce9b7d41b72b43fa5702ba26361a0071b69c6a0c07a",
+      "legacy": 89.8,
+      "current": null,
+      "lower": 57.4,
+      "upper": 99.0,
+      "coverage": 58.3,
+      "reasons": [
+        "охват 58% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ],
+      "weight_sensitivity": {
+        "equal": {
+          "lower": 62.3,
+          "upper": 98.4,
+          "eligible": false
+        },
+        "legacy": {
+          "lower": 65.2,
+          "upper": 98.4,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "repo": "lct-hackaton-2026/case-18-repo-health-score-team-44",
+      "collected_at": "2026-10-14T20:40:36.270936+00:00",
+      "source_hash": null,
+      "replay_hash": "c5ac7463e379fee05c6f57c7694101244a0be0e73300834d7113ddd1555c151f",
+      "legacy": 81.7,
+      "current": null,
+      "lower": 51.9,
+      "upper": 90.8,
+      "coverage": 61.1,
+      "reasons": [
+        "охват 61% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ],
+      "weight_sensitivity": {
+        "equal": {
+          "lower": 58.4,
+          "upper": 88.4,
+          "eligible": false
+        },
+        "legacy": {
+          "lower": 60.4,
+          "upper": 88.6,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "repo": "lct-hackaton-2026/case-18-repo-health-score-team-7",
+      "collected_at": "2026-10-12T19:40:24.768928+00:00",
+      "source_hash": null,
+      "replay_hash": "6c9f5f3ee99ab4a4b36df92a4267a5eda72ad34cb2e397d9aeaaea4d633d8adb",
+      "legacy": 80.8,
+      "current": null,
+      "lower": 54.9,
+      "upper": 93.8,
+      "coverage": 61.1,
+      "reasons": [
+        "охват 61% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ],
+      "weight_sensitivity": {
+        "equal": {
+          "lower": 62.1,
+          "upper": 92.1,
+          "eligible": false
+        },
+        "legacy": {
+          "lower": 64.0,
+          "upper": 92.2,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "repo": "lct-hackaton-2026/case-18-repo-health-score-team-70",
+      "collected_at": "2026-10-13T09:09:53.651469+00:00",
+      "source_hash": null,
+      "replay_hash": "8330902b944bafd4b904abc17ca3943ddc27f83f45cd34eff6cc10a249748fc2",
+      "legacy": 83.5,
+      "current": null,
+      "lower": 51.8,
+      "upper": 93.5,
+      "coverage": 58.3,
+      "reasons": [
+        "охват 58% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ],
+      "weight_sensitivity": {
+        "equal": {
+          "lower": 56.2,
+          "upper": 92.3,
+          "eligible": false
+        },
+        "legacy": {
+          "lower": 59.3,
+          "upper": 92.5,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "repo": "n4e6yc/deepseek-crystallizer",
+      "collected_at": "2026-10-13T15:49:23.134026+00:00",
+      "source_hash": null,
+      "replay_hash": "4283cda3ee1324bb82a218224f55f16460d52d77ff470a9c6d3264631bc6839a",
+      "legacy": 84.6,
+      "current": null,
+      "lower": 19.9,
+      "upper": 86.6,
+      "coverage": 33.3,
+      "reasons": [
+        "охват 33% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»",
+        "не подтверждена категория «Инженерные практики»",
+        "подтверждено меньше трёх категорий"
+      ],
+      "weight_sensitivity": {
+        "equal": {
+          "lower": 21.7,
+          "upper": 86.7,
+          "eligible": false
+        },
+        "legacy": {
+          "lower": 19.6,
+          "upper": 86.6,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "repo": "nv-lang/nova",
+      "collected_at": "2026-10-12T03:14:47.797004+00:00",
+      "source_hash": null,
+      "replay_hash": "999d3a490901bd28cb421d78a927ed57f6efd5639391832a6a4fe8b157386d63",
+      "legacy": 82.1,
+      "current": null,
+      "lower": 54.6,
+      "upper": 93.5,
+      "coverage": 61.1,
+      "reasons": [
+        "охват 61% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ],
+      "weight_sensitivity": {
+        "equal": {
+          "lower": 63.3,
+          "upper": 93.3,
+          "eligible": false
+        },
+        "legacy": {
+          "lower": 64.5,
+          "upper": 92.7,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "repo": "tessera-labs/tessera",
+      "collected_at": "2026-10-15T03:19:30.169192+00:00",
+      "source_hash": null,
+      "replay_hash": "5ccf15f7b01a7081166125cc1798e663142210651f4e293bd717434a1e5c686d",
+      "legacy": 81.8,
+      "current": null,
+      "lower": 55.3,
+      "upper": 95.3,
+      "coverage": 60.0,
+      "reasons": [
+        "охват 60% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ],
+      "weight_sensitivity": {
+        "equal": {
+          "lower": 60.3,
+          "upper": 93.6,
+          "eligible": false
+        },
+        "legacy": {
+          "lower": 63.4,
+          "upper": 94.4,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "repo": "vasilyevpm-org/knowledge-base-skill",
+      "collected_at": "2026-10-12T16:40:27.439967+00:00",
+      "source_hash": null,
+      "replay_hash": "02b0dce65a33025e6335e53f1768dd44a7a02d24c950b6b4ee2d3c829322d1eb",
+      "legacy": 80.4,
+      "current": null,
+      "lower": 48.9,
+      "upper": 87.8,
+      "coverage": 61.1,
+      "reasons": [
+        "охват 61% ниже 70%",
+        "не подтверждена категория «Проверки безопасности»"
+      ],
+      "weight_sensitivity": {
+        "equal": {
+          "lower": 55.5,
+          "upper": 85.5,
+          "eligible": false
+        },
+        "legacy": {
+          "lower": 56.2,
+          "upper": 84.4,
+          "eligible": false
+        }
+      }
+    }
+  ]
+}

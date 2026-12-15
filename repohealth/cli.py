@@ -122,14 +122,17 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["status"] == "ok" else 2
     if args.cmd == "rescore":
+        from repohealth.history import refresh_ranks
         from repohealth.rescore import rescore_all, rescore_repo
 
         if args.repo:
             org, slug = args.repo.split("/", 1)
-            print(json.dumps(rescore_repo(org, slug), ensure_ascii=False, default=str))
+            result = rescore_repo(org, slug)
         else:
-            print(json.dumps(rescore_all(), ensure_ascii=False))
-        return 0
+            result = rescore_all()
+        result["ranked"] = refresh_ranks()
+        print(json.dumps(result, ensure_ascii=False, default=str))
+        return 2 if result.get("error") or result.get("failed") else 0
     if args.cmd == "report":
         org, slug = _repo_arg(p, args)
         from repohealth.db.session import session_scope
